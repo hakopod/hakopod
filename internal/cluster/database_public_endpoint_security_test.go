@@ -329,3 +329,56 @@ func mustDatabasePublicEndpointModels(t *testing.T, d database.Resource, endpoin
 	}
 	return models
 }
+
+func TestPostgresPublicTCPRuntimeMatchesTheBackendHAProxyNamesAfterTheServicePort(t *testing.T) {
+	d := database.Resource{ID: "0123456789abcdef0123456789abcdef", Spec: database.Spec{Engine: "postgresql"}}
+	endpoint := database.PublicEndpoint{ID: "fedcba9876543210fedcba9876543210", Revision: 2, Spec: database.PublicEndpointSpec{Purpose: "read_write", SourceCIDRs: []string{"192.0.2.1/32"}, MaxConnections: 5},
+		Allocation: database.PublicEndpointAllocation{ID: "allocation", Host: "database.public.example.test", Address: "192.0.2.10", Port: 25432}}
+	wanted, err := databasePublicEndpointModels(d, endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frontend := "tcpcr_" + DatabaseNamespace(d.ID) + "_" + databasePublicEndpointFrontend(endpoint.ID)
+	runtime := func(backend string) publicTCPRuntime {
+		// As HAProxy renders the frontend for CloudNativePG's database-rw Service.
+		return publicTCPRuntime{pid: "202", active: []string{frontend}, configuration: strings.Join([]string{
+			"frontend " + frontend, "  mode tcp", "  maxconn 5", "  timeout client 300000", "  bind 0.0.0.0:25432 name v4",
+			"  acl allowed_source src 192.0.2.1/32", "  tcp-request connection reject unless allowed_source",
+			"  default_backend " + DatabaseNamespace(d.ID) + "_svc_database-rw_" + backend}, "\n")}
+	}
+	if err := validateDatabasePublicTCPRuntime(d, endpoint, wanted, runtime("postgres")); err != nil {
+		t.Fatal("the route HAProxy really serves was rejected:", err)
+	}
+	if err := validateDatabasePublicTCPRuntime(d, endpoint, wanted, runtime("postgresql")); err == nil {
+		t.Fatal("a backend for a port the Service does not have was accepted")
+	}
+}
+
+func TestDatabasePublicEndpointEmptyRouteClosedEarlierIsCheckedAgainstTheRuntime(t *testing.T) {
+	// A timed-out publication at revision 2 left an empty, acknowledged route and a
+	// closed claim that still holds that closure's reload baseline. A publication
+	// at revision 3 must verify HAProxy's runtime, not fail on the stale baseline.
+	c, d, endpoint := databasePublicEndpointSecurityFixture(t, databasePublicEndpointClosed, `{"ingress-pod":"201"}`)
+	endpoint.Revision = 3
+	claim, err := c.kube.CoreV1().ConfigMaps("haproxy-controller").Get(context.Background(), publicTCPClaimName(endpoint.Allocation.Port), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim.Data[databasePublicEndpointClaimAckKey] = publicTCPHash([]any{})
+	if _, err = c.kube.CoreV1().ConfigMaps("haproxy-controller").Update(context.Background(), claim, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	route := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "ingress.v3.haproxy.org/v3", "kind": "TCP", "spec": []any{}}}
+	route.SetName(databasePublicEndpointName(endpoint.ID))
+	route.SetNamespace(DatabaseNamespace(d.ID))
+	route.SetLabels(map[string]string{managedBy: "hakopod", databaseOwner: d.ID, databasePublicEndpointLabel: endpoint.ID})
+	route.SetAnnotations(map[string]string{"hakopod.io/tcp-acknowledged": publicTCPHash([]any{})})
+	route.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "Namespace", Name: DatabaseNamespace(d.ID), UID: "namespace-uid"}})
+	if _, err = c.dynamic.Resource(publicTCPResource).Namespace(DatabaseNamespace(d.ID)).Create(context.Background(), route, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	err = c.closeDatabasePublicEndpointRoute(context.Background(), d, endpoint, func() error { return nil })
+	if err == nil || strings.Contains(err.Error(), "baseline") || !strings.Contains(err.Error(), "owned ingress runtime") {
+		t.Fatal("an empty route closed at an earlier revision was not checked against the HAProxy runtime", err)
+	}
+}
