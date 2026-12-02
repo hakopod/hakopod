@@ -213,8 +213,14 @@ def owned_replace_object(current_object,desired_object,installation,reviewed):
 
 
 def apply_plan(bundle,plan,kube):
-    if plan.get('schema_version')!=1 or not isinstance(plan.get('created_at'),int) or not 0<=time.time()-plan['created_at']<=1800:
-        raise ValueError('Controller plan is invalid or expired; review a fresh plan')
+    if plan.get('schema_version')!=1 or not isinstance(plan.get('created_at'),int):
+        raise ValueError('Controller plan is invalid; review a fresh plan')
+    if not 0<=time.time()-plan['created_at']<=1800:
+        raise ValueError('Controller plan expired: plans are valid for 30 minutes. Prepare and review a fresh plan')
+    # kubectl applies --request-timeout to each watch, so a short request timeout
+    # ends wait and rollout status early. Their own --timeout and the process
+    # timeout bound them instead.
+    watch=[arg for arg in kube if not arg.startswith('--request-timeout')]
     fresh=make_plan(bundle,plan['engines'],plan['installation'],kube)
     for field in ('installation','cluster_uid','bundle_sha256','engines','resources'):
         if fresh[field]!=plan.get(field):raise ValueError('Controller plan changed; review again before applying')
@@ -242,17 +248,21 @@ def apply_plan(bundle,plan,kube):
             result=subprocess.run([*kube,'replace','-f','-'],input=json.dumps(replacement).encode(),capture_output=True,timeout=90)
         if result.returncode:raise ValueError('Controller resource apply and bounded replace failed; preserve installed resources and prepare a fresh review')
         if obj['kind']=='CustomResourceDefinition':
-            result=subprocess.run([*kube,'wait','--for=condition=Established','crd/'+meta['name'],'--timeout=90s'],capture_output=True,timeout=100)
+            result=subprocess.run([*watch,'wait','--for=condition=Established','crd/'+meta['name'],'--timeout=90s'],capture_output=True,timeout=100)
             if result.returncode:raise ValueError('Controller CRD did not become established')
     for obj in objects:
         if obj['kind']=='Deployment':
-            result=subprocess.run([*kube,'-n',obj['metadata']['namespace'],'rollout','status','deployment/'+obj['metadata']['name'],'--timeout=240s'],capture_output=True,timeout=250)
+            result=subprocess.run([*watch,'-n',obj['metadata']['namespace'],'rollout','status','deployment/'+obj['metadata']['name'],'--timeout=240s'],capture_output=True,timeout=250)
             if result.returncode:raise ValueError('Controller rollout is incomplete; Cloud admission stays unchanged')
     return {'bundle_sha256':plan['bundle_sha256'],'engines':plan['engines'],'cluster_uid':plan['cluster_uid']}
 
 
 def write_plan(path,plan):
-    with path.open('x') as output:
+    try:
+        output=path.open('x')
+    except FileExistsError:
+        raise ValueError(f'Plan file {path} already exists; remove it or choose another --plan path') from None
+    with output:
         os.fchmod(output.fileno(),0o600);output.write(json.dumps(plan,indent=2)+'\n')
 
 
