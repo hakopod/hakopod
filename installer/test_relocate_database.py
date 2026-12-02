@@ -1,6 +1,7 @@
 """Database relocation safety fixtures; no Kubernetes, PostgreSQL or network calls."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -50,7 +51,7 @@ class Installation(unittest.TestCase):
             (out / 'api.env').write_text('HAKOPOD_MANAGED_POSTGRES="true"\n')
         stubs = dict(make_plan=lambda **_: json.loads(json.dumps(self.plan)), render=render, kubectl=lambda *a, **k: '',
                      run=lambda *a, **k: '', units_active=lambda: ['hakopod-dashboard', 'hakopod-api'],
-                     start=self.started.append, dump=self.fake_dump, restore=lambda source: 0,
+                     start=self.started.append, migrate=lambda *a: (5, 0),
                      source_psql=lambda connection, sql, timeout=600: 'public.a|3\npublic.b|5',
                      target_psql=lambda sql, database_name='hakopod', timeout=600: 'public.a|3\npublic.b|5',
                      owner=lambda *a: None, api_ready=lambda seconds=120: True, source_connection=lambda: None)
@@ -76,7 +77,7 @@ class Installation(unittest.TestCase):
     def test_dump_failure_restarts_services_on_the_external_database(self):
         def broken(*args):
             raise ValueError('pg_dump from the external database failed')
-        with patch.object(relocate, 'dump', broken), self.assertRaisesRegex(ValueError, 'pg_dump.*Nothing was switched'):
+        with patch.object(relocate, 'migrate', broken), self.assertRaisesRegex(ValueError, 'pg_dump.*Nothing was switched'):
             relocate.apply(self.plan)
         self.assertEqual(self.started, [['hakopod-dashboard', 'hakopod-api']])
         self.assert_untouched()
@@ -144,70 +145,56 @@ class Installation(unittest.TestCase):
 Installation.real_make_plan = staticmethod(relocate.make_plan)
 
 
-class Dump(unittest.TestCase):
-    def test_credentials_travel_on_stdin_only(self):
+class Migrate(unittest.TestCase):
+    def migrate(self, result):
         with tempfile.TemporaryDirectory() as tmp:
             ca = Path(tmp).resolve() / 'ca.pem'; ca.write_text('-----BEGIN CERTIFICATE-----\n')
             connection = relocate.database.parse_url(SOURCE.format(ca=ca).strip(), 'external')
             calls = []
-            def run(args, *, input=None, stdout=None, **kwargs):
+            def run(args, *, input=None, **kwargs):
                 calls.append((args, input))
-                if stdout is not None and hasattr(stdout, 'write'):
-                    stdout.write(b'PGDMP')
-                return ''
+                return result
             with patch.object(relocate, 'run', run), patch.object(relocate, 'kubectl', lambda *a, **k: calls.append((list(a), k.get('input'))) or ''), \
-                    patch.object(relocate.subprocess, 'run'):
-                relocate.dump(connection, {'node_name': 'node'}, ID, Path(tmp) / 'external.dump')
-            for args, data in calls:
-                self.assertNotIn('not-a-real-secret', ' '.join(map(str, args)))
-            stdin = [data for args, data in calls if data and b'not-a-real-secret' in data]
-            self.assertEqual(len(stdin), 1)
-            self.assertIn(b"cat > /tmp/ca.pem <<'HAKOPOD_CA_END'\n-----BEGIN CERTIFICATE-----\nHAKOPOD_CA_END\n", stdin[0])
-            self.assertIn(b"PGSSLROOTCERT=/tmp/ca.pem", stdin[0])
-            pod = [json.loads(data) for args, data in calls if args[:1] == ['create']][0]
-            self.assertNotIn('not-a-real-secret', json.dumps(pod))
-            self.assertEqual((Path(tmp) / 'external.dump').stat().st_mode & 0o777, 0o600)
+                    patch.object(relocate.subprocess, 'run') as cleanup:
+                try:
+                    return relocate.migrate(connection, {'node_name': 'node'}, ID, 'target-secret'), calls
+                finally:
+                    self.assertIn(relocate.HELPER, cleanup.call_args.args[0])
 
-    def test_only_pg_attver_column_options_are_left_out_of_the_schema(self):
+    def test_secrets_travel_on_stdin_only_and_the_result_is_required(self):
+        (size, dropped), calls = self.migrate('pg_restore: warning\nhakopod-relocation-complete bytes=9672705 dropped=1505\n')
+        self.assertEqual((size, dropped), (9672705, 1505))
+        for args, data in calls:
+            self.assertNotIn('not-a-real-secret', ' '.join(map(str, args)))
+            self.assertNotIn('target-secret', ' '.join(map(str, args)))
+        stdin = [data for args, data in calls if data and b'not-a-real-secret' in data]
+        self.assertEqual(len(stdin), 1)
+        self.assertIn(b"TARGET_PASSWORD=target-secret\nHAKOPOD_INPUT_COMPLETE=yes\n", stdin[0])
+        self.assertIn(b"cat > \"$work/ca.pem\" <<'HAKOPOD_CA_END'\n-----BEGIN CERTIFICATE-----\nHAKOPOD_CA_END\n", stdin[0])
+        self.assertIn(b'export PGSSLROOTCERT="$work/ca.pem"', stdin[0])
+        pod = [json.loads(data) for args, data in calls if args[:1] == ['create']][0]
+        self.assertTrue(pod['spec']['hostNetwork'])
+        self.assertNotIn('secret', json.dumps(pod))
+
+    def test_a_missing_result_line_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, 'did not confirm completion'):
+            self.migrate('pg_restore: warning\n')
+
+    def test_the_pg_attver_filter_drops_only_those_statements(self):
+        attver = re.search(r"attver='([^']+)'", relocate.MIGRATE_SCRIPT)[1]
         schema = ('CREATE TABLE public.a (id integer);\n'
                   'ALTER TABLE ONLY public.a ALTER COLUMN id SET (pg_attver=32508520);\n'
                   'ALTER TABLE ONLY public.a ALTER COLUMN id SET (n_distinct=5);\n'
                   "COMMENT ON TABLE public.a IS 'SET (pg_attver=1);';\n")
-        calls = []
-        def run(args, *, input=None, stdin=None, **kwargs):
-            calls.append((args, input, stdin))
-            if args[-1].startswith('wc -c'):
-                return '5\n'
-            return schema if '--section=pre-data' in args else ''
-        with tempfile.TemporaryDirectory() as tmp:
-            archive = Path(tmp) / 'a.dump'; archive.write_bytes(b'PGDMP')
-            with patch.object(relocate, 'run', run), patch.object(relocate, 'target_psql', lambda *a, **k: ''), \
-                    patch.object(relocate.subprocess, 'run') as cleanup:
-                self.assertEqual(relocate.restore(archive), 1)
-        # Only cat ever reads from stdin, so no command can stop reading early.
-        for args, data, stdin in calls:
-            if data is not None or stdin is not None:
-                self.assertTrue(args[-1].startswith('umask 077; cat > '), args)
-        schema_copy = [data for args, data, stdin in calls if args[-1].endswith(relocate.STAGED_SCHEMA)][0].decode()
-        self.assertNotIn('pg_attver=32508520', schema_copy)
-        self.assertIn('SET (n_distinct=5)', schema_copy)
-        self.assertIn("IS 'SET (pg_attver=1);'", schema_copy)
-        data = [args for args, *_ in calls if '--section=data' in args][0]
-        self.assertEqual(data[-1], relocate.STAGED_DUMP)
-        self.assertIn('--single-transaction', data)
-        self.assertIn(relocate.STAGED_DUMP, cleanup.call_args.args[0])
+        kept = subprocess.run(['grep', '-vE', attver], input=schema.encode(), capture_output=True).stdout.decode()
+        count = subprocess.run(['grep', '-cE', attver], input=schema.encode(), capture_output=True).stdout.decode().strip()
+        self.assertEqual(count, '1')
+        self.assertNotIn('pg_attver=32508520', kept)
+        self.assertIn('SET (n_distinct=5)', kept)
+        self.assertIn("IS 'SET (pg_attver=1);'", kept)
 
-    def test_an_incomplete_copy_stops_before_any_restore(self):
-        calls = []
-        def run(args, **kwargs):
-            calls.append(args)
-            return '4\n' if args[-1].startswith('wc -c') else ''
-        with tempfile.TemporaryDirectory() as tmp:
-            archive = Path(tmp) / 'a.dump'; archive.write_bytes(b'PGDMP')
-            with patch.object(relocate, 'run', run), patch.object(relocate, 'target_psql', lambda *a, **k: ''), \
-                    patch.object(relocate.subprocess, 'run'), self.assertRaisesRegex(ValueError, 'incomplete'):
-                relocate.restore(archive)
-        self.assertFalse(any('pg_restore' in args for args in calls))
+    def test_the_migration_script_parses(self):
+        self.assertEqual(subprocess.run(['sh', '-n', '-c', relocate.MIGRATE_SCRIPT]).returncode, 0)
 
     def test_counts_keep_names_with_separators(self):
         self.assertEqual(relocate.counts('public.a|3\npublic.odd|name|10'), {'public.a': 3, 'public.odd|name': 10})

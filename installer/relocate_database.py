@@ -211,9 +211,11 @@ def write_plan(path, plan):
 
 
 def helper_pod(config, installation):
+    # Host networking: the source is reached as the node already reaches it, and
+    # the managed pod's NetworkPolicy admits only the node address.
     return {'apiVersion': 'v1', 'kind': 'Pod', 'metadata': {'name': HELPER, 'namespace': NAMESPACE,
             'labels': {host.LABEL: installation, 'app.kubernetes.io/managed-by': 'hakopod', 'app': HELPER}},
-            'spec': {'restartPolicy': 'Never', 'activeDeadlineSeconds': 14400, 'automountServiceAccountToken': False,
+            'spec': {'restartPolicy': 'Never', 'activeDeadlineSeconds': 14400, 'automountServiceAccountToken': False, 'hostNetwork': True,
                      'nodeSelector': {'kubernetes.io/hostname': config['node_name']},
                      'securityContext': {'runAsUser': 70, 'runAsGroup': 70, 'runAsNonRoot': True, 'seccompProfile': {'type': 'RuntimeDefault'}},
                      'containers': [{'name': 'client', 'image': host.PINS['postgres'], 'command': ['sleep', '14400'],
@@ -221,75 +223,61 @@ def helper_pod(config, installation):
                                      'resources': {'requests': {'cpu': '50m', 'memory': '64Mi'}, 'limits': {'cpu': '1', 'memory': '512Mi'}}}]}}
 
 
-def dump(connection, config, installation, destination):
-    """pg_dump runs in a pinned PostgreSQL 17 pod; credentials arrive on stdin, never in argv or the cluster."""
+# The whole copy runs inside one pinned PostgreSQL 17 pod over the network, as
+# CloudNativePG's import does: pg_dump from the source, pg_restore into the
+# managed database. kubectl exec is known to truncate bulk stdin and stdout
+# silently (kubernetes/kubernetes#124571, #112834), so only a few KiB of
+# settings go in and one result line comes back, and both are checked.
+# Newer PostgreSQL minor releases (seen on 16.16) store a pg_attver column
+# option that PostgreSQL 17 rejects; only those statements are left out.
+MIGRATE_SCRIPT = r"""set -eu
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cat > "$work/env"
+. "$work/env"
+rm -f "$work/env"
+[ "${HAKOPOD_INPUT_COMPLETE:-}" = yes ] || { echo 'relocation settings arrived incomplete' >&2; exit 3; }
+export PGPASSFILE=/dev/null PGAPPNAME=hakopod-relocation
+pg_dump --no-password --format=custom --file="$work/dump"
+bytes=$(wc -c < "$work/dump")
+pg_restore --section=pre-data --no-owner --no-privileges --file="$work/schema.sql" "$work/dump"
+attver='^ALTER TABLE ONLY [^ ]+ ALTER COLUMN [^ ]+ SET \(pg_attver=[0-9]+\);$'
+dropped=$(grep -cE "$attver" "$work/schema.sql" || true)
+grep -vE "$attver" "$work/schema.sql" > "$work/kept.sql" || true
+target='host=10.43.0.20 port=5432 dbname=hakopod user=hakopod sslmode=disable connect_timeout=10'
+PGPASSWORD="$TARGET_PASSWORD" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -d "$target" -f "$work/kept.sql"
+PGPASSWORD="$TARGET_PASSWORD" pg_restore --no-password -d "$target" --section=data --section=post-data --no-owner --no-privileges --exit-on-error --single-transaction "$work/dump"
+echo "hakopod-relocation-complete bytes=$bytes dropped=$dropped"
+"""
+
+
+def migrate(connection, config, installation, target_password):
+    """Copy the external database into the managed one. Returns (dump bytes, dropped options)."""
     kubectl('delete', 'pod', HELPER, '-n', NAMESPACE, '--ignore-not-found', '--wait=true', timeout=120, what='Removing an old client pod')
     kubectl('create', '-f', '-', input=json.dumps(helper_pod(config, installation)).encode(), what='Starting the PostgreSQL 17 client pod')
     try:
         kubectl('wait', '--for=condition=Ready', 'pod/' + HELPER, '-n', NAMESPACE, '--timeout=300s', timeout=320, what='Waiting for the client pod')
         env = database.command_environment(connection)
-        # One stdin script carries the CA (as a heredoc) and the libpq settings.
-        setup = ''
+        settings = ''
         ca = Path(env.get('PGSSLROOTCERT', ''))
         if ca.is_file():
             pem = ca.read_text()
             if 'HAKOPOD_CA_END' in pem:
                 fail('Unexpected database CA content')
-            setup = "cat > /tmp/ca.pem <<'HAKOPOD_CA_END'\n" + pem.rstrip('\n') + '\nHAKOPOD_CA_END\n'
-            env['PGSSLROOTCERT'] = '/tmp/ca.pem'
-        setup += ''.join('export %s=%s\n' % (key, shlex.quote(value)) for key, value in env.items()
-                         if key.startswith('PG') and key != 'PGPASSFILE')
-        script = 'set -e; umask 077; f=$(mktemp); cat > "$f"; . "$f"; rm -f "$f"; export PGPASSFILE=/dev/null PGAPPNAME=hakopod-relocation; exec pg_dump --no-password -Fc'
-        with open(destination, 'xb') as output:
-            os.fchmod(output.fileno(), 0o600)
-            run([*KUBE, 'exec', '-i', '-n', NAMESPACE, 'pod/' + HELPER, '--', 'sh', '-c', script], input=setup.encode(), stdout=output,
-                timeout=7200, what='pg_dump from the external database')
+            settings = "cat > \"$work/ca.pem\" <<'HAKOPOD_CA_END'\n" + pem.rstrip('\n') + '\nHAKOPOD_CA_END\n'
+            env['PGSSLROOTCERT'] = '$work/ca.pem'
+        settings += ''.join('export %s=%s\n' % (key, '"$work/ca.pem"' if value == '$work/ca.pem' else shlex.quote(value))
+                            for key, value in env.items() if key.startswith('PG') and key != 'PGPASSFILE')
+        settings += 'TARGET_PASSWORD=%s\nHAKOPOD_INPUT_COMPLETE=yes\n' % shlex.quote(target_password)
+        output = run([*KUBE, 'exec', '-i', '-n', NAMESPACE, 'pod/' + HELPER, '--', 'sh', '-c', MIGRATE_SCRIPT],
+                     input=settings.encode(), timeout=14000, what='Copying the database (pg_dump and pg_restore in the client pod)')
     finally:
         subprocess.run([*KUBE, 'delete', 'pod', HELPER, '-n', NAMESPACE, '--ignore-not-found', '--wait=false'], capture_output=True, timeout=60)
-    with open(destination, 'rb') as check:
-        if check.read(5) != b'PGDMP':
-            fail('pg_dump did not produce a custom-format archive')
-
-
-# Newer PostgreSQL minor releases (seen on 16.16) store a pg_attver column option
-# that PostgreSQL 17.11 rejects. It is not Hakopod data; drop only that statement.
-ATTVER = re.compile(r'ALTER TABLE ONLY \S+ ALTER COLUMN \S+ SET \(pg_attver=[0-9]+\);')
-
-
-# Staged on the managed volume, outside PGDATA, so pg_restore can seek and no
-# command is ever fed a stream it may stop reading (which stalls kubectl exec).
-STAGED_DUMP = '/var/lib/postgresql/data/hakopod-relocation.dump'
-STAGED_SCHEMA = '/var/lib/postgresql/data/hakopod-relocation-schema.sql'
-
-
-def restore(source):
-    """Schema as filtered SQL, then data and indexes with pg_restore. Returns the dropped option count."""
-    # The managed database is not in use until the switch, so it is safe to recreate.
-    target_psql('DROP DATABASE IF EXISTS hakopod WITH (FORCE)', 'postgres')
-    target_psql('CREATE DATABASE hakopod OWNER hakopod', 'postgres')
-    pod = [*KUBE, 'exec', '-n', NAMESPACE, 'deployment/postgres', '--']
-    feed = [*KUBE, 'exec', '-i', '-n', NAMESPACE, 'deployment/postgres', '--']
-    size = os.path.getsize(source)
-    try:
-        with open(source, 'rb') as archive:
-            # cat always reads to end of input; allow 10 minutes plus 1 second per MiB.
-            run([*feed, 'sh', '-c', 'umask 077; cat > ' + STAGED_DUMP], stdin=archive, timeout=600 + (size >> 20),
-                what='Copying the dump into the managed pod')
-        if run([*pod, 'sh', '-c', 'wc -c < ' + STAGED_DUMP], timeout=60, what='Checking the copied dump').strip() != str(size):
-            fail('The dump copied into the managed pod is incomplete')
-        schema = run([*pod, 'pg_restore', '--section=pre-data', '--no-owner', '--no-privileges', '-f', '-', STAGED_DUMP],
-                     timeout=600, what='Reading the dumped schema').splitlines(keepends=True)
-        kept = [line for line in schema if not ATTVER.fullmatch(line.rstrip('\n'))]
-        run([*feed, 'sh', '-c', 'umask 077; cat > ' + STAGED_SCHEMA], input=''.join(kept).encode(), timeout=600,
-            what='Copying the schema into the managed pod')
-        run([*pod, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-U', 'hakopod', '-d', 'hakopod', '-f', STAGED_SCHEMA],
-            timeout=1800, what='Restoring the schema into the managed database')
-        run([*pod, 'pg_restore', '-U', 'hakopod', '-d', 'hakopod', '--section=data', '--section=post-data',
-             '--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', STAGED_DUMP],
-            timeout=7200, what='pg_restore of data and indexes into the managed database')
-    finally:
-        subprocess.run([*pod, 'rm', '-f', STAGED_DUMP, STAGED_SCHEMA], capture_output=True, timeout=60)
-    return len(schema) - len(kept)
+    match = re.search(r'^hakopod-relocation-complete bytes=(\d+) dropped=(\d+)$', output, re.M)
+    if not match:
+        fail('The copy did not confirm completion; the result was not received')
+    return int(match[1]), int(match[2])
 
 
 def owner(path, user, mode):
@@ -397,9 +385,12 @@ def apply(plan):
     for unit in active:
         run(['systemctl', 'stop', unit], what='Stopping ' + unit)
     try:
-        print('3/6 Copying the database with pg_dump and pg_restore (PostgreSQL 17 client)', flush=True)
-        dump(connection, config, installation, work / 'external.dump')
-        dropped = restore(work / 'external.dump')
+        print('3/6 Copying the database with pg_dump and pg_restore (PostgreSQL 17 client pod)', flush=True)
+        # The managed database is not in use until the switch, so it is safe to recreate.
+        target_psql('DROP DATABASE IF EXISTS hakopod WITH (FORCE)', 'postgres')
+        target_psql('CREATE DATABASE hakopod OWNER hakopod', 'postgres')
+        size, dropped = migrate(connection, config, installation, PASSWORD.read_text().strip())
+        print('    copied a %d MiB dump' % (size >> 20), flush=True)
         if dropped:
             print('    left out %d pg_attver column options that PostgreSQL 17 does not accept' % dropped, flush=True)
         print('4/6 Comparing row counts of every table', flush=True)
@@ -440,7 +431,7 @@ def apply(plan):
     if 'hakopod-api' in active and not api_ready():
         fail('The API did not become ready on the managed database. Inspect journalctl -u hakopod-api.\n' + rollback_text(work))
     print('Done. Hakopod now uses the managed PostgreSQL pod. The external database was not changed.')
-    print('Saved files, the dump and rollback steps: ' + str(work))
+    print('Saved files and rollback steps: ' + str(work))
     print(rollback_text(work), end='')
 
 
