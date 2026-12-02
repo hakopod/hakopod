@@ -271,14 +271,30 @@ func databaseExecError(ctx context.Context, err error, stderr string) error {
 	}
 	var exit utilexec.ExitError
 	if errors.As(err, &exit) {
+		result := databaseExitError{code: exit.ExitStatus()}
 		for _, known := range databaseExecCauses {
 			if strings.Contains(stderr, known.marker) {
-				return fmt.Errorf("database command exited with an error: %s", known.cause)
+				result.cause = known.cause
+				break
 			}
 		}
-		return fmt.Errorf("database command exited with an error")
+		return result
 	}
 	return fmt.Errorf("database command stream was interrupted")
+}
+
+// databaseExitError keeps the exit status for callers whose scripts report a
+// stage through it; its text carries only the fixed cause phrase.
+type databaseExitError struct {
+	code  int
+	cause string
+}
+
+func (e databaseExitError) Error() string {
+	if e.cause != "" {
+		return "database command exited with an error: " + e.cause
+	}
+	return "database command exited with an error"
 }
 
 // Resolve the owned exec target without running a command. Native transport
