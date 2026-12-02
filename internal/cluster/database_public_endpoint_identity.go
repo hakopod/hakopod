@@ -201,9 +201,7 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 		if !postgresPublicServiceControlled(service, string(cluster.GetUID())) {
 			return fmt.Errorf("database public endpoint backend service ownership changed")
 		}
-		// CloudNativePG names this port "postgres". The reviewed route keeps its
-		// own name so existing route fingerprints stay valid.
-		backend.BackendPortName = "postgres"
+		backend.BackendPortName = databasePublicEndpointServicePort(d, backend)
 	}
 	address, err := databasePublicEndpointBackendServiceAddress(service, d, backend)
 	if err != nil {
