@@ -52,6 +52,17 @@ func databasePublicEndpointBackend(d database.Resource, purpose string) (databas
 	return database.PublicEndpointRouteFor(d.Spec, purpose)
 }
 
+// databasePublicEndpointServicePort is the port name on the backend Service,
+// which HAProxy also uses in its backend name. CloudNativePG names the port of
+// its read-write and read-only Services "postgres"; the reviewed route keeps
+// its own name so existing route fingerprints stay valid.
+func databasePublicEndpointServicePort(d database.Resource, route database.PublicEndpointRoute) string {
+	if d.Spec.Engine == "postgresql" && !route.Pooled {
+		return "postgres"
+	}
+	return route.BackendPortName
+}
+
 func databasePublicEndpointModels(d database.Resource, endpoint database.PublicEndpoint) ([]any, error) {
 	backend, err := databasePublicEndpointBackend(d, endpoint.Spec.Purpose)
 	if err != nil {
@@ -380,6 +391,10 @@ func (c *Client) markOneDatabasePublicEndpointClaim(ctx context.Context, d datab
 	updated := claim.DeepCopy()
 	updated.Data[databasePublicEndpointClaimStateKey] = state
 	if state == databasePublicEndpointClosed {
+		// A baseline recorded for an earlier revision's closure is stale now.
+		if claim.Data[databasePublicEndpointClaimRevisionKey] != strconv.FormatInt(endpoint.Revision, 10) {
+			delete(updated.Data, databasePublicEndpointClaimBaselineKey)
+		}
 		updated.Data[databasePublicEndpointClaimRevisionKey] = strconv.FormatInt(endpoint.Revision, 10)
 		updated.Data[databasePublicEndpointClaimAckKey] = publicTCPHash([]any{})
 	} else {
@@ -415,6 +430,30 @@ func (c *Client) closeDatabasePublicEndpointRoute(ctx context.Context, d databas
 	claim, err := c.databasePublicEndpointClaim(ctx, d, endpoint)
 	if err != nil {
 		return err
+	}
+	// A route closed and acknowledged at an earlier revision (no route object,
+	// or an owned one with an empty acknowledged spec) stays closed for this
+	// revision once HAProxy's runtime shows nothing under this endpoint's
+	// prefix. Its old reload baseline no longer applies.
+	if claim.Data[databasePublicEndpointClaimStateKey] == databasePublicEndpointClosed && claim.Data[databasePublicEndpointClaimAckKey] == publicTCPHash([]any{}) && claim.Data[databasePublicEndpointClaimRevisionKey] != strconv.FormatInt(endpoint.Revision, 10) {
+		empty := object == nil
+		if object != nil {
+			ns, nsErr := c.kube.CoreV1().Namespaces().Get(ctx, DatabaseNamespace(d.ID), metav1.GetOptions{})
+			models, _, _ := unstructured.NestedSlice(object.Object, "spec")
+			empty = nsErr == nil && databasePublicEndpointOwned(object, d, endpoint, string(ns.UID)) && len(models) == 0 && object.GetAnnotations()["hakopod.io/tcp-acknowledged"] == publicTCPHash([]any{})
+		}
+		if empty {
+			states, probeErr := c.publicTCPPokePrefix(ctx, databasePublicEndpointPrefix(d, endpoint))
+			if probeErr != nil {
+				return probeErr
+			}
+			for _, state := range states {
+				if probeErr = validateDatabasePublicTCPRuntime(d, endpoint, []any{}, state); probeErr != nil {
+					return fmt.Errorf("an untracked database public endpoint route is still active: %w", probeErr)
+				}
+			}
+			return c.markDatabasePublicEndpointClaim(ctx, d, endpoint, databasePublicEndpointClosed, before)
+		}
 	}
 	baseline, pending, err := databasePublicEndpointClaimBaseline(claim, endpoint)
 	if err != nil {
@@ -846,7 +885,7 @@ func validateDatabasePublicTCPRuntime(d database.Resource, endpoint database.Pub
 		if !exists || !slices.Contains(state.active, frontend) {
 			return fmt.Errorf("reviewed database TCP frontend has not become active")
 		}
-		expected := []string{"mode tcp", fmt.Sprintf("maxconn %d", endpoint.Spec.MaxConnections), "timeout client 300000", fmt.Sprintf("bind 0.0.0.0:%d name v4", allocations[index].Allocation.Port), "acl allowed_source src " + strings.Join(endpoint.Spec.SourceCIDRs, " "), "tcp-request connection reject unless allowed_source", "default_backend " + DatabaseNamespace(d.ID) + "_svc_" + service + "_" + backend.BackendPortName}
+		expected := []string{"mode tcp", fmt.Sprintf("maxconn %d", endpoint.Spec.MaxConnections), "timeout client 300000", fmt.Sprintf("bind 0.0.0.0:%d name v4", allocations[index].Allocation.Port), "acl allowed_source src " + strings.Join(endpoint.Spec.SourceCIDRs, " "), "tcp-request connection reject unless allowed_source", "default_backend " + DatabaseNamespace(d.ID) + "_svc_" + service + "_" + databasePublicEndpointServicePort(d, backend)}
 		for _, line := range expected {
 			if !slices.Contains(lines, line) {
 				return fmt.Errorf("database TCP frontend does not match its reviewed bind, source ACL, connection cap and backend")
