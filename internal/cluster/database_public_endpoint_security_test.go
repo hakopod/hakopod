@@ -45,6 +45,26 @@ func TestDatabasePublicEndpointMissingRouteRequiresDurableClosureBaseline(t *tes
 	}
 }
 
+func TestDatabasePublicEndpointClaimClosedEarlierIsCheckedAgainstTheRuntime(t *testing.T) {
+	// A failed publication closed the claim at revision 1; a new publication
+	// runs at revision 2 with no route object. It must verify HAProxy's
+	// runtime instead of refusing forever, and must not skip that check.
+	c, d, endpoint := databasePublicEndpointSecurityFixture(t, databasePublicEndpointClosed, "")
+	claim, err := c.kube.CoreV1().ConfigMaps("haproxy-controller").Get(context.Background(), publicTCPClaimName(endpoint.Allocation.Port), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim.Data[databasePublicEndpointClaimRevisionKey] = "1"
+	claim.Data[databasePublicEndpointClaimAckKey] = publicTCPHash([]any{})
+	if _, err = c.kube.CoreV1().ConfigMaps("haproxy-controller").Update(context.Background(), claim, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	err = c.closeDatabasePublicEndpointRoute(context.Background(), d, endpoint, func() error { return nil })
+	if err == nil || strings.Contains(err.Error(), "without a durable closure baseline") || !strings.Contains(err.Error(), "owned ingress runtime") {
+		t.Fatal("an earlier closed claim was not checked against the HAProxy runtime", err)
+	}
+}
+
 func TestDatabasePublicEndpointMissingRouteCompletesPersistedClosure(t *testing.T) {
 	c, d, endpoint := databasePublicEndpointSecurityFixture(t, databasePublicEndpointPublished, `{"ingress-pod":"52"}`)
 	if err := c.closeDatabasePublicEndpointRoute(context.Background(), d, endpoint, func() error { return nil }); err != nil {
