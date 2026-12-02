@@ -63,3 +63,48 @@ func TestPostgresPublicEndpointProbeNamesTheFailedStage(t *testing.T) {
 		t.Fatalf("non-exit error was not kept: %q", got)
 	}
 }
+
+func TestDatabaseCompletionScriptReportsStatusAndBytes(t *testing.T) {
+	for _, item := range []struct {
+		command []string
+		stdout  string
+		record  string
+		code    int
+	}{
+		{[]string{"printf", "abcdef"}, "abcdef", "hakopod-complete status=0 bytes=6", 0},
+		{[]string{"sh", "-c", "printf abc; exit 3"}, "abc", "hakopod-complete status=3 bytes=3", 3},
+	} {
+		cmd := exec.Command("sh", append([]string{"-c", databaseCompletionScript, "hakopod-complete"}, item.command...)...)
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		code := 0
+		if exit, ok := err.(*exec.ExitError); ok {
+			code = exit.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if stdout.String() != item.stdout || strings.TrimSpace(stderr.String()) != item.record || code != item.code {
+			t.Fatalf("stdout %q stderr %q code %d", stdout.String(), stderr.String(), code)
+		}
+	}
+}
+
+func TestDatabaseCompletionRequiresTheCommandsOwnRecord(t *testing.T) {
+	if err := databaseCompletion("pg_dump: warning\nhakopod-complete status=0 bytes=1024\n", 1024); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []struct {
+		stderr   string
+		received int64
+		want     string
+	}{
+		{"", 1024, "ended before the command confirmed completion"},
+		{"hakopod-complete status=0 bytes=2048", 1024, "cut short: 1024 of 2048 bytes"},
+		{"hakopod-complete status=1 bytes=10", 10, "exited with an error"},
+	} {
+		if err := databaseCompletion(item.stderr, item.received); err == nil || !strings.Contains(err.Error(), item.want) {
+			t.Fatalf("%q: got %v", item.stderr, err)
+		}
+	}
+}

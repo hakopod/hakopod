@@ -34,7 +34,7 @@ func (c *Client) DumpDatabase(ctx context.Context, d database.Resource, observed
 	if d.Spec.Engine == "postgresql" {
 		for _, m := range observed.Members {
 			if m.Name == observed.Primary {
-				return c.DatabaseExec(ctx, d, m, []string{"pg_dump", "--username=postgres", "--dbname=" + d.Spec.LogicalDatabase(), "--format=custom", "--compress=0", "--no-owner", "--no-acl"}, nil, out)
+				return c.databaseExecComplete(ctx, d, m, []string{"pg_dump", "--username=postgres", "--dbname=" + d.Spec.LogicalDatabase(), "--format=custom", "--compress=0", "--no-owner", "--no-acl"}, out)
 			}
 		}
 		return fmt.Errorf("PostgreSQL primary is unavailable")
