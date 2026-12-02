@@ -219,17 +219,85 @@ func (c *Client) databaseExecContainer(ctx context.Context, d database.Resource,
 // Pod UID, its controller chain, runtime and purpose. Keeping transport here
 // lets maintenance paths use stricter transition-specific identity checks.
 func (c *Client) databaseExecVerifiedPod(ctx context.Context, pod *corev1.Pod, container string, command []string, stdin io.Reader, stdout io.Writer) error {
+	_, err := c.databaseExecVerifiedPodTail(ctx, pod, container, command, stdin, stdout)
+	return err
+}
+
+// databaseExecVerifiedPodTail also returns the last 4 KiB the command wrote to
+// stderr, for callers that read a completion record from it.
+func (c *Client) databaseExecVerifiedPodTail(ctx context.Context, pod *corev1.Pod, container string, command []string, stdin io.Reader, stdout io.Writer) (string, error) {
 	if pod == nil || pod.Name == "" || pod.Namespace == "" || pod.UID == "" || container == "" || c.execConfig == nil || c.restClient() == nil {
-		return fmt.Errorf("database execution transport is unavailable")
+		return "", fmt.Errorf("database execution transport is unavailable")
 	}
 	u := c.restClient().Post().Resource("pods").Namespace(pod.Namespace).Name(pod.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: container, Command: command, Stdin: stdin != nil, Stdout: stdout != nil, Stderr: true, TTY: false}, scheme.ParameterCodec).URL()
 	executor, err := remotecommand.NewSPDYExecutor(c.execConfig, http.MethodPost, u)
 	if err != nil {
-		return fmt.Errorf("database execution transport is unavailable")
+		return "", fmt.Errorf("database execution transport is unavailable")
 	}
 	stderr := &databaseTailWriter{limit: 4096}
 	if err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr, Tty: false}); err != nil {
-		return databaseExecError(ctx, err, stderr.String())
+		return stderr.String(), databaseExecError(ctx, err, stderr.String())
+	}
+	return stderr.String(), nil
+}
+
+// client-go reports an exec as successful when its error stream simply ends,
+// even if the connection dropped and stdout was cut short. A dump must
+// therefore confirm, after it exits, its status and how many bytes it wrote.
+const databaseCompletionScript = `set -u
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkfifo "$work/count"
+wc -c < "$work/count" > "$work/bytes" &
+counter=$!
+{ "$@"; echo $? > "$work/status"; } | tee "$work/count"
+wait "$counter"
+status=$(cat "$work/status")
+printf '\nhakopod-complete status=%s bytes=%s\n' "$status" "$(tr -d ' ' < "$work/bytes")" >&2
+exit "$status"`
+
+type databaseCountingWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (w *databaseCountingWriter) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	w.n += int64(n)
+	return n, err
+}
+
+// databaseExecComplete streams a command's stdout and fails unless the command
+// confirms exit status 0 and exactly the number of bytes that arrived.
+func (c *Client) databaseExecComplete(ctx context.Context, d database.Resource, member database.Member, command []string, stdout io.Writer) error {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+	}
+	pod, container, err := c.databaseExecTarget(ctx, d, member)
+	if err != nil {
+		return err
+	}
+	counter := &databaseCountingWriter{w: stdout}
+	tail, err := c.databaseExecVerifiedPodTail(ctx, pod, container, append([]string{"sh", "-c", databaseCompletionScript, "hakopod-complete"}, command...), nil, counter)
+	if err != nil {
+		return err
+	}
+	return databaseCompletion(tail, counter.n)
+}
+
+func databaseCompletion(stderr string, received int64) error {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	var status, bytes int64
+	if n, _ := fmt.Sscanf(lines[len(lines)-1], "hakopod-complete status=%d bytes=%d", &status, &bytes); n != 2 {
+		return fmt.Errorf("database command stream ended before the command confirmed completion")
+	}
+	if status != 0 {
+		return fmt.Errorf("database command exited with an error")
+	}
+	if bytes != received {
+		return fmt.Errorf("database command output was cut short: %d of %d bytes arrived", received, bytes)
 	}
 	return nil
 }
