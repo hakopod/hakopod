@@ -76,7 +76,7 @@ jobs:
           python3 -m unittest discover -s installer -p 'test_*.py'
           python3 -m unittest discover -s release -p 'test_*.py'
           sh -n scripts/installer.sh
-          bash -n scripts/install.sh
+          bash -n scripts/install.sh scripts/install-database-controllers.sh
           pnpm --dir web typecheck
           pnpm --dir web test
       - name: Build, inspect and package prebuilt artifacts
