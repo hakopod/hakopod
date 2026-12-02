@@ -175,19 +175,39 @@ class Dump(unittest.TestCase):
                   "COMMENT ON TABLE public.a IS 'SET (pg_attver=1);';\n")
         calls = []
         def run(args, *, input=None, stdin=None, **kwargs):
-            calls.append((args, input))
+            calls.append((args, input, stdin))
+            if args[-1].startswith('wc -c'):
+                return '5\n'
             return schema if '--section=pre-data' in args else ''
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / 'a.dump'; archive.write_bytes(b'PGDMP')
-            with patch.object(relocate, 'run', run), patch.object(relocate, 'target_psql', lambda *a, **k: ''):
+            with patch.object(relocate, 'run', run), patch.object(relocate, 'target_psql', lambda *a, **k: ''), \
+                    patch.object(relocate.subprocess, 'run') as cleanup:
                 self.assertEqual(relocate.restore(archive), 1)
-        applied = [data for args, data in calls if 'psql' in args][0].decode()
-        self.assertNotIn('pg_attver=32508520', applied)
-        self.assertIn('SET (n_distinct=5)', applied)
-        self.assertIn("IS 'SET (pg_attver=1);'", applied)
-        data = [args for args, data in calls if '--section=data' in args][0]
+        # Only cat ever reads from stdin, so no command can stop reading early.
+        for args, data, stdin in calls:
+            if data is not None or stdin is not None:
+                self.assertTrue(args[-1].startswith('umask 077; cat > '), args)
+        schema_copy = [data for args, data, stdin in calls if args[-1].endswith(relocate.STAGED_SCHEMA)][0].decode()
+        self.assertNotIn('pg_attver=32508520', schema_copy)
+        self.assertIn('SET (n_distinct=5)', schema_copy)
+        self.assertIn("IS 'SET (pg_attver=1);'", schema_copy)
+        data = [args for args, *_ in calls if '--section=data' in args][0]
+        self.assertEqual(data[-1], relocate.STAGED_DUMP)
         self.assertIn('--single-transaction', data)
-        self.assertIn('--exit-on-error', data)
+        self.assertIn(relocate.STAGED_DUMP, cleanup.call_args.args[0])
+
+    def test_an_incomplete_copy_stops_before_any_restore(self):
+        calls = []
+        def run(args, **kwargs):
+            calls.append(args)
+            return '4\n' if args[-1].startswith('wc -c') else ''
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / 'a.dump'; archive.write_bytes(b'PGDMP')
+            with patch.object(relocate, 'run', run), patch.object(relocate, 'target_psql', lambda *a, **k: ''), \
+                    patch.object(relocate.subprocess, 'run'), self.assertRaisesRegex(ValueError, 'incomplete'):
+                relocate.restore(archive)
+        self.assertFalse(any('pg_restore' in args for args in calls))
 
     def test_counts_keep_names_with_separators(self):
         self.assertEqual(relocate.counts('public.a|3\npublic.odd|name|10'), {'public.a': 3, 'public.odd|name': 10})

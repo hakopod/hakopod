@@ -18,7 +18,8 @@ vm=$id
 pg=$id-pg
 work=$(mktemp -d "${TMPDIR:-/tmp}/$id.XXXXXX")
 port=$((20000 + $$ % 10000))
-rows=5000
+# Large enough that the dump (about 20 MB) exceeds the exec stream buffers.
+rows=400000
 
 cleanup() {
   status=$?
@@ -79,7 +80,7 @@ vmroot sh /root/installer.sh --version "$from" --config /root/install.json --yes
 ready || fail 'API not ready after install'
 pass "installed $from with an external PostgreSQL 16"
 
-external_sql "CREATE TABLE relocation_probe (id integer PRIMARY KEY, body text NOT NULL); INSERT INTO relocation_probe SELECT g, md5(g::text) FROM generate_series(1, $rows) g" >/dev/null
+external_sql "CREATE TABLE relocation_probe (id integer PRIMARY KEY, body text NOT NULL); INSERT INTO relocation_probe SELECT g, md5(g::text) || md5((g::bigint * 7919)::text) || md5((g::bigint * 104729)::text) FROM generate_series(1, $rows) g" >/dev/null
 before=$(external_sql "SELECT count(*) FROM relocation_probe")
 
 relocate() { vmroot env PYTHONDONTWRITEBYTECODE=1 python3 /root/relocate-installer/relocate_database.py --to managed "$@"; }
