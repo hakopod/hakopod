@@ -252,11 +252,17 @@ provider lifecycle policies govern historical versions and billing.
 
 Uploads reuse a single 8 MiB part buffer and send parts sequentially. Encryption
 and SQL data stream through bounded pipes. There is no full-dump RAM buffer and
-no permanent S3 client cache. A job has a 30-minute total deadline, a renewable
+no permanent S3 client cache. A job has a 30-minute total deadline
+(`backups.timeout`, 5m to 12h), a renewable
 30-second lease, and a default 8 GiB encrypted-object limit (configurable by
 trusted embedding up to 64 GiB). None of the bounds in this paragraph apply to a
 backup the database engine performs itself, which streams nothing through this
-server and is bounded by elapsed time instead. Restore needs disk space for the encrypted
+server and is bounded by elapsed time instead. A restore also gets 10 minutes plus
+10 minutes per GiB of archive, up to 6 hours, when that is longer than the job
+deadline. A failed database command reports whether it timed out, exited with an
+error inside the database container, or lost its exec stream (a transport, proxy
+or kubelet interruption); command output is not included because it can hold row
+data. Restore needs disk space for the encrypted
 artifact plus a 512 MiB reserve in the private 0700
 `HAKOPOD_BACKUP_STATE_DIR`. Staging is removed after completed/failed requests;
 after process loss, an operator may remove leftover encrypted staging files

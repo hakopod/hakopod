@@ -63,6 +63,7 @@ The available settings map to the same environment options used by the server:
 | `node_profiles.file` | `HAKOPOD_NODE_PROFILES_FILE` |
 | `backups.pg_dump_path` | `HAKOPOD_PG_DUMP_PATH` |
 | `backups.state_dir` | `HAKOPOD_BACKUP_STATE_DIR` |
+| `backups.timeout` | `HAKOPOD_BACKUP_TIMEOUT` |
 | `backups.managed_postgres` | `HAKOPOD_MANAGED_POSTGRES` |
 
 `container_daemons.file` points at the administrator file that approves container

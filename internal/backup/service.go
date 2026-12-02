@@ -30,6 +30,9 @@ type Service struct {
 	CredentialKey []byte
 	StateDir      string
 	MaxBytes      int64
+	// Timeout bounds one job (default 30 minutes). Restores get more when their
+	// archive needs it; see jobTimeout.
+	Timeout time.Duration
 	// BlockedEndpointCIDRs is trusted operator configuration, never destination input.
 	BlockedEndpointCIDRs []netip.Prefix
 	// Test/embedding seam; production lazily creates one official S3 client.
@@ -105,7 +108,7 @@ func (s *Service) RunOnce(parent context.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := context.WithTimeout(parent, 30*time.Minute)
+	ctx, stop := context.WithTimeout(parent, s.jobTimeout(parent, j))
 	defer stop()
 	ctx = WithWorkerJob(ctx, j)
 	check, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -376,6 +379,27 @@ func (w *dumpFormatWriter) Write(data []byte) (int, error) {
 		}
 	}
 	return count, nil
+}
+
+// jobTimeout bounds one job. A restore downloads, decrypts twice and replays
+// its archive, so it also gets 10 minutes plus 10 minutes per GiB, up to 6 hours.
+func (s *Service) jobTimeout(ctx context.Context, j Job) time.Duration {
+	limit := 30 * time.Minute
+	if s.Timeout > 0 {
+		limit = s.Timeout
+	}
+	if j.Kind != "restore" || j.ArtifactID == "" {
+		return limit
+	}
+	lookup, cancel := context.WithTimeout(ctx, 5*time.Second)
+	a, err := s.Repo.BackupArtifact(lookup, j.ArtifactID)
+	cancel()
+	if err != nil || a.Bytes < 1 {
+		return limit
+	}
+	// Whole MiB keep the product far from int64 overflow.
+	scaled := min(10*time.Minute+time.Duration(a.Bytes>>20)*(10*time.Minute)/1024, 6*time.Hour)
+	return max(limit, scaled)
 }
 
 func (s *Service) restore(ctx context.Context, j Job) error {
