@@ -256,22 +256,39 @@ def dump(connection, config, installation, destination):
 ATTVER = re.compile(r'ALTER TABLE ONLY \S+ ALTER COLUMN \S+ SET \(pg_attver=[0-9]+\);')
 
 
+# Staged on the managed volume, outside PGDATA, so pg_restore can seek and no
+# command is ever fed a stream it may stop reading (which stalls kubectl exec).
+STAGED_DUMP = '/var/lib/postgresql/data/hakopod-relocation.dump'
+STAGED_SCHEMA = '/var/lib/postgresql/data/hakopod-relocation-schema.sql'
+
+
 def restore(source):
     """Schema as filtered SQL, then data and indexes with pg_restore. Returns the dropped option count."""
     # The managed database is not in use until the switch, so it is safe to recreate.
     target_psql('DROP DATABASE IF EXISTS hakopod WITH (FORCE)', 'postgres')
     target_psql('CREATE DATABASE hakopod OWNER hakopod', 'postgres')
-    pod = [*KUBE, 'exec', '-i', '-n', NAMESPACE, 'deployment/postgres', '--']
-    with open(source, 'rb') as archive:
-        schema = run([*pod, 'pg_restore', '--section=pre-data', '--no-owner', '--no-privileges', '-f', '-'],
-                     stdin=archive, timeout=1800, what='Reading the dumped schema').splitlines(keepends=True)
-    kept = [line for line in schema if not ATTVER.fullmatch(line.rstrip('\n'))]
-    run([*pod, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-U', 'hakopod', '-d', 'hakopod'],
-        input=''.join(kept).encode(), timeout=1800, what='Restoring the schema into the managed database')
-    with open(source, 'rb') as archive:
+    pod = [*KUBE, 'exec', '-n', NAMESPACE, 'deployment/postgres', '--']
+    feed = [*KUBE, 'exec', '-i', '-n', NAMESPACE, 'deployment/postgres', '--']
+    size = os.path.getsize(source)
+    try:
+        with open(source, 'rb') as archive:
+            # cat always reads to end of input; allow 10 minutes plus 1 second per MiB.
+            run([*feed, 'sh', '-c', 'umask 077; cat > ' + STAGED_DUMP], stdin=archive, timeout=600 + (size >> 20),
+                what='Copying the dump into the managed pod')
+        if run([*pod, 'sh', '-c', 'wc -c < ' + STAGED_DUMP], timeout=60, what='Checking the copied dump').strip() != str(size):
+            fail('The dump copied into the managed pod is incomplete')
+        schema = run([*pod, 'pg_restore', '--section=pre-data', '--no-owner', '--no-privileges', '-f', '-', STAGED_DUMP],
+                     timeout=600, what='Reading the dumped schema').splitlines(keepends=True)
+        kept = [line for line in schema if not ATTVER.fullmatch(line.rstrip('\n'))]
+        run([*feed, 'sh', '-c', 'umask 077; cat > ' + STAGED_SCHEMA], input=''.join(kept).encode(), timeout=600,
+            what='Copying the schema into the managed pod')
+        run([*pod, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-U', 'hakopod', '-d', 'hakopod', '-f', STAGED_SCHEMA],
+            timeout=1800, what='Restoring the schema into the managed database')
         run([*pod, 'pg_restore', '-U', 'hakopod', '-d', 'hakopod', '--section=data', '--section=post-data',
-             '--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction'],
-            stdin=archive, timeout=7200, what='pg_restore of data and indexes into the managed database')
+             '--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', STAGED_DUMP],
+            timeout=7200, what='pg_restore of data and indexes into the managed database')
+    finally:
+        subprocess.run([*pod, 'rm', '-f', STAGED_DUMP, STAGED_SCHEMA], capture_output=True, timeout=60)
     return len(schema) - len(kept)
 
 
