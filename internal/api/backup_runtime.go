@@ -29,6 +29,7 @@ type BackupConfig struct {
 	ManagedPostgres                   bool
 	DatabaseURL, PGDumpPath, StateDir string
 	MaxBytes                          int64
+	Timeout                           time.Duration
 	BlockedEndpointCIDRs              []netip.Prefix
 	NeonRecovery                      platformbackup.Runtime
 }
@@ -49,7 +50,7 @@ func (s *Server) ConfigureBackups(config BackupConfig) error {
 	// One runtime serves both roles: it streams logical dumps and it drives the
 	// engines that back themselves up.
 	runtime := &backupRuntime{server: s, config: config}
-	s.Backups = &backup.Service{Repo: s.Store, Runtime: runtime, Engine: runtime, CredentialKey: s.authEncryptionKey(), StateDir: config.StateDir, MaxBytes: config.MaxBytes, BlockedEndpointCIDRs: config.BlockedEndpointCIDRs}
+	s.Backups = &backup.Service{Repo: s.Store, Runtime: runtime, Engine: runtime, CredentialKey: s.authEncryptionKey(), StateDir: config.StateDir, MaxBytes: config.MaxBytes, Timeout: config.Timeout, BlockedEndpointCIDRs: config.BlockedEndpointCIDRs}
 	if s.Cluster != nil {
 		if config.NeonRecovery == nil {
 			if managed, ok := s.ManagedPlatformRuntime.(*cluster.ManagedPlatformRuntime); ok {

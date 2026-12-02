@@ -3,6 +3,7 @@ package cluster
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"golang.org/x/sync/errgroup"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/remotecommand"
+	utilexec "k8s.io/client-go/util/exec"
 )
 
 func (c *Client) databaseNetworkPolicy(ctx context.Context, d database.Resource, before func() error) error {
@@ -194,8 +196,12 @@ func (c *Client) DatabaseExec(ctx context.Context, d database.Resource, member d
 }
 
 func (c *Client) databaseExecContainer(ctx context.Context, d database.Resource, member database.Member, helper string, command []string, stdin io.Reader, stdout io.Writer) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
+	// A caller's own deadline wins (a large restore needs more than 30 minutes).
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+	}
 	pod, container, err := c.databaseExecTarget(ctx, d, member)
 	if err != nil {
 		return err
@@ -222,9 +228,23 @@ func (c *Client) databaseExecVerifiedPod(ctx context.Context, pod *corev1.Pod, c
 		return fmt.Errorf("database execution transport is unavailable")
 	}
 	if err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: io.Discard, Tty: false}); err != nil {
-		return fmt.Errorf("database command did not complete successfully")
+		return databaseExecError(ctx, err)
 	}
 	return nil
+}
+
+// databaseExecError says which way a command ended without echoing its output,
+// which can hold row data: the deadline, a non-zero exit inside the container,
+// or the exec stream itself breaking (transport, proxy or kubelet).
+func databaseExecError(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("database command timed out")
+	}
+	var exit utilexec.ExitError
+	if errors.As(err, &exit) {
+		return fmt.Errorf("database command exited with an error")
+	}
+	return fmt.Errorf("database command stream was interrupted")
 }
 
 // Resolve the owned exec target without running a command. Native transport
