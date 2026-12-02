@@ -115,3 +115,14 @@ export function databaseHealth(d: ManagedDatabase, now = Date.now()) {
     return 'Observation stale'
   return d.observation.status || 'Unknown'
 }
+
+const controllerInstallerEngines = new Set(['postgresql', 'redis', 'mysql', 'mongodb', 'clickhouse'])
+export const databaseControllersDocs =
+  'https://hakopod.com/docs/managed-databases/#install-the-database-controllers'
+
+// Returns the installer command for a missing controller the self-hosted installer covers.
+export function databaseControllerInstallCommand(err: unknown, engine: string, cloud: boolean) {
+  if (cloud || !controllerInstallerEngines.has(engine)) return undefined
+  if ((err as { code?: string } | null)?.code !== 'database_controller_unavailable') return undefined
+  return `curl -fsSL https://hakopod.com/scripts/install-database-controllers.sh | sudo bash -s -- --engines ${engine}`
+}

@@ -8,7 +8,8 @@ import {
   type WorkflowOperation,
 } from '../lib/database-workflows'
 import { useDatabase } from '../lib/databases'
-import { message, timestamp } from '../lib/api'
+import { timestamp } from '../lib/api'
+import { DatabaseControllerError } from '../components/database-controller-error'
 import { FormError, FormPage, FormSection } from '../components/form-page'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -61,7 +62,7 @@ function Page() {
   const [confirmApplication, setConfirmApplication] = useState('')
   const [confirmDatabase, setConfirmDatabase] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>('')
   const key = useRef('')
   const navigate = useNavigate()
   const d = database.data
@@ -166,7 +167,7 @@ function Page() {
             })
           }
         } catch (err) {
-          setError(message(err))
+          setError(err)
         } finally {
           setBusy(false)
         }
@@ -305,7 +306,11 @@ function Page() {
           )}
         </FormSection>
       )}
-      {error && <FormError>{error}</FormError>}
+      {Boolean(error) && (
+        <FormError>
+          <DatabaseControllerError error={error} engine={d.spec.engine} />
+        </FormError>
+      )}
       <div className="form-actions flex flex-wrap gap-2">
         {back}
         {plan && (

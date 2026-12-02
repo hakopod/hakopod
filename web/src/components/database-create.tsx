@@ -50,6 +50,7 @@ import {
   maximumReplicas,
 } from '../lib/database-create'
 import { FormError, FormPage, FormSection } from './form-page'
+import { DatabaseControllerError } from './database-controller-error'
 import { ServiceIcon } from './service-icon'
 import { HeadingHelp, Note } from './shared'
 import { Button } from './ui/button'
@@ -70,7 +71,7 @@ export function DatabaseCreate({ project, environment }: { project: string; envi
   const [step, setStep] = useState(0)
   const [visited, setVisited] = useState(0)
   const [confirmed, setConfirmed] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>('')
   const [busy, setBusy] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [capacityPlan, setCapacityPlan] = useState<components['schemas']['DatabaseCapacityPlan'] | null>(null)
@@ -205,7 +206,7 @@ export function DatabaseCreate({ project, environment }: { project: string; envi
               search: { project, environment },
             })
           } catch (err) {
-            setError(message(err))
+            setError(err)
           } finally {
             setBusy(false)
           }
@@ -1087,8 +1088,8 @@ export function DatabaseCreate({ project, environment }: { project: string; envi
               </div>
             )}
 
-            {(error || (attempted && issue)) && (
-              <FormError className="db-create-error text-destructive">{error || issue}</FormError>
+            {(Boolean(error) || (attempted && issue)) && (
+              <FormError className="db-create-error text-destructive">{error ? <DatabaseControllerError error={error} engine={spec.engine} /> : issue}</FormError>
             )}
           </div>
 
