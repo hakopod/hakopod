@@ -75,7 +75,10 @@ func safeProblemCategory(message string) string {
 		return "health-unavailable"
 	case restoreVitessEmptyDetail:
 		return "vitess-target-not-empty"
-	case "database command did not complete successfully", "database command exited with an error":
+	case "database command did not complete successfully", "database command exited with an error",
+		"database command exited with an error: the archive could not be read in order from a stream",
+		"database command exited with an error: its input ended early", "database command exited with an error: it ran out of memory",
+		"database command exited with an error: the database volume is full", "database command exited with an error: the database server closed its connection":
 		return "native-command-failed"
 	case "database command timed out":
 		return "native-command-deadline"
