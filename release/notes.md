@@ -1,21 +1,25 @@
-Hakopod 0.1.0-alpha.91 moves a Railway or Vercel project into Hakopod.
+Hakopod 0.1.0-alpha.92 installs managed database controllers in one command, moves an external management database into Hakopod, and fixes PostgreSQL public endpoints, backups and restores.
 
-- **Migrate from Railway or Vercel (preview).** New application → Migrate from Railway or Vercel reads a project with a Railway or Vercel API token, shows what Hakopod will create, and recreates it as one application. Services built from GitHub get a build configuration and a pull request in your repository that adds the build workflow; merging it builds and starts the service. Image services keep their image, port, replicas and health check. Variables come over as env, or as application secrets when they look sensitive, and Vercel's sensitive values are pasted in the review. PostgreSQL and Redis (including Upstash and Vercel KV) become managed databases with their data copied; MySQL and MongoDB are created empty. Variables like `DATABASE_URL` are bound to the new databases, crons become jobs, and custom domains are added as pending so you switch DNS when ready. The source project is only read. The token is sealed, used for this one migration and erased when it finishes, fails or is cancelled, or after 24 hours. Agents can read migrations but cannot start one. This has been tested against fake Railway, Vercel and GitHub APIs only: try it on a small project first. See docs/migrate-from-railway-vercel.md.
+- **Install the database controllers.** `curl -fsSL https://hakopod.com/scripts/install-database-controllers.sh | sudo bash` installs the pinned CloudNativePG controller for PostgreSQL on the server of a completed self-hosted installation. Add `--engines postgresql,redis` (or mysql, mongodb, clickhouse) for more; `--check` verifies without changing anything. It uses the installer kit of the installed release, checks it against the release checksums and checks node capacity first. When a controller is missing, the dashboard now shows this command instead of `database_controller_unavailable`. See docs/managed-databases.md.
+- **Move the management database off an external server.** `installer/relocate_database.py` moves an installation created with an external management database, such as RDS, into the installer-owned PostgreSQL pod. It plans first, copies the data inside the cluster with PostgreSQL 17 tools, compares every table's row count and keeps `--resume` and `--upgrade` working. The external database is only read and stays as the rollback. See docs/installation-maintenance.md.
+- **PostgreSQL public endpoints work.** Planning no longer stops at "A verified database topology fingerprint is required", publication accepts CloudNativePG's own Services and HAProxy's backend name, and an endpoint can be published again after a failed attempt. Waiting operations now say why.
+- **Backups and restores.** A PostgreSQL backup is only recorded when pg_dump confirms it finished and every byte arrived; before this, a dropped connection could store a truncated backup that failed later on restore. Restores get more time for large archives, `backups.timeout` sets the job limit, and a failed database command says whether it timed out, failed in the database or lost its connection.
+- **Smaller fixes.** Controller CRD and rollout waits no longer end after 15 seconds on slow nodes, and a wrongly formatted `HAKOPOD_PUBLIC_TCP_PORTS` or `HAKOPOD_DATABASE_PUBLIC_PORTS` now says which entry is wrong and what format it needs.
 
 Install this prerelease:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.91/installer.sh -o installer.sh &&
-sudo sh installer.sh --version 0.1.0-alpha.91
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.92/installer.sh -o installer.sh &&
+sudo sh installer.sh --version 0.1.0-alpha.92
 ```
 
-Upgrade an alpha.89 or alpha.90 installation:
+Upgrade an alpha.90 or alpha.91 installation:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.91/installer.sh -o installer.sh &&
-sudo sh installer.sh --upgrade --version 0.1.0-alpha.91
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.92/installer.sh -o installer.sh &&
+sudo sh installer.sh --upgrade --version 0.1.0-alpha.92
 ```
 
 Older installations need a supported intermediate release. The upgrade backs up PostgreSQL and configuration before it restarts the management API and dashboard. Keep these backups. Replacing binaries does not reverse database migrations.
