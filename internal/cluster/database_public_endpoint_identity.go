@@ -3,6 +3,7 @@ package cluster
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -105,11 +106,30 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cat > "$work/ca.crt"
 export PGSSLMODE=verify-full PGSSLROOTCERT="$work/ca.crt" PGHOST="$1" PGHOSTADDR="$2" PGPORT=5432 PGUSER="$4" PGDATABASE="$5"
-result=$(psql -XAtw -v ON_ERROR_STOP=1 -c "SELECT ssl::text || '|' || version || '|' || pg_is_in_recovery() FROM pg_stat_ssl WHERE pid=pg_backend_pid()")
-case "$3:$result" in 'read_write:true|TLSv1.2|false'|'read_write:true|TLSv1.3|false'|'pooled_read_write:true|TLSv1.2|false'|'pooled_read_write:true|TLSv1.3|false'|'read_only:true|TLSv1.2|true'|'read_only:true|TLSv1.3|true'|'pooled_read_only:true|TLSv1.2|true'|'pooled_read_only:true|TLSv1.3|true') ;; *) exit 1;; esac
-if PGSSLMODE=disable psql -XAtw -h "$2" -p 5432 -U "$4" -d "$5" -c 'SELECT 1' >/dev/null 2> "$work/plaintext-error"; then exit 1; fi
-openssl s_client -starttls postgres -connect "$2:5432" -servername "$1" -verify_hostname "$1" -verify_return_error -CAfile "$work/ca.crt" < /dev/null >/dev/null 2>&1
+result=$(psql -XAtw -v ON_ERROR_STOP=1 -c "SELECT ssl::text || '|' || version || '|' || pg_is_in_recovery() FROM pg_stat_ssl WHERE pid=pg_backend_pid()") || exit 10
+case "$3:$result" in 'read_write:true|TLSv1.2|false'|'read_write:true|TLSv1.3|false'|'pooled_read_write:true|TLSv1.2|false'|'pooled_read_write:true|TLSv1.3|false'|'read_only:true|TLSv1.2|true'|'read_only:true|TLSv1.3|true'|'pooled_read_only:true|TLSv1.2|true'|'pooled_read_only:true|TLSv1.3|true') ;; *) exit 11;; esac
+if PGSSLMODE=disable psql -XAtw -h "$2" -p 5432 -U "$4" -d "$5" -c 'SELECT 1' >/dev/null 2> "$work/plaintext-error"; then exit 12; fi
+openssl s_client -starttls postgres -connect "$2:5432" -servername "$1" -verify_hostname "$1" -verify_return_error -CAfile "$work/ca.crt" < /dev/null >/dev/null 2>&1 || exit 13
 `
+
+// postgresPublicEndpointTLSStage names the probe stage behind an exit status.
+func postgresPublicEndpointTLSStage(err error) string {
+	var exit databaseExitError
+	if !errors.As(err, &exit) {
+		return err.Error()
+	}
+	switch exit.code {
+	case 10:
+		return "a verify-full connection using the public hostname failed (the served certificate lacks the name or is not trusted, or authentication failed)"
+	case 11:
+		return "the connection did not reach a TLS session with the expected primary or replica role"
+	case 12:
+		return "the server accepted a plaintext connection"
+	case 13:
+		return "the served certificate did not verify for the public hostname"
+	}
+	return err.Error()
+}
 
 func databasePublicEndpointBackendServiceAddress(service *corev1.Service, d database.Resource, route database.PublicEndpointRoute) (string, error) {
 	if service == nil || service.DeletionTimestamp != nil || service.Name != route.BackendService || service.Spec.Type != corev1.ServiceTypeClusterIP || service.Spec.ExternalName != "" || len(service.Spec.ExternalIPs) != 0 {
@@ -185,7 +205,7 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 	input := bytes.Join([][]byte{secret.Data["password"], []byte(trust.CertificatePEM)}, []byte{'\n'})
 	output := &databaseBoundedWriter{limit: 1024}
 	if err = c.DatabaseExec(ctx, d, d.Observation.Members[0], []string{"sh", "-c", postgresPublicEndpointTLSProbe, "verify-public-database-tls", endpoint.Allocation.Host, address, endpoint.Spec.Purpose, d.Spec.CredentialUsername(), d.Spec.LogicalDatabase()}, bytes.NewReader(input), output); err != nil {
-		return fmt.Errorf("database public endpoint did not pass native TLS, hostname and plaintext-refusal checks")
+		return fmt.Errorf("database public endpoint did not pass native TLS, hostname and plaintext-refusal checks: %s", postgresPublicEndpointTLSStage(err))
 	}
 	return nil
 }
