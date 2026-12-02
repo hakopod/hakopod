@@ -34,7 +34,7 @@ func ParsePublicTCPPorts(value string) ([]int32, error) {
 		number, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 32)
 		port := int32(number)
 		if err != nil || !spec.ValidPublicTCPPort(port) || seen[port] {
-			return nil, fmt.Errorf("HAKOPOD_PUBLIC_TCP_PORTS requires unique, non-platform TCP ports separated by commas")
+			return nil, fmt.Errorf("HAKOPOD_PUBLIC_TCP_PORTS entry %q is not a unique, non-platform TCP port; use plain comma-separated numbers such as 25432 or 587,465", strings.TrimSpace(raw))
 		}
 		seen[port] = true
 		ports = append(ports, port)

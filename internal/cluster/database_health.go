@@ -2,8 +2,10 @@ package cluster
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,7 +53,23 @@ func (c *Client) observePostgresDatabase(ctx context.Context, d database.Resourc
 			return nil
 		})
 	}
-	return group.Wait()
+	if err := group.Wait(); err != nil {
+		return err
+	}
+	o.TopologyFingerprint = postgresTopologyFingerprint(o.Members)
+	return nil
+}
+
+// postgresTopologyFingerprint identifies the verified members and their roles,
+// as the MySQL and MongoDB observers do. Public endpoints and backups require
+// it; a replaced pod or a failover changes it.
+func postgresTopologyFingerprint(members []database.Member) string {
+	identities := make([]string, len(members))
+	for i, m := range members {
+		identities[i] = m.Name + ":" + m.UID + ":" + m.Role
+	}
+	slices.Sort(identities)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(identities, "\n"))))
 }
 
 func (c *Client) databaseEndpointsReady(ctx context.Context, d database.Resource, o database.Observation, inventory *vitessObservationInventory) error {
