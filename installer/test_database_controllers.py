@@ -236,6 +236,27 @@ class ControllerPlanTests(unittest.TestCase):
             with self.subTest(current=current),self.assertRaisesRegex(ValueError,'replace fallback|changed'):
                 controllers.owned_replace_object(current,desired,'owned',reviewed)
 
+    def test_wait_and_rollout_are_not_cut_by_the_request_timeout(self):
+        crd={'apiVersion':'apiextensions.k8s.io/v1','kind':'CustomResourceDefinition','metadata':{'name':'clusters.postgresql.cnpg.io'}}
+        deployment={'apiVersion':'apps/v1','kind':'Deployment','metadata':{'name':'cnpg-controller-manager','namespace':'cnpg-system'},'spec':{'template':{'spec':{'containers':[]}}}}
+        plan={'schema_version':1,'created_at':int(time.time()),'installation':'owned','cluster_uid':'c','bundle_sha256':'a','engines':['postgresql'],'resources':[{'identity':list(controllers.key(o)),'existing':None} for o in (crd,deployment)]}
+        kube=['kubectl','--kubeconfig=/k','--request-timeout=15s']
+        with patch.object(controllers,'make_plan',return_value=plan),patch.object(controllers,'load_bundle',return_value=('a',[crd,deployment])),patch.object(controllers,'current',return_value={}),patch.object(controllers.subprocess,'run',return_value=Mock(returncode=0)) as run:
+            controllers.apply_plan(Path('/unused'),plan,kube)
+        commands=[call.args[0] for call in run.call_args_list]
+        watches=[c for c in commands if 'wait' in c or 'rollout' in c]
+        self.assertEqual(len(watches),2)
+        for command in watches:
+            self.assertIn('--kubeconfig=/k',command)
+            self.assertFalse(any(a.startswith('--request-timeout') for a in command))
+        self.assertTrue(all('--request-timeout=15s' in c for c in commands if c not in watches))
+
+    def test_existing_plan_file_gives_a_clear_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'plan.json'; path.write_text('{}')
+            with self.assertRaisesRegex(ValueError,'already exists'):
+                controllers.write_plan(path,{})
+
     def test_expired_plan_does_not_contact_cluster(self):
         with patch.object(controllers,'make_plan') as make:
             with self.assertRaisesRegex(ValueError,'expired'):
