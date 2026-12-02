@@ -26,6 +26,83 @@ and placement acceptance before a Cloud rollout. See the
 [release acceptance record](managed-database-release-acceptance.md) for tested
 source revisions and immutable runtime references.
 
+## Install the database controllers
+
+Hakopod needs an engine's controller in the cluster before it can create a
+database of that engine. Upgrading Hakopod does not install missing controllers.
+Without one, creation fails with `database_controller_unavailable`, and the
+dashboard shows the command below.
+
+Run it as root on the Hakopod server of a completed self-hosted installation.
+By default it installs PostgreSQL only:
+
+```sh
+curl -fsSL https://hakopod.com/scripts/install-database-controllers.sh | sudo bash
+```
+
+Add other engines by name (`postgresql`, `redis`, `mysql`, `mongodb`,
+`clickhouse`):
+
+```sh
+curl -fsSL https://hakopod.com/scripts/install-database-controllers.sh | sudo bash -s -- --engines postgresql,redis
+```
+
+To read the script first, download it, review it, then run it:
+
+```sh
+curl -fsSLo install-database-controllers.sh https://hakopod.com/scripts/install-database-controllers.sh &&
+less install-database-controllers.sh &&
+sudo bash install-database-controllers.sh --engines postgresql
+```
+
+The script is `scripts/install-database-controllers.sh`, published as a release
+asset. It:
+
+1. reads the installed Hakopod version from `/etc/hakopod/config.json`;
+2. checks the host: root, Linux amd64 or arm64, a reachable K3s API, enough
+   unreserved CPU and memory on ready nodes for the controllers it will add, and
+   a ready amd64 node for MySQL and MongoDB;
+3. downloads that release's installer kit from GitHub and checks it against the
+   release `SHA256SUMS`;
+4. plans and applies the kit's pinned controller bundle with the same
+   `managed-databases` module described in the
+   [installer guide](../installer/README.md#managed-database-controllers), with
+   objects labeled with this installation's id;
+5. waits for each CRD and rollout, then runs the same checks as admission and
+   prints each controller, its namespace and image.
+
+It is safe to re-run. It never reads or prints Secret contents, does not create
+databases, and does not restart K3s. It refuses controller objects that this
+installation did not create, such as a hand-applied manifest or a development
+install; remove or migrate those after checking no database depends on them.
+`--plan-only` writes the plan under `/root` and stops; `--check` changes nothing.
+
+| Engine | Controller | Namespace / deployment | Requests | Limits |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | CloudNativePG 1.30.1 | `cnpg-system/cnpg-controller-manager` | 100m CPU, 256 MiB | 500m, 512 MiB |
+| Redis | Hakopod build of the Opstree operator | `redis-operator/redis-operator` | 100m, 128 MiB | 500m, 384 MiB |
+| MySQL (amd64) | MySQL Operator 26.7.0-2.3.0 | `mysql-operator/mysql-operator` | 100m, 256 MiB | 500m, 512 MiB |
+| MongoDB (amd64) | Hakopod build of the Community operator 1.13.0 | `mongodb-system/mongodb-kubernetes-operator` | 100m, 256 MiB | 500m, 512 MiB |
+| ClickHouse | Altinity operator 0.27.4 | `clickhouse-operator/clickhouse-operator` | 100m, 128 MiB | 500m, 384 MiB |
+
+Each controller runs one replica. The PostgreSQL image is
+`ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1@sha256:923c267ec29636db3bee20f993d0ec4973fa22998e1adad37da79e4d32b5bc07`,
+rendered from the upstream manifest with SHA-256
+`37237f145d8138256ea25ae830f87759255665ff08f8d552fdd8224a5ec032fb`. Every image
+is digest-pinned in the release bundle. Vitess and Oracle Free keep their
+separate reviewed procedures in the installer guide.
+
+Verify:
+
+```sh
+curl -fsSL https://hakopod.com/scripts/install-database-controllers.sh | sudo bash -s -- --check
+sudo k3s kubectl -n cnpg-system rollout status deployment/cnpg-controller-manager
+```
+
+Then create the database again from the dashboard.
+`scripts/test-install-database-controllers.sh` runs the script against a
+throwaway K3s cluster in Docker.
+
 ## Database configuration
 
 Use `Databases` in the dashboard, or a strict version 1 TOML file with the CLI:
@@ -462,7 +539,7 @@ Use the resulting `repository:tag@sha256:digest` as `HAKOPOD_REDIS_CONTROLLER_IM
 HAKOPOD_TEST_KUBECONFIG=/path/to/development-kubeconfig HAKOPOD_REDIS_CONTROLLER_IMAGE="$REDIS_CONTROLLER_IMAGE" scripts/install-development-database-controllers.sh
 ```
 
-This script only targets `k3d-hakopod-dev`; it must not be used against an operator cluster. Controller installation for other environments requires an explicit operator rollout with the same verified build, `hakopod.io/redis-controller-source` and `hakopod.io/redis-tls-policy=ca-verified-v1` pod annotations, `GenerateConfigInInitContainer=true`, and `EXEC_COMMAND_TIMEOUT=20m`. A supplied source annotation is an installation-operator attestation; customers cannot set it. The release installer uses the published, digest-pinned controller and Redis 8.2.10 runtime. The runtime includes native TLS, upstream license texts and source references.
+This script only targets `k3d-hakopod-dev`; it must not be used against an operator cluster. Self-hosted installations use [Install the database controllers](#install-the-database-controllers). Any other environment requires an explicit operator rollout with the same verified build, `hakopod.io/redis-controller-source` and `hakopod.io/redis-tls-policy=ca-verified-v1` pod annotations, `GenerateConfigInInitContainer=true`, and `EXEC_COMMAND_TIMEOUT=20m`. A supplied source annotation is an installation-operator attestation; customers cannot set it. The release installer uses the published, digest-pinned controller and Redis 8.2.10 runtime. The runtime includes native TLS, upstream license texts and source references.
 
 Validation records distinguish unit/store checks, rendered dashboard review, real development-cluster acceptance and released availability. No production deployment or release is implied by passing development tests.
 
