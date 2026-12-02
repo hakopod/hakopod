@@ -158,6 +158,64 @@ run this new repair, so use the new bootstrap or the explicit repair command for
 an affected host. If the label is already correct, inspect Kubernetes connectivity
 and API service permissions; this repair does not bypass access controls.
 
+## Move the management database to the managed pod
+
+An installation created with `database_mode: external` (for example RDS) can
+move its management database into the installer-owned PostgreSQL 17 pod. Use
+this before stopping or deleting the external server: while it is unreachable
+the API answers 503, although applications keep serving.
+
+Run it as root from the installer kit on the server, during a maintenance
+window. The API and dashboard are unavailable while the database is copied.
+
+```sh
+sudo python3 installer/relocate_database.py --to managed --plan /root/hakopod-relocate-plan.json
+less /root/hakopod-relocate-plan.json
+sudo python3 installer/relocate_database.py --to managed --apply-reviewed-plan /root/hakopod-relocate-plan.json
+```
+
+The plan reads the installation files, the cluster and the external database
+through the host `psql` that external mode already requires. It records the
+source server version, size and table count, the managed pod's image and
+memory cap, any managed objects left by an earlier attempt, the disk needed
+(three times the database size plus 1 GiB under `/var/lib/hakopod`) and whether
+`installer --resume` stays valid. Apply accepts the plan for 30 minutes and only
+while the installation files and the source are unchanged. A plan file is never
+overwritten.
+
+Apply then:
+
+1. creates the managed pod, its secret and its static volume at
+   `/var/lib/hakopod/postgres`, exactly as a fresh managed install renders them;
+2. stops `hakopod-maintenance`, `hakopod-dashboard` and `hakopod-api`;
+3. dumps the external database with `pg_dump -Fc` from a short-lived pod that
+   uses the pinned PostgreSQL 17 image, so the client is never older than a
+   14 to 17 server; credentials reach that pod on standard input only. It
+   restores the schema, then the data and indexes, with `--no-owner
+   --no-privileges` in single transactions. The `pg_attver` column option that
+   newer PostgreSQL 16 minor releases store is rejected by PostgreSQL 17, so
+   only those statements are left out, and their count is printed;
+4. compares the exact row count of every table on both sides;
+5. saves the current `config.json`, installation marker, `api.env`, database
+   URL files and CA under `/var/lib/hakopod/backups/relocation-TIMESTAMP/` with
+   the dump and `ROLLBACK.txt`, then switches them to the managed database and
+   removes the unused external CA;
+6. starts the services and waits for API readiness.
+
+Any failure before step 5 starts the services again on the external database
+with the original files; the next attempt resets the partial managed copy. A
+failure while switching restores the saved files. PostgreSQL 18 servers are
+refused because the managed pod runs PostgreSQL 17.
+
+The external database is only read, never changed or deleted. To roll back,
+follow `ROLLBACK.txt`; writes made on the managed database after the switch are
+not copied back. Delete the external server only after the API has run on the
+managed pod and an upgrade backup has completed.
+
+After the move, upgrades back up the managed pod with its own `pg_dump`.
+`installer --resume --config /etc/hakopod/config.json` stays valid when the
+plan says so; otherwise use maintenance upgrades as usual.
+
 ## Optional modules
 
 On releases containing the maintenance helpers, enable node-local volumes with:
