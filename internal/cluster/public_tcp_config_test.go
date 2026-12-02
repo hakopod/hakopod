@@ -253,3 +253,10 @@ func TestPublicTCPPortsErrorNamesTheEntryAndFormat(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestDatabasePublicPortsErrorNamesItsOwnSetting(t *testing.T) {
+	_, err := ParseDatabasePublicPorts("[25432]")
+	if err == nil || !strings.HasPrefix(err.Error(), "HAKOPOD_DATABASE_PUBLIC_PORTS: entry \"[25432]\"") || strings.Contains(err.Error(), "HAKOPOD_PUBLIC_TCP_PORTS") || !strings.Contains(err.Error(), "25432 or 587,465") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

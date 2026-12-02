@@ -227,21 +227,55 @@ func (c *Client) databaseExecVerifiedPod(ctx context.Context, pod *corev1.Pod, c
 	if err != nil {
 		return fmt.Errorf("database execution transport is unavailable")
 	}
-	if err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: io.Discard, Tty: false}); err != nil {
-		return databaseExecError(ctx, err)
+	stderr := &databaseTailWriter{limit: 4096}
+	if err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr, Tty: false}); err != nil {
+		return databaseExecError(ctx, err, stderr.String())
 	}
 	return nil
 }
 
-// databaseExecError says which way a command ended without echoing its output,
-// which can hold row data: the deadline, a non-zero exit inside the container,
-// or the exec stream itself breaking (transport, proxy or kubelet).
-func databaseExecError(ctx context.Context, err error) error {
+// databaseTailWriter keeps only the last bytes a command wrote, for classification.
+type databaseTailWriter struct {
+	limit int
+	tail  []byte
+}
+
+func (w *databaseTailWriter) Write(p []byte) (int, error) {
+	w.tail = append(w.tail, p...)
+	if len(w.tail) > w.limit {
+		w.tail = append([]byte(nil), w.tail[len(w.tail)-w.limit:]...)
+	}
+	return len(p), nil
+}
+
+func (w *databaseTailWriter) String() string { return string(w.tail) }
+
+// Known client-side failures, matched on the command's stderr. Only these fixed
+// phrases are reported: the text itself can hold row data or credentials.
+var databaseExecCauses = []struct{ marker, cause string }{
+	{"could not find block ID", "the archive could not be read in order from a stream"},
+	{"could not read from input file", "its input ended early"},
+	{"unexpected end of file", "its input ended early"},
+	{"out of memory", "it ran out of memory"},
+	{"No space left on device", "the database volume is full"},
+	{"server closed the connection unexpectedly", "the database server closed its connection"},
+	{"terminating connection", "the database server closed its connection"},
+}
+
+// databaseExecError says which way a command ended without echoing its output:
+// the deadline, a non-zero exit inside the container (with a known cause when
+// stderr shows one), or the exec stream itself breaking (transport or kubelet).
+func databaseExecError(ctx context.Context, err error, stderr string) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("database command timed out")
 	}
 	var exit utilexec.ExitError
 	if errors.As(err, &exit) {
+		for _, known := range databaseExecCauses {
+			if strings.Contains(stderr, known.marker) {
+				return fmt.Errorf("database command exited with an error: %s", known.cause)
+			}
+		}
 		return fmt.Errorf("database command exited with an error")
 	}
 	return fmt.Errorf("database command stream was interrupted")
