@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -42,5 +43,23 @@ func TestDatabaseTailWriterKeepsOnlyTheEnd(t *testing.T) {
 	}
 	if w.String() != "456789ab" {
 		t.Fatalf("got %q", w.String())
+	}
+}
+
+func TestPostgresPublicEndpointProbeNamesTheFailedStage(t *testing.T) {
+	if err := exec.Command("sh", "-n", "-c", postgresPublicEndpointTLSProbe).Run(); err != nil {
+		t.Fatalf("probe script does not parse: %v", err)
+	}
+	for code, want := range map[int]string{10: "verify-full connection", 11: "expected primary or replica role", 12: "accepted a plaintext", 13: "did not verify for the public hostname"} {
+		err := databaseExecError(context.Background(), utilexec.CodeExitError{Err: errors.New("exit"), Code: code}, "password=synthetic")
+		if err.Error() != "database command exited with an error" {
+			t.Fatalf("exit error text changed: %q", err)
+		}
+		if got := postgresPublicEndpointTLSStage(err); !strings.Contains(got, want) || strings.Contains(got, "synthetic") {
+			t.Fatalf("code %d: got %q", code, got)
+		}
+	}
+	if got := postgresPublicEndpointTLSStage(errors.New("database command timed out")); got != "database command timed out" {
+		t.Fatalf("non-exit error was not kept: %q", got)
 	}
 }

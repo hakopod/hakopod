@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hakopod/hakopod/internal/database"
@@ -986,7 +987,7 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 			finish("queued", "failing_provider", "The operator allocation or DNS binding changed. The route is closed; removing owned provider resources.", endpoint.Observation)
 			return
 		}
-		finish("failed", "allocation", "The operator allocation or DNS binding is no longer valid. The route remains closed.", endpoint.Observation)
+		finish("failed", "allocation", publicEndpointReason("The operator allocation or DNS binding is no longer valid. The route remains closed.", err), endpoint.Observation)
 		return
 	}
 	names, err := s.Store.DatabasePublicEndpointNames(ctx, d.ID, "")
@@ -1009,7 +1010,7 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 	}
 	if op.Phase != "tls" && op.Phase != "provider" && op.Phase != "publishing" && op.Phase != "observing" {
 		if err = runtime.ReconcileDatabasePublicEndpointAccess(ctx, d, names, true, before); err != nil {
-			finish("queued", "identity", "Waiting for the database certificate and ingress-only network policy while the route remains closed.", endpoint.Observation)
+			finish("queued", "identity", publicEndpointReason("Waiting for the database certificate and ingress-only network policy while the route remains closed.", err), endpoint.Observation)
 			return
 		}
 		finish("queued", "tls", "The database identity is ready. Verifying native database TLS before publication.", endpoint.Observation)
@@ -1027,7 +1028,7 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 		if s.DatabasePublicEndpointAuthority != nil && databasePublicEndpointProviderOwned(op.Phase) {
 			retryPhase = "provider"
 		}
-		finish("queued", retryPhase, "Waiting for the selected database service to present the reviewed hostname with native TLS while the route remains closed.", endpoint.Observation)
+		finish("queued", retryPhase, publicEndpointReason("Waiting for the selected database service to present the reviewed hostname with native TLS while the route remains closed.", err), endpoint.Observation)
 		return
 	}
 	if err = before(); err != nil {
@@ -1099,8 +1100,21 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 		if s.DatabasePublicEndpointAuthority != nil {
 			retryPhase = "provider"
 		}
-		finish("queued", retryPhase, "Waiting to republish the reviewed route from the closed state.", endpoint.Observation)
+		finish("queued", retryPhase, publicEndpointReason("Waiting to republish the reviewed route from the closed state.", err), endpoint.Observation)
 		return
 	}
 	finish("queued", "observing", "The accepted HAProxy reload is recorded. Verifying the configured route.", endpoint.Observation)
+}
+
+// publicEndpointReason appends the cause from Hakopod's own checks to an
+// operation message, on one bounded line, so a retrying endpoint says why.
+func publicEndpointReason(message string, err error) string {
+	if err == nil {
+		return message
+	}
+	reason := strings.Join(strings.Fields(err.Error()), " ")
+	if len(reason) > 300 {
+		reason = reason[:300] + "..."
+	}
+	return message + " Reason: " + reason + "."
 }
