@@ -137,7 +137,10 @@ func databasePublicEndpointBackendServiceAddress(service *corev1.Service, d data
 	}
 	// MySQL and ClickHouse operator Services are checked against their exact
 	// controller owner, selector and target port before reaching this helper.
-	if d.Spec.Engine != "mysql" && d.Spec.Engine != "clickhouse" && (service.Labels[databaseOwner] != d.ID || service.Labels[managedBy] != "hakopod") {
+	// CloudNativePG's own Services are checked against their controlling Cluster
+	// (postgresPublicServiceControlled) before reaching this helper.
+	cnpgService := d.Spec.Engine == "postgresql" && !route.Pooled
+	if d.Spec.Engine != "mysql" && d.Spec.Engine != "clickhouse" && !cnpgService && (service.Labels[databaseOwner] != d.ID || service.Labels[managedBy] != "hakopod") {
 		return "", fmt.Errorf("database public endpoint backend service ownership changed")
 	}
 	address, err := netip.ParseAddr(service.Spec.ClusterIP)
@@ -190,6 +193,18 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 	if err != nil {
 		return err
 	}
+	if !backend.Pooled {
+		cluster, err := c.dynamic.Resource(pgDatabaseResource).Namespace(DatabaseNamespace(d.ID)).Get(ctx, "database", metav1.GetOptions{})
+		if err != nil || cluster.GetUID() == "" || cluster.GetLabels()[databaseOwner] != d.ID || cluster.GetLabels()[managedBy] != "hakopod" {
+			return fmt.Errorf("database public endpoint backend controller ownership changed")
+		}
+		if !postgresPublicServiceControlled(service, string(cluster.GetUID())) {
+			return fmt.Errorf("database public endpoint backend service ownership changed")
+		}
+		// CloudNativePG names this port "postgres". The reviewed route keeps its
+		// own name so existing route fingerprints stay valid.
+		backend.BackendPortName = "postgres"
+	}
 	address, err := databasePublicEndpointBackendServiceAddress(service, d, backend)
 	if err != nil {
 		return err
@@ -208,4 +223,19 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 		return fmt.Errorf("database public endpoint did not pass native TLS, hostname and plaintext-refusal checks: %s", postgresPublicEndpointTLSStage(err))
 	}
 	return nil
+}
+
+// postgresPublicServiceControlled accepts a CloudNativePG read-write or
+// read-only Service only when Hakopod's own Cluster controls it. CloudNativePG
+// labels these Services as its own, so Hakopod's labels are never present.
+func postgresPublicServiceControlled(service *corev1.Service, clusterUID string) bool {
+	if service == nil || clusterUID == "" || service.Labels["cnpg.io/cluster"] != "database" {
+		return false
+	}
+	for _, ref := range service.OwnerReferences {
+		if ref.Controller != nil && *ref.Controller && string(ref.UID) == clusterUID && ref.Kind == "Cluster" && ref.APIVersion == "postgresql.cnpg.io/v1" && ref.Name == "database" {
+			return true
+		}
+	}
+	return false
 }

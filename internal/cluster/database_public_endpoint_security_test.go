@@ -70,8 +70,38 @@ func TestDatabasePublicEndpointBackendRequiresOwnedNumericServiceAddress(t *test
 	} {
 		candidate := valid.DeepCopy()
 		change(candidate)
-		if _, err := databasePublicEndpointBackendServiceAddress(candidate, d, database.PublicEndpointRoute{BackendService: "database-rw", BackendPort: 5432, BackendPortName: "postgresql"}); err == nil {
+		// Pooled routes keep the label check; direct CloudNativePG routes are
+		// checked by controller ownership in postgresPublicServiceControlled.
+		if _, err := databasePublicEndpointBackendServiceAddress(candidate, d, database.PublicEndpointRoute{BackendService: "database-rw", BackendPort: 5432, BackendPortName: "postgresql", Pooled: true}); err == nil {
 			t.Fatal("unsafe backend service address accepted")
+		}
+	}
+}
+
+func TestPostgresPublicEndpointAcceptsTheControllingCloudNativePGService(t *testing.T) {
+	d := database.Resource{ID: "0123456789abcdef0123456789abcdef", Spec: database.Spec{Engine: "postgresql"}}
+	controller := true
+	// The shape CloudNativePG 1.30.1 gives database-rw (observed on a live cluster).
+	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "database-rw", Labels: map[string]string{"app.kubernetes.io/managed-by": "cloudnative-pg", "cnpg.io/cluster": "database"},
+		OwnerReferences: []metav1.OwnerReference{{APIVersion: "postgresql.cnpg.io/v1", Kind: "Cluster", Name: "database", UID: "cluster-uid", Controller: &controller}}},
+		Spec: corev1.ServiceSpec{Type: corev1.ServiceTypeClusterIP, ClusterIP: "10.43.0.17", Ports: []corev1.ServicePort{{Name: "postgres", Protocol: corev1.ProtocolTCP, Port: 5432}}}}
+	if !postgresPublicServiceControlled(service, "cluster-uid") {
+		t.Fatal("the controlling CloudNativePG Service was refused")
+	}
+	if address, err := databasePublicEndpointBackendServiceAddress(service, d, database.PublicEndpointRoute{BackendService: "database-rw", BackendPort: 5432, BackendPortName: "postgres"}); err != nil || address != "10.43.0.17" {
+		t.Fatal(address, err)
+	}
+	for _, change := range []func(*corev1.Service){
+		func(s *corev1.Service) { s.OwnerReferences[0].UID = "another-cluster" },
+		func(s *corev1.Service) { s.OwnerReferences[0].Kind = "Pooler" },
+		func(s *corev1.Service) { s.OwnerReferences[0].Controller = nil },
+		func(s *corev1.Service) { s.OwnerReferences[0].APIVersion = "example.com/v1" },
+		func(s *corev1.Service) { delete(s.Labels, "cnpg.io/cluster") },
+	} {
+		candidate := service.DeepCopy()
+		change(candidate)
+		if postgresPublicServiceControlled(candidate, "cluster-uid") {
+			t.Fatal("a Service without the exact controlling Cluster was accepted")
 		}
 	}
 }
