@@ -75,8 +75,12 @@ func safeProblemCategory(message string) string {
 		return "health-unavailable"
 	case restoreVitessEmptyDetail:
 		return "vitess-target-not-empty"
-	case "database command did not complete successfully":
+	case "database command did not complete successfully", "database command exited with an error":
 		return "native-command-failed"
+	case "database command timed out":
+		return "native-command-deadline"
+	case "database command stream was interrupted":
+		return "native-command-interrupted"
 	case "database observation interrupted: context deadline exceeded":
 		return "native-observation-deadline"
 	case "database observation interrupted: context canceled":
@@ -753,6 +757,9 @@ func TestProblemDiagnosticsWithholdUnrecognizedDetails(t *testing.T) {
 		context.DeadlineExceeded.Error(): "context-deadline",
 		"platform state is temporarily unavailable; retry with backoff": "platform-unavailable",
 		"database command did not complete successfully":                "native-command-failed",
+		"database command exited with an error":                         "native-command-failed",
+		"database command timed out":                                    "native-command-deadline",
+		"database command stream was interrupted":                       "native-command-interrupted",
 		"database observation interrupted: context deadline exceeded":   "native-observation-deadline",
 		"database observation interrupted: context canceled":            "native-observation-cancelled",
 		"Vitess execution target changed":                               "native-target-changed",

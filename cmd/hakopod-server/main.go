@@ -235,7 +235,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err = management.ConfigureBackups(api.BackupConfig{VitessApprovals: vitessApprovals, DatabaseURL: dbURL, PGDumpPath: env("HAKOPOD_PG_DUMP_PATH", "pg_dump"), StateDir: env("HAKOPOD_BACKUP_STATE_DIR", "/var/lib/hakopod/backups"), MaxBytes: 8 << 30, ManagedPostgres: os.Getenv("HAKOPOD_MANAGED_POSTGRES") == "true"}); err != nil {
+	var backupTimeout time.Duration
+	if raw := os.Getenv("HAKOPOD_BACKUP_TIMEOUT"); raw != "" {
+		backupTimeout, err = time.ParseDuration(raw)
+		if err != nil || backupTimeout < 5*time.Minute || backupTimeout > 12*time.Hour {
+			return fmt.Errorf("HAKOPOD_BACKUP_TIMEOUT must be a duration from 5m to 12h, such as 90m")
+		}
+	}
+	if err = management.ConfigureBackups(api.BackupConfig{Timeout: backupTimeout, VitessApprovals: vitessApprovals, DatabaseURL: dbURL, PGDumpPath: env("HAKOPOD_PG_DUMP_PATH", "pg_dump"), StateDir: env("HAKOPOD_BACKUP_STATE_DIR", "/var/lib/hakopod/backups"), MaxBytes: 8 << 30, ManagedPostgres: os.Getenv("HAKOPOD_MANAGED_POSTGRES") == "true"}); err != nil {
 		return err
 	}
 	var gatewayServer *http.Server

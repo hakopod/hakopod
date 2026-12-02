@@ -99,6 +99,7 @@ type operatorConfig struct {
 		VitessApprovalsFile *string `toml:"vitess_approvals_file"`
 		PGDumpPath          *string `toml:"pg_dump_path"`
 		StateDir            *string `toml:"state_dir"`
+		Timeout             *string `toml:"timeout"`
 		ManagedPostgres     *bool   `toml:"managed_postgres"`
 	} `toml:"backups"`
 }
@@ -249,6 +250,7 @@ func operatorSettings(data []byte, base string, lookup func(string) (string, boo
 		{"backups.pg_dump_path", "HAKOPOD_PG_DUMP_PATH", c.Backups.PGDumpPath, false, false, false},
 		{"backups.vitess_approvals_file", "HAKOPOD_VITESS_BACKUP_APPROVALS_FILE", c.Backups.VitessApprovalsFile, true, true, false},
 		{"backups.state_dir", "HAKOPOD_BACKUP_STATE_DIR", c.Backups.StateDir, false, false, false},
+		{"backups.timeout", "HAKOPOD_BACKUP_TIMEOUT", c.Backups.Timeout, false, false, false},
 		{"backups.managed_postgres", "HAKOPOD_MANAGED_POSTGRES", boolSetting(c.Backups.ManagedPostgres), false, false, false},
 	}
 	result := make(map[string]string, len(settings))
@@ -407,6 +409,11 @@ func validateOperatorValue(field, value string) error {
 		port, err := strconv.Atoi(value)
 		if err != nil || port < 1 || port > 65535 {
 			return fmt.Errorf("%s must be between 1 and 65535", field)
+		}
+	case "backups.timeout":
+		duration, err := time.ParseDuration(value)
+		if err != nil || duration < 5*time.Minute || duration > 12*time.Hour {
+			return fmt.Errorf("backups.timeout must be between 5m and 12h")
 		}
 	case "server.rollout_timeout":
 		duration, err := time.ParseDuration(value)
