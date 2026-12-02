@@ -431,7 +431,10 @@ func (c *Client) closeDatabasePublicEndpointRoute(ctx context.Context, d databas
 	}
 	if object == nil {
 		if !pending {
-			if claim.Data[databasePublicEndpointClaimStateKey] != databasePublicEndpointNeverPublished {
+			// A claim closed at an earlier revision (for example after a failed
+			// publication) is checked like a never-published one: HAProxy's
+			// runtime must show no route under this endpoint's prefix.
+			if state := claim.Data[databasePublicEndpointClaimStateKey]; state != databasePublicEndpointNeverPublished && state != databasePublicEndpointClosed {
 				return fmt.Errorf("database public endpoint route disappeared without a durable closure baseline")
 			}
 			states, probeErr := c.publicTCPPokePrefix(ctx, databasePublicEndpointPrefix(d, endpoint))

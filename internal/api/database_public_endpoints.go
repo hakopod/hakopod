@@ -714,7 +714,7 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 		}
 		if op.Phase == "" || op.Phase == "accepted" || op.Phase == "closing" {
 			if err = runtime.RemoveDatabasePublicEndpoint(ctx, d, endpoint, cleanupBefore); err != nil {
-				finish("queued", "closing", "Waiting for the owned route and its existing sessions to close.", endpoint.Observation)
+				finish("queued", "closing", publicEndpointReason("Waiting for the owned route and its existing sessions to close.", err), endpoint.Observation)
 				return
 			}
 			finish("queued", "identity", "The route is closed. Waiting for database certificate and network policy cleanup.", endpoint.Observation)
@@ -886,7 +886,7 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 			closingPhase = "identity_closing"
 		}
 		if err = runtime.PrepareDatabasePublicEndpoint(ctx, d, endpoint, before); err != nil {
-			finish("queued", closingPhase, "Waiting for the previous route and its existing sessions to close.", endpoint.Observation)
+			finish("queued", closingPhase, publicEndpointReason("Waiting for the previous route and its existing sessions to close.", err), endpoint.Observation)
 			return
 		}
 		retryPhase := databasePublicEndpointHealthRetryPhase(op.Phase)
@@ -977,6 +977,11 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 		return
 	}
 	if err = runtime.ValidateDatabasePublicEndpoint(ctx, d, endpoint); err != nil {
+		// A worker stopped mid-check (for example an API restart) proves nothing
+		// about the allocation; leave the operation queued for the next worker.
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+			return
+		}
 		if databasePublicEndpointRouteMayBePublished(op.Phase) {
 			if closeErr := runtime.PrepareDatabasePublicEndpoint(ctx, d, endpoint, before); closeErr != nil {
 				finish("queued", op.Phase, "The endpoint allocation changed while publishing. Waiting for the route to close.", endpoint.Observation)
