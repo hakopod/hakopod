@@ -246,3 +246,10 @@ func TestDedicatedTCPSettingCannotChangeEdition(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicTCPPortsErrorNamesTheEntryAndFormat(t *testing.T) {
+	_, err := ParsePublicTCPPorts("[25432]")
+	if err == nil || !strings.Contains(err.Error(), `"[25432]"`) || !strings.Contains(err.Error(), "25432 or 587,465") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
