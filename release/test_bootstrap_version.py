@@ -142,7 +142,7 @@ class BootstrapVersionTests(unittest.TestCase):
             old = bootstrap.render(TEMPLATE, '0.1.0-alpha.2')
             (root / 'scripts/installer.sh').write_text(old)
             (root / 'installer/pins.json').write_bytes((ROOT / 'installer/pins.json').read_bytes())
-            for name in ('LICENSE', 'NOTICE', 'scripts/install.sh', 'installer/serve.mjs',
+            for name in ('LICENSE', 'NOTICE', 'scripts/install.sh', 'scripts/install-database-controllers.sh', 'installer/serve.mjs',
                          'web/THIRD_PARTY_NOTICES.md', 'web/dist/server/server.js', 'templates/LICENSE', 'templates/LICENSE-Dokploy', 'templates/NOTICE', 'templates/THIRD_PARTY_NOTICES.md'):
                 (root / name).write_text('')
             inputs = root / 'release-input'
@@ -166,6 +166,7 @@ class BootstrapVersionTests(unittest.TestCase):
             self.assertNotIn('--include-vitess', build_controllers.call_args.args[0])
             output = root / '.local/installer-artifacts' / VERSION
             self.assertEqual(bootstrap.verify_artifacts(output, VERSION), VERSION)
+            self.assertTrue((output / 'install-database-controllers.sh').is_file())
             provenance = json.loads((output / 'installer-provenance.json').read_text())
             self.assertEqual(provenance['bootstrap_default_version'], VERSION)
             self.assertEqual((root / 'scripts/installer.sh').read_text(), old)

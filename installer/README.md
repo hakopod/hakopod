@@ -350,6 +350,13 @@ a shared Vitess controller. A kit that omits Vitess cannot enable it. The
 alpha.55 runtime passed its five native cases and the official HTTP workflow;
 ARM64 remains unqualified.
 
+For PostgreSQL, Redis, MySQL, MongoDB and ClickHouse,
+`scripts/install-database-controllers.sh` (served at
+`https://hakopod.com/scripts/install-database-controllers.sh`) downloads and
+verifies the matching kit, checks capacity, and runs the plan and apply steps
+below in one command; see
+[Install the database controllers](../docs/managed-databases.md#install-the-database-controllers).
+
 From the matching extracted installer kit on a completed installer-owned host:
 
 ```sh

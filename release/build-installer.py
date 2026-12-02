@@ -229,6 +229,8 @@ def main():
     if before != after and not args.use_existing_dist: raise ValueError('Source changed while packaging; retry after edits finish')
     for source in (dashboard, kit): archive(source, destination / (source.name + '.tar.gz'))
     (destination / 'installer.sh').write_text(rendered_bootstrap)
+    # Published beside installer.sh; hakopod.com/scripts/install-database-controllers.sh redirects here.
+    shutil.copyfile(ROOT / 'scripts/install-database-controllers.sh', destination / 'install-database-controllers.sh')
     bootstrap.verify_artifacts(destination, args.version)
     for arch in ('amd64', 'arm64'):
         name = f'hakopod_{args.version}_linux_{arch}.tar.gz'; shutil.copyfile(release_dir / name, destination / name)
