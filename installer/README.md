@@ -191,13 +191,31 @@ system trust roots. The installer copies a supplied CA into its own state and
 rewrites the protected runtime URI. Local mode requires an explicit password
 and a loopback TCP endpoint such as `127.0.0.1`; Unix-socket and OS peer-auth
 connections are not supported by the isolated API service. Remote IAM token
-rotation, automatic RDS creation, replica management and existing-schema
-migration are outside this installer.
+rotation, automatic RDS creation and replica management are outside this
+installer; moving an external database to the managed pod is described below.
 
 Database probes are read-only, time-bounded and redact server diagnostics.
 Connection success does not prove that a host `pg_dump` is new enough for
 backups: install a compatible client from a trusted distro repository and run
 a restore drill before enabling management backups against an external server.
+
+### Move an external database to the managed pod
+
+`installer/relocate_database.py` moves a completed `external` installation to
+`managed` without reinstalling. Run it from the installer kit on the server:
+
+```sh
+sudo python3 installer/relocate_database.py --to managed --plan /root/hakopod-relocate-plan.json
+sudo python3 installer/relocate_database.py --to managed --apply-reviewed-plan /root/hakopod-relocate-plan.json
+```
+
+The plan only reads; apply accepts it for 30 minutes. Apply creates the managed
+pod as a fresh managed install would, stops the API, dashboard and maintenance
+services, copies the database with the pinned PostgreSQL 17 `pg_dump` and
+`pg_restore`, compares every table's row count, then switches `database-url`,
+`api.env`, `config.json` and the installation marker. The external database is
+only read and remains the rollback. See
+[Move the management database to the managed pod](../docs/installation-maintenance.md#move-the-management-database-to-the-managed-pod).
 
 ## Runtime limits and credentials
 
