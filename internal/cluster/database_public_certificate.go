@@ -124,7 +124,7 @@ func (c *Client) databasePublicCertificatePoolerObject(ctx context.Context, d da
 	// public route. Raise instances with an anti-affinity rule if it matters.
 	spec := map[string]any{
 		"cluster": map[string]any{"name": "database"}, "type": poolerType, "instances": int64(1),
-		"pgbouncer": map[string]any{"image": databasePoolerImage, "poolMode": mode, "parameters": parameters, "pg_hba": []any{"hostssl " + d.Spec.LogicalDatabase() + " " + d.Spec.CredentialUsername() + " all scram-sha-256", "host all all all reject"}, "clientTLSSecret": map[string]any{"name": name}},
+		"pgbouncer": map[string]any{"image": databasePoolerImage, "poolMode": mode, "parameters": parameters, "pg_hba": databasePublicCertificateHBA(d.Spec.LogicalDatabase()), "clientTLSSecret": map[string]any{"name": name}},
 		"template":  map[string]any{"metadata": map[string]any{"labels": labels}, "spec": pod},
 		// CloudNativePG copies only template labels to its Service.
 		"serviceTemplate": map[string]any{"metadata": map[string]any{"labels": labels}},
@@ -448,4 +448,17 @@ func (c *Client) DatabasePublicCertificates(ctx context.Context, d database.Reso
 	}
 	slices.SortFunc(result, func(a, b database.PublicCertificate) int { return strings.Compare(a.Purpose, b.Purpose) })
 	return result, nil
+}
+
+// databasePublicCertificateHBA admits every password role to the logical
+// database, as the direct route does, and refuses the superuser and
+// replication roles even if one is given a password later. CloudNativePG's
+// auth_query returns no secret for its own certificate-only roles.
+func databasePublicCertificateHBA(logicalDatabase string) []any {
+	return []any{
+		"hostssl all postgres all reject",
+		"hostssl all streaming_replica all reject",
+		"hostssl " + logicalDatabase + " all all scram-sha-256",
+		"host all all all reject",
+	}
 }
