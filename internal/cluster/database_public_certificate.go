@@ -450,15 +450,22 @@ func (c *Client) DatabasePublicCertificates(ctx context.Context, d database.Reso
 	return result, nil
 }
 
-// databasePublicCertificateHBA admits every password role to the logical
-// database, as the direct route does, and refuses the superuser and
-// replication roles even if one is given a password later. CloudNativePG's
-// auth_query returns no secret for its own certificate-only roles.
+// databasePublicCertificateReservedRoles never sign in through a public
+// endpoint. PgBouncer turns a role with no password into one whose password
+// is guessable, and the database trusts the Pooler's certificate for
+// cnpg_pooler_pgbouncer, so a CloudNativePG role admitted here would be
+// reachable without a password.
+// ponytail: a refuse list; re-check it when CloudNativePG is upgraded, or switch
+// to listing the roles that may sign in if CloudNativePG adds login roles.
+var databasePublicCertificateReservedRoles = []string{"postgres", "streaming_replica", "cnpg_pooler_pgbouncer", "cnpg_metrics_exporter"}
+
+// databasePublicCertificateHBA refuses the reserved roles first, then admits
+// every other password role to the logical database only, as the direct route
+// does. PgBouncer matches the first rule.
 func databasePublicCertificateHBA(logicalDatabase string) []any {
-	return []any{
-		"hostssl all postgres all reject",
-		"hostssl all streaming_replica all reject",
-		"hostssl " + logicalDatabase + " all all scram-sha-256",
-		"host all all all reject",
+	rules := []any{}
+	for _, role := range databasePublicCertificateReservedRoles {
+		rules = append(rules, "host all "+role+" all reject")
 	}
+	return append(rules, "hostssl "+logicalDatabase+" all all scram-sha-256", "host all all all reject")
 }

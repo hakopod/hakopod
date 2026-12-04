@@ -660,7 +660,7 @@ func planPublicEndpoint(d Resource, spec PublicEndpointSpec, allocation PublicEn
 		}
 		plan.Warnings = append(plan.Warnings,
 			"A publicly trusted certificate for "+allocation.Host+" is requested from the installation's ACME issuer. The issuer must reach http://"+allocation.Host+"/.well-known/acme-challenge/ on port 80, and the endpoint stays closed until the certificate is issued.",
-			"Connections pass through a dedicated PgBouncer in "+mode+" mode that presents the public certificate and connects to the database with its verified private identity. It accepts password logins to the application database only; the superuser and replication roles are refused.",
+			"Connections pass through a dedicated PgBouncer in "+mode+" mode that presents the public certificate and connects to the database with its verified private identity. It accepts password logins to the application database only; the superuser, replication and CloudNativePG system roles are refused.",
 			"The certificate renews automatically. Clients verify it with their system trust store (sslmode=verify-full with sslrootcert=system); the private database CA is not needed for this endpoint.")
 	}
 	if d.Spec.Engine == "oracle" && d.Spec.Oracle != nil && d.Spec.Oracle.Edition == "free" {

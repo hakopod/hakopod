@@ -118,9 +118,10 @@ func TestDatabasePublicCertificateIssuesServesReloadsAndRemoves(t *testing.T) {
 			t.Fatal("PgBouncer parameter is reserved by CloudNativePG", parameter)
 		}
 	}
-	// Rules match first-to-last: the superuser and replication rejects must
-	// precede the database's password rule, and nothing else is admitted.
-	if strings.Join(hba, "\n") != "hostssl all postgres all reject\nhostssl all streaming_replica all reject\nhostssl app all all scram-sha-256\nhost all all all reject" {
+	// Rules match first-to-last: every superuser, replication and CloudNativePG
+	// role is refused before the database's password rule, which a passwordless
+	// role could otherwise pass with a guessed password.
+	if strings.Join(hba, "\n") != "host all postgres all reject\nhost all streaming_replica all reject\nhost all cnpg_pooler_pgbouncer all reject\nhost all cnpg_metrics_exporter all reject\nhostssl app all all scram-sha-256\nhost all all all reject" {
 		t.Fatal("PgBouncer must admit password roles to the database only and refuse superuser and replication roles", hba)
 	}
 	if clientTLS != name || mode != "session" || poolerType != "rw" || serverTLS || authQuery || serviceOwner != d.ID {
