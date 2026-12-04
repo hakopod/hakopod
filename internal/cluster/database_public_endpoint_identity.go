@@ -192,7 +192,7 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 	if len(d.Observation.Members) == 0 {
 		return fmt.Errorf("database public endpoint TLS probe has no owned member")
 	}
-	backend, err := databasePublicEndpointBackend(d, endpoint.Spec)
+	backend, err := databasePublicEndpointBackendFor(d, endpoint.Spec)
 	if err != nil {
 		return err
 	}
