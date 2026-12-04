@@ -1,0 +1,188 @@
+{
+  "bootstrap": {
+    "commit": "ecdb7ece4756fe619adf5fcc9aa32af05cc7d785",
+    "reviewed_release": "v0.1.0-alpha.92",
+    "tag": "v0.1.0-alpha.91",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py",
+      "release/verify-vitess-runtime.py"
+    ]
+  },
+  "control_plane_commit": "ecdb7ece4756fe619adf5fcc9aa32af05cc7d785",
+  "predecessor": {
+    "commit": "ecdb7ece4756fe619adf5fcc9aa32af05cc7d785",
+    "review_sha256": "090a64cb689a407e6f7138f85ac6a2534e423b149bf126a55ab54aea104ea9a8",
+    "tag": "v0.1.0-alpha.91"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "http_evidence_sha256": "7970da3efa8ce9b714438ba06e1d849fd4d837676032176edbe208556747f545",
+    "http_report_sha256": "7c2a438ac4cb1aa772ccda6459c459e7984f9c08b0f37ced7d4de2dd863fb274",
+    "native_manifest_sha256": "64a9a969ff473e14fc25f345a380fdb27defed9d0ef1cee6df59048007805b1f",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestPostgresTopologyFingerprintTracksMembersAndRoles",
+      "TestPostgresPublicEndpointAcceptsTheControllingCloudNativePGService",
+      "TestPostgresPublicTCPRuntimeMatchesTheBackendHAProxyNamesAfterTheServicePort",
+      "TestDatabasePublicEndpointBackendRequiresOwnedNumericServiceAddress",
+      "TestDatabasePublicEndpointClaimClosedEarlierIsCheckedAgainstTheRuntime",
+      "TestDatabasePublicEndpointEmptyRouteClosedEarlierIsCheckedAgainstTheRuntime",
+      "TestPostgresPublicEndpointProbeNamesTheFailedStage",
+      "TestPublicEndpointReasonIsOneBoundedLine",
+      "TestDatabaseExecErrorSaysHowTheCommandEnded",
+      "TestDatabaseTailWriterKeepsOnlyTheEnd",
+      "TestDatabaseCompletionScriptReportsStatusAndBytes",
+      "TestDatabaseCompletionRequiresTheCommandsOwnRecord",
+      "TestJobTimeoutScalesRestoresWithTheirArchive",
+      "TestPublicTCPPortsErrorNamesTheEntryAndFormat",
+      "TestDatabasePublicPortsErrorNamesItsOwnSetting"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/46940140546"
+  },
+  "reviewed_release": "v0.1.0-alpha.92",
+  "runtime": "vitess",
+  "schema_version": 3,
+  "scopes": {
+    "http_harness": {
+      "baseline_sha256": "275886a1ff7b000434bd3aae622c804e1fa68fd9485fd92091e3314b716434bb",
+      "changes": [
+        {
+          "after": "0759bc055a66c8760cf35dc8a2b2a2638a737fdd38f5fa1a6ebd55444aaee5ae",
+          "before": "eedfed2227b5c3ca32cf3260ce3019f6fef0e0093bf9c19242384b320a91d738",
+          "path": "acceptance/vitess/http_live_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        }
+      ],
+      "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
+    },
+    "runtime": {
+      "baseline_sha256": "738400e197e1c657ef73d8a3f896fe4941ff7513645f885cd2c21c1769f7489f",
+      "changes": [
+        {
+          "after": "52aa4e246f280d66e5473b596d44a360cdc8ee6f8dce9b1df55fb1ad522bb64d",
+          "before": "06045aaa7c276ae95bfbcd4f7746a86cf976060837e677675bbd3ba345200d2e",
+          "path": "cmd/hakopod-server/main.go",
+          "reason": "Parse HAKOPOD_BACKUP_TIMEOUT (5m to 12h) and pass it to the backup configuration; server start-up only."
+        },
+        {
+          "after": "2596cedbc572a18ab6465322dd731ff65925d0c6adbafdb0877d30bc9e3ecfab",
+          "before": "3c2e15319dcdb62a4d13777c9769ebf2fdfbe4e8b3ee4f079a249db5f4e2c5c6",
+          "path": "cmd/hakopod-server/operator_config.go",
+          "reason": "Map and validate the new backups.timeout operator setting to HAKOPOD_BACKUP_TIMEOUT; configuration only."
+        },
+        {
+          "after": "f03b98ee017a56dd5f9035106d862f6721f72b49da6c625ace1334dc2547c203",
+          "before": "bb877b6dbee1c4b4e27c0526215ae648ada66527a3ac9122d2ab58f15c39b001",
+          "path": "cmd/hakopod-server/operator_config_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "1dd74ca2eef48b93a73670b7cbe1deef9485090ec267db65b75eb8f91d745e4c",
+          "before": "47c37e56d790972521fbf6b927a23fcc106a8623258a87ca818e50c7079bde5b",
+          "path": "internal/api/backup_runtime.go",
+          "reason": "Pass the configurable backup job timeout to the backup service; configuration wiring only."
+        },
+        {
+          "after": "933c867567cfb18ea3d82de741ea50ce640878e6691aa9549e57b1e6b9f19476",
+          "before": null,
+          "path": "internal/api/database_public_endpoint_reason_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "e7a1c07df408efc917dda3670484a3ded456eb6dd19da860714530465c27f3db",
+          "before": "56416137d4af439f1f239dfd5f86c60bd50b2370ae1f0d12943a94c52d182dbb",
+          "path": "internal/api/database_public_endpoints.go",
+          "reason": "Add a bounded reason to public endpoint operation messages and keep an operation queued when its worker stops mid-check; API worker only."
+        },
+        {
+          "after": "258702c9a8ccb2e69bf817822d5a84d13ac8e1b564847f5c97c219dc71c507a7",
+          "before": null,
+          "path": "internal/backup/job_timeout_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "abf6394d3dcdc9d00b318e8d42d269603bd1404aeded8bd01cfba7279e29ebef",
+          "before": "dc78ac5cc6682e5632123bee3e9769c141690d2f4626896ae2e472bb52c42661",
+          "path": "internal/backup/service.go",
+          "reason": "Size a restore job deadline to its archive (10 minutes plus 10 per GiB, up to 6 hours) and honour backups.timeout; backup worker only."
+        },
+        {
+          "after": "c3d46113ca8fb94b5b62a049b4b8e5ec8a72f08958c22c6472086b08f646e7da",
+          "before": "a6148941702fac5156cfd699b9bc35efd06d5f225b5075c35cd3e9f649c23e27",
+          "path": "internal/cluster/database_backup.go",
+          "reason": "Run the PostgreSQL backup pg_dump through the completion wrapper so a truncated exec stream can no longer be recorded as a complete backup; control plane only."
+        },
+        {
+          "after": "d11596252fd88ab476b1cf7821f4c09c583a08bfe956c534e8e639c42321828e",
+          "before": null,
+          "path": "internal/cluster/database_exec_error_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "66a8ccd4fa30db40ba47736b84812ed477448ad2730bdc3b0598e1c46cf14062",
+          "before": "e0dc31445f812145a73e633e9d2e10425f030b57b90c849f08ea6a3452dc4fcf",
+          "path": "internal/cluster/database_health.go",
+          "reason": "Record a PostgreSQL topology fingerprint (member name, UID and role) after the primary and replication checks, so public endpoints can be planned; control plane only."
+        },
+        {
+          "after": "dd65669ed60f123512369d109e64f9735b98082c77cfc2bfe0cfcabe17b29067",
+          "before": null,
+          "path": "internal/cluster/database_postgres_topology_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "6808edd64a6cabc7f79b48a910ae188b96443ee0ec26eef7c0afe1a54b0e14b5",
+          "before": "d759e3a717f3fa2d2af553f753267020c8bda81c540037f62dddfee597bf547b",
+          "path": "internal/cluster/database_public_endpoint.go",
+          "reason": "Match the Service port HAProxy names its backend after, and close a route acknowledged at an earlier revision after a runtime check instead of refusing forever; control plane only."
+        },
+        {
+          "after": "0d3f0cba6e58b07bb65b4cd71ec51bc800d5852d2eb6c15233a0a1c9b47489ef",
+          "before": "65befebd552f480754d93d78a001b898ff76f1fbf62a93f25e8566d80bc2cd75",
+          "path": "internal/cluster/database_public_endpoint_identity.go",
+          "reason": "Accept CloudNativePG read-write and read-only Services controlled by the owned Cluster, and name the failed stage of the public TLS probe; control plane only."
+        },
+        {
+          "after": "1c5b4aa6cccb46308559b878237ee3cf69749f84d68c0f28cf64f719a2f52274",
+          "before": "aa64046a9d6c9743d52b6b3ee7e08e5a387af2531394d9be8fd878dc5c79366e",
+          "path": "internal/cluster/database_public_endpoint_security_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "68b5937b9a94b9a7614e06d6066f21e778e2373c79c59e959a99566b36ba2e9d",
+          "before": "3c4791f4718608d7bee6cc0ccc3df9f05d3421e98cf83f5117228b4e1d9f11a8",
+          "path": "internal/cluster/database_runtime.go",
+          "reason": "Classify database exec failures (timed out, exited with a known cause, stream interrupted), keep a bounded stderr tail, and require dumps to confirm status and byte count; control plane only."
+        },
+        {
+          "after": "6a0a5126e51cf1f5cb70581fdc10676dabbd6881ad677adcdc6c95611dc9ae8e",
+          "before": "19995b7b07bd8d585406f83d362758b5e455407ab593efa167beac357950ef34",
+          "path": "internal/cluster/public_tcp_config.go",
+          "reason": "Name the rejected entry and the expected comma-separated format in public TCP port errors; configuration parsing only."
+        },
+        {
+          "after": "13d31916fdb5b06233246b04b365fd1cff8c62730070e5a10ece5a0467a46c18",
+          "before": "914b1fad6f068ba2f5d0ab1bcd10f4ceb02b6fd3c486e5d683f220611eb3d2e0",
+          "path": "internal/cluster/public_tcp_config_test.go",
+          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+        },
+        {
+          "after": "c5e28a1b24dc553b3e55ea74167b5c8a619c9040b75dda1d5da60be01f8e1f12",
+          "before": "809d6ffd1be4f9e76f6ac4f9781619eed580d128103b9b8c17b4d60e42a9132d",
+          "path": "release/runtime-source-compatibility.py",
+          "reason": "Add the alpha.92 chain link anchored on the published alpha.91 reviews; chain trust root."
+        },
+        {
+          "after": "e9b822fc0606431cf41d16178d69ebe9402192629a5eab8abadb5ef6f8d8331e",
+          "before": "dca565d2cfbc5df49b5bb721edd674a985c29c8437dc43c9926ddf93e9647bad",
+          "path": "release/verify-vitess-runtime.py",
+          "reason": "Reword one comment so the Vitess trust root is reviewed with the alpha.92 chain link; no behaviour change."
+        }
+      ],
+      "current_sha256": "491693772e03a1b1f47e077d2baa701f7d6af86a7b9b975e7cc889b0491386ba"
+    }
+  }
+}
