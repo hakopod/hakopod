@@ -1,19 +1,19 @@
 {
   "bootstrap": {
-    "commit": "97235c7f39f108088a51af6f04ea45ece3effccc",
-    "reviewed_release": "v0.1.0-alpha.94",
-    "tag": "v0.1.0-alpha.93",
+    "commit": "1c3deb0fe6777e56774ec94c89dba74121d1f8ca",
+    "reviewed_release": "v0.1.0-alpha.95",
+    "tag": "v0.1.0-alpha.94",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py",
       "release/verify-vitess-runtime.py"
     ]
   },
-  "control_plane_commit": "97235c7f39f108088a51af6f04ea45ece3effccc",
+  "control_plane_commit": "1c3deb0fe6777e56774ec94c89dba74121d1f8ca",
   "predecessor": {
-    "commit": "97235c7f39f108088a51af6f04ea45ece3effccc",
-    "review_sha256": "8c50376a937c3ca53c5048be204c96f4e493bedb31b72fb9f19d528e8cf4a74e",
-    "tag": "v0.1.0-alpha.93"
+    "commit": "1c3deb0fe6777e56774ec94c89dba74121d1f8ca",
+    "review_sha256": "08e6df3c6748e12117fe083f7ec81e7ab495548af53fc5c04e7519ad49a7bb90",
+    "tag": "v0.1.0-alpha.94"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -27,11 +27,12 @@
       "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
       "TestDatabasePublicCertificateRefusesStagingIssuerAndForeignObjects",
       "TestDatabasePublicCertificateBlocksPublicationUntilIssuedAndLoaded",
-      "TestDatabasePublicCertificateRequiresRuntimeSupport"
+      "TestDatabasePublicCertificateRequiresRuntimeSupport",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/47310526714"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/47331509258"
   },
-  "reviewed_release": "v0.1.0-alpha.94",
+  "reviewed_release": "v0.1.0-alpha.95",
   "runtime": "vitess",
   "schema_version": 3,
   "scopes": {
@@ -41,34 +42,40 @@
       "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
     },
     "runtime": {
-      "baseline_sha256": "2e1fa660cb0a70e09c713ae6ff88ac88e982bb73a8e888dc04defc6ad6522d5f",
+      "baseline_sha256": "95d19989d72b7ac6c95c1ff68fc68716db858e7c765a3550e93d202bb0833799",
       "changes": [
         {
-          "after": "78ccb2a5467b7102315b51d61f02e3cbdc6dac3a1e26512dfdf3f04e1eba3ec0",
-          "before": "e9771be295e13ca471e570247fa26eb21cdb0ace80dae877e6036d1fd1dae86c",
+          "after": "24814874bc7e95435e9bc24705f4a8c9eb7f6e9ff55e1fe0f3eeb1f916611695",
+          "before": "78ccb2a5467b7102315b51d61f02e3cbdc6dac3a1e26512dfdf3f04e1eba3ec0",
           "path": "internal/cluster/database_public_certificate.go",
-          "reason": "Control plane: drop the PgBouncer client_tls_protocols parameter that the CloudNativePG Pooler webhook rejects; PgBouncer defaults to TLS 1.2 and 1.3. No managed runtime image or binary."
+          "reason": "Control plane: the public certificate PgBouncer refuses postgres, streaming_replica and the CloudNativePG system roles, then admits every other password role to the logical database only. No managed runtime image or binary."
         },
         {
-          "after": "cec055d8d46af68f3efd9241bc9987d3c407b1dcba5d50e02dd8c5c501eb692f",
-          "before": "d9fe1022607acb95e10e3b13e1c091175c0e20db92f97e71e3da1ffd47c92a90",
+          "after": "271114316444e6dcdb1a5796f92590fb565df5a67f400563ac23a86c890d6e68",
+          "before": "cec055d8d46af68f3efd9241bc9987d3c407b1dcba5d50e02dd8c5c501eb692f",
           "path": "internal/cluster/database_public_certificate_test.go",
-          "reason": "Test code only: check every public certificate Pooler parameter against the CloudNativePG v1.30.1 allow-list; ships nothing."
+          "reason": "Test code only: assert the exact order of the public certificate PgBouncer access rules; ships nothing."
         },
         {
-          "after": "aebdfb8b51c96665a8701d0363384e9d789086d0de39a92f27486ba81315842c",
-          "before": "aec8d169c6008dcbed01b9470011605a4b033e2878103b762395183a958f9be3",
+          "after": "e49cff158958c7d0acb933c02e5339e3ac8948ff65ec81248ac5ffc6886b5481",
+          "before": "c3bd4e51161b666d8bc75aabdfaefed1ec4b824077a6d98f127f918dc1faecc1",
+          "path": "internal/database/public_endpoint.go",
+          "reason": "Control plane: the public certificate plan warning says which roles the endpoint admits; route selection and fingerprints are unchanged."
+        },
+        {
+          "after": "3db5c6e201ba013802b6b51afc8296c1a91127b8366382b9d9fa4f61c9f04eab",
+          "before": "aebdfb8b51c96665a8701d0363384e9d789086d0de39a92f27486ba81315842c",
           "path": "release/runtime-source-compatibility.py",
-          "reason": "Chain trust root: anchor the alpha.94 review on the published alpha.93 reviews (source-compatibility-alpha93.json)."
+          "reason": "Chain trust root: anchor the alpha.95 review on the published alpha.94 reviews (source-compatibility-alpha94.json)."
         },
         {
-          "after": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
-          "before": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "after": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "before": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
           "path": "release/verify-vitess-runtime.py",
-          "reason": "Chain trust root: comment wording only, required so the alpha.94 Vitess review changes both trust roots; no verification logic changed."
+          "reason": "Chain trust root: comment wording only, required so the alpha.95 Vitess review changes both trust roots; no verification logic changed."
         }
       ],
-      "current_sha256": "95d19989d72b7ac6c95c1ff68fc68716db858e7c765a3550e93d202bb0833799"
+      "current_sha256": "903969cad3fc65be188ddff3d82f65513f36ff72173d14bc6aa79c15e3c52209"
     }
   }
 }
