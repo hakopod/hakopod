@@ -1,19 +1,19 @@
 {
   "bootstrap": {
-    "commit": "ecdb7ece4756fe619adf5fcc9aa32af05cc7d785",
-    "reviewed_release": "v0.1.0-alpha.92",
-    "tag": "v0.1.0-alpha.91",
+    "commit": "ddb4c2bb969be8e4596cacfec224f9453a5a5c6a",
+    "reviewed_release": "v0.1.0-alpha.93",
+    "tag": "v0.1.0-alpha.92",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py",
       "release/verify-vitess-runtime.py"
     ]
   },
-  "control_plane_commit": "ecdb7ece4756fe619adf5fcc9aa32af05cc7d785",
+  "control_plane_commit": "ddb4c2bb969be8e4596cacfec224f9453a5a5c6a",
   "predecessor": {
-    "commit": "ecdb7ece4756fe619adf5fcc9aa32af05cc7d785",
-    "review_sha256": "090a64cb689a407e6f7138f85ac6a2534e423b149bf126a55ab54aea104ea9a8",
-    "tag": "v0.1.0-alpha.91"
+    "commit": "ddb4c2bb969be8e4596cacfec224f9453a5a5c6a",
+    "review_sha256": "dfa35ece4f5d3c8f3fe014005a2ed7a61d3cd66ef8bfe9d142840c46f36c4023",
+    "tag": "v0.1.0-alpha.92"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -24,165 +24,113 @@
   },
   "regression_evidence": {
     "tests": [
-      "TestPostgresTopologyFingerprintTracksMembersAndRoles",
-      "TestPostgresPublicEndpointAcceptsTheControllingCloudNativePGService",
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestDatabasePublicCertificateRefusesStagingIssuerAndForeignObjects",
+      "TestDatabasePublicCertificateBlocksPublicationUntilIssuedAndLoaded",
+      "TestDatabasePublicCertificateRequiresRuntimeSupport",
+      "TestVerifyPublicCertificateRequiresTrustedChainForEveryHost",
+      "TestPublicEndpointCertificateNormalizesAndKeepsStoredShape",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
+      "TestPublicCertificateCapabilitiesArePostgreSQLOnly",
+      "TestDatabasePublicEndpointIdentityIntentSurvivesInterruptedSANWrite",
       "TestPostgresPublicTCPRuntimeMatchesTheBackendHAProxyNamesAfterTheServicePort",
       "TestDatabasePublicEndpointBackendRequiresOwnedNumericServiceAddress",
-      "TestDatabasePublicEndpointClaimClosedEarlierIsCheckedAgainstTheRuntime",
-      "TestDatabasePublicEndpointEmptyRouteClosedEarlierIsCheckedAgainstTheRuntime",
-      "TestPostgresPublicEndpointProbeNamesTheFailedStage",
-      "TestPublicEndpointReasonIsOneBoundedLine",
-      "TestDatabaseExecErrorSaysHowTheCommandEnded",
-      "TestDatabaseTailWriterKeepsOnlyTheEnd",
-      "TestDatabaseCompletionScriptReportsStatusAndBytes",
-      "TestDatabaseCompletionRequiresTheCommandsOwnRecord",
-      "TestJobTimeoutScalesRestoresWithTheirArchive",
-      "TestPublicTCPPortsErrorNamesTheEntryAndFormat",
-      "TestDatabasePublicPortsErrorNamesItsOwnSetting"
+      "TestPostgresPublicEndpointProbeNamesTheFailedStage"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/46940140546"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/47276492587"
   },
-  "reviewed_release": "v0.1.0-alpha.92",
+  "reviewed_release": "v0.1.0-alpha.93",
   "runtime": "vitess",
   "schema_version": 3,
   "scopes": {
     "http_harness": {
-      "baseline_sha256": "275886a1ff7b000434bd3aae622c804e1fa68fd9485fd92091e3314b716434bb",
-      "changes": [
-        {
-          "after": "0759bc055a66c8760cf35dc8a2b2a2638a737fdd38f5fa1a6ebd55444aaee5ae",
-          "before": "eedfed2227b5c3ca32cf3260ce3019f6fef0e0093bf9c19242384b320a91d738",
-          "path": "acceptance/vitess/http_live_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
-        }
-      ],
+      "baseline_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8",
+      "changes": [],
       "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
     },
     "runtime": {
-      "baseline_sha256": "738400e197e1c657ef73d8a3f896fe4941ff7513645f885cd2c21c1769f7489f",
+      "baseline_sha256": "491693772e03a1b1f47e077d2baa701f7d6af86a7b9b975e7cc889b0491386ba",
       "changes": [
         {
-          "after": "52aa4e246f280d66e5473b596d44a360cdc8ee6f8dce9b1df55fb1ad522bb64d",
-          "before": "06045aaa7c276ae95bfbcd4f7746a86cf976060837e677675bbd3ba345200d2e",
-          "path": "cmd/hakopod-server/main.go",
-          "reason": "Parse HAKOPOD_BACKUP_TIMEOUT (5m to 12h) and pass it to the backup configuration; server start-up only."
-        },
-        {
-          "after": "2596cedbc572a18ab6465322dd731ff65925d0c6adbafdb0877d30bc9e3ecfab",
-          "before": "3c2e15319dcdb62a4d13777c9769ebf2fdfbe4e8b3ee4f079a249db5f4e2c5c6",
-          "path": "cmd/hakopod-server/operator_config.go",
-          "reason": "Map and validate the new backups.timeout operator setting to HAKOPOD_BACKUP_TIMEOUT; configuration only."
-        },
-        {
-          "after": "f03b98ee017a56dd5f9035106d862f6721f72b49da6c625ace1334dc2547c203",
-          "before": "bb877b6dbee1c4b4e27c0526215ae648ada66527a3ac9122d2ab58f15c39b001",
-          "path": "cmd/hakopod-server/operator_config_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
-        },
-        {
-          "after": "1dd74ca2eef48b93a73670b7cbe1deef9485090ec267db65b75eb8f91d745e4c",
-          "before": "47c37e56d790972521fbf6b927a23fcc106a8623258a87ca818e50c7079bde5b",
-          "path": "internal/api/backup_runtime.go",
-          "reason": "Pass the configurable backup job timeout to the backup service; configuration wiring only."
-        },
-        {
-          "after": "933c867567cfb18ea3d82de741ea50ce640878e6691aa9549e57b1e6b9f19476",
+          "after": "97b6b9babeae70544d649bd421976e396a24d20ad222e1767190254870be8280",
           "before": null,
-          "path": "internal/api/database_public_endpoint_reason_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+          "path": "internal/api/database_public_certificate_test.go",
+          "reason": "New API worker tests: a public-certificate endpoint stays in the identity phase until its certificate is ready; test code only, ships nothing."
         },
         {
-          "after": "e7a1c07df408efc917dda3670484a3ded456eb6dd19da860714530465c27f3db",
-          "before": "56416137d4af439f1f239dfd5f86c60bd50b2370ae1f0d12943a94c52d182dbb",
+          "after": "93a070187bd2575f273e45db0e43db9cca3a8603c7efed219de75b6a74d2cbb5",
+          "before": "e7a1c07df408efc917dda3670484a3ded456eb6dd19da860714530465c27f3db",
           "path": "internal/api/database_public_endpoints.go",
-          "reason": "Add a bounded reason to public endpoint operation messages and keep an operation queued when its worker stops mid-check; API worker only."
+          "reason": "Control plane: the public endpoint plan accepts certificate=public after an issuer check, and the reconciler converges or removes the public certificate PgBouncer while the route is closed."
         },
         {
-          "after": "258702c9a8ccb2e69bf817822d5a84d13ac8e1b564847f5c97c219dc71c507a7",
+          "after": "40f6fc782b6f375cd7b418d3f56dce0ece93983fbe0e277e7ee063609b1cbe9e",
+          "before": "2df77705a9bbb173e56f5cf7127e3b2227914911e2dba8c42b2ccc0be252b07d",
+          "path": "internal/api/databases.go",
+          "reason": "Control plane: the database trust endpoint also lists publicly trusted endpoint certificates without key material; the private CA response is unchanged."
+        },
+        {
+          "after": "e9771be295e13ca471e570247fa26eb21cdb0ace80dae877e6036d1fd1dae86c",
           "before": null,
-          "path": "internal/backup/job_timeout_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+          "path": "internal/cluster/database_public_certificate.go",
+          "reason": "Control plane: cert-manager Certificate, HTTP-01 solver policy and a CloudNativePG Pooler presenting the public certificate for PostgreSQL public endpoints. No managed runtime image or binary."
         },
         {
-          "after": "abf6394d3dcdc9d00b318e8d42d269603bd1404aeded8bd01cfba7279e29ebef",
-          "before": "dc78ac5cc6682e5632123bee3e9769c141690d2f4626896ae2e472bb52c42661",
-          "path": "internal/backup/service.go",
-          "reason": "Size a restore job deadline to its archive (10 minutes plus 10 per GiB, up to 6 hours) and honour backups.timeout; backup worker only."
-        },
-        {
-          "after": "c3d46113ca8fb94b5b62a049b4b8e5ec8a72f08958c22c6472086b08f646e7da",
-          "before": "a6148941702fac5156cfd699b9bc35efd06d5f225b5075c35cd3e9f649c23e27",
-          "path": "internal/cluster/database_backup.go",
-          "reason": "Run the PostgreSQL backup pg_dump through the completion wrapper so a truncated exec stream can no longer be recorded as a complete backup; control plane only."
-        },
-        {
-          "after": "d11596252fd88ab476b1cf7821f4c09c583a08bfe956c534e8e639c42321828e",
+          "after": "d9fe1022607acb95e10e3b13e1c091175c0e20db92f97e71e3da1ffd47c92a90",
           "before": null,
-          "path": "internal/cluster/database_exec_error_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+          "path": "internal/cluster/database_public_certificate_test.go",
+          "reason": "New fake-client tests for public certificate issuance, PgBouncer reload gating, renewal, trust checks and removal; test code only, ships nothing."
         },
         {
-          "after": "66a8ccd4fa30db40ba47736b84812ed477448ad2730bdc3b0598e1c46cf14062",
-          "before": "e0dc31445f812145a73e633e9d2e10425f030b57b90c849f08ea6a3452dc4fcf",
-          "path": "internal/cluster/database_health.go",
-          "reason": "Record a PostgreSQL topology fingerprint (member name, UID and role) after the primary and replication checks, so public endpoints can be planned; control plane only."
-        },
-        {
-          "after": "dd65669ed60f123512369d109e64f9735b98082c77cfc2bfe0cfcabe17b29067",
-          "before": null,
-          "path": "internal/cluster/database_postgres_topology_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
-        },
-        {
-          "after": "6808edd64a6cabc7f79b48a910ae188b96443ee0ec26eef7c0afe1a54b0e14b5",
-          "before": "d759e3a717f3fa2d2af553f753267020c8bda81c540037f62dddfee597bf547b",
+          "after": "58f208410efe15c4566da4e26ff36238091298d25fd9b415de4bfeb65c7f3edb",
+          "before": "6808edd64a6cabc7f79b48a910ae188b96443ee0ec26eef7c0afe1a54b0e14b5",
           "path": "internal/cluster/database_public_endpoint.go",
-          "reason": "Match the Service port HAProxy names its backend after, and close a route acknowledged at an earlier revision after a runtime check instead of refusing forever; control plane only."
+          "reason": "Control plane: route selection takes the endpoint spec so a public-certificate route targets its PgBouncer Service and port name."
         },
         {
-          "after": "0d3f0cba6e58b07bb65b4cd71ec51bc800d5852d2eb6c15233a0a1c9b47489ef",
-          "before": "65befebd552f480754d93d78a001b898ff76f1fbf62a93f25e8566d80bc2cd75",
+          "after": "f25c94a9718ecad46dea649bf2f4f2d937dbbba765ac1829a4221e7dff762948",
+          "before": "e8072d804314105ceb107c64d9d22780741093517c4067bd452110b0287d700d",
+          "path": "internal/cluster/database_public_endpoint_config.go",
+          "reason": "Control plane: public endpoint capabilities report whether a publicly trusted certificate and the installation issuer are available."
+        },
+        {
+          "after": "6e5630e0e3cd4f9319b2e5e993dd7cdf40eb5d8f9ad0c93cd61c19a3ca983c6d",
+          "before": "0d3f0cba6e58b07bb65b4cd71ec51bc800d5852d2eb6c15233a0a1c9b47489ef",
           "path": "internal/cluster/database_public_endpoint_identity.go",
-          "reason": "Accept CloudNativePG read-write and read-only Services controlled by the owned Cluster, and name the failed stage of the public TLS probe; control plane only."
+          "reason": "Control plane: the PostgreSQL public endpoint probe verifies a public-certificate route with the system trust store and checks PgBouncer Service ownership."
         },
         {
-          "after": "1c5b4aa6cccb46308559b878237ee3cf69749f84d68c0f28cf64f719a2f52274",
-          "before": "aa64046a9d6c9743d52b6b3ee7e08e5a387af2531394d9be8fd878dc5c79366e",
-          "path": "internal/cluster/database_public_endpoint_security_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
+          "after": "7e849511c16f0b8722b86f2388f5c6a8c0ab8eff16847f4a8c01d3fc85dd5174",
+          "before": null,
+          "path": "internal/database/public_certificate_test.go",
+          "reason": "New unit tests for certificate normalization, public route fingerprints and public chain verification; test code only, ships nothing."
         },
         {
-          "after": "68b5937b9a94b9a7614e06d6066f21e778e2373c79c59e959a99566b36ba2e9d",
-          "before": "3c4791f4718608d7bee6cc0ccc3df9f05d3421e98cf83f5117228b4e1d9f11a8",
-          "path": "internal/cluster/database_runtime.go",
-          "reason": "Classify database exec failures (timed out, exited with a known cause, stream interrupted), keep a bounded stderr tail, and require dumps to confirm status and byte count; control plane only."
+          "after": "c3bd4e51161b666d8bc75aabdfaefed1ec4b824077a6d98f127f918dc1faecc1",
+          "before": "7bd680d2dff12bf7dae6e82ddbc615bf57be849915b1856a0835e831a448e6dd",
+          "path": "internal/database/public_endpoint.go",
+          "reason": "Control plane: optional certificate field on PostgreSQL public endpoints and its PgBouncer route; existing routes keep their fingerprints."
         },
         {
-          "after": "6a0a5126e51cf1f5cb70581fdc10676dabbd6881ad677adcdc6c95611dc9ae8e",
-          "before": "19995b7b07bd8d585406f83d362758b5e455407ab593efa167beac357950ef34",
-          "path": "internal/cluster/public_tcp_config.go",
-          "reason": "Name the rejected entry and the expected comma-separated format in public TCP port errors; configuration parsing only."
+          "after": "bfea75bfe9fb4cb652ee2c75121c0693b73784dc56e72b17325c76da7e2b126c",
+          "before": "95189b6bb9e6e5e326cfd202aef4ea03aba6ab4bd4217cad08df4d2b0a381a62",
+          "path": "internal/database/tls.go",
+          "reason": "Control plane: verify an issued public certificate chain against the system trust store and describe it without key material."
         },
         {
-          "after": "13d31916fdb5b06233246b04b365fd1cff8c62730070e5a10ece5a0467a46c18",
-          "before": "914b1fad6f068ba2f5d0ab1bcd10f4ceb02b6fd3c486e5d683f220611eb3d2e0",
-          "path": "internal/cluster/public_tcp_config_test.go",
-          "reason": "Unit tests for the alpha.92 control-plane fixes listed in this review; they run in the cited CI run and ship nothing."
-        },
-        {
-          "after": "c5e28a1b24dc553b3e55ea74167b5c8a619c9040b75dda1d5da60be01f8e1f12",
-          "before": "809d6ffd1be4f9e76f6ac4f9781619eed580d128103b9b8c17b4d60e42a9132d",
+          "after": "aec8d169c6008dcbed01b9470011605a4b033e2878103b762395183a958f9be3",
+          "before": "c5e28a1b24dc553b3e55ea74167b5c8a619c9040b75dda1d5da60be01f8e1f12",
           "path": "release/runtime-source-compatibility.py",
-          "reason": "Add the alpha.92 chain link anchored on the published alpha.91 reviews; chain trust root."
+          "reason": "Chain trust root: anchor the alpha.93 review on the published alpha.92 reviews (source-compatibility-alpha92.json)."
         },
         {
-          "after": "e9b822fc0606431cf41d16178d69ebe9402192629a5eab8abadb5ef6f8d8331e",
-          "before": "dca565d2cfbc5df49b5bb721edd674a985c29c8437dc43c9926ddf93e9647bad",
+          "after": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "before": "e9b822fc0606431cf41d16178d69ebe9402192629a5eab8abadb5ef6f8d8331e",
           "path": "release/verify-vitess-runtime.py",
-          "reason": "Reword one comment so the Vitess trust root is reviewed with the alpha.92 chain link; no behaviour change."
+          "reason": "Chain trust root: comment wording only, required so the alpha.93 Vitess review changes both trust roots; no verification logic changed."
         }
       ],
-      "current_sha256": "491693772e03a1b1f47e077d2baa701f7d6af86a7b9b975e7cc889b0491386ba"
+      "current_sha256": "2e1fa660cb0a70e09c713ae6ff88ac88e982bb73a8e888dc04defc6ad6522d5f"
     }
   }
 }
