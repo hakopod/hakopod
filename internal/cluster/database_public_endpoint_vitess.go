@@ -293,7 +293,7 @@ func (c *Client) vitessPublicEndpointClient(ctx context.Context, d database.Reso
 }
 
 func (c *Client) verifyVitessPublicEndpointBackend(ctx context.Context, d database.Resource, endpoint database.PublicEndpoint) error {
-	route, err := databasePublicEndpointBackend(d, endpoint.Spec.Purpose)
+	route, err := databasePublicEndpointBackend(d, endpoint.Spec)
 	if err != nil || route.Routing != "vitess_gateway" || d.Observation.Routing == nil || !d.Observation.Routing.Ready || d.Observation.Routing.Kind != "vtgate" || len(d.Observation.Routing.Members) != d.Spec.VitessGateways() || !d.Observation.Fresh(time.Now(), d.Revision) {
 		return fmt.Errorf("Vitess public endpoint gateway inventory is unavailable")
 	}

@@ -225,8 +225,18 @@ func (s *Server) databaseTrust(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "database_trust_unavailable", err.Error())
 		return
 	}
+	// Public endpoint certificates are reported beside the private CA. Clients
+	// verify them with their system trust store, so no PEM is needed here.
+	// A failure to list them must not block the private CA download.
+	publicCertificates, err := s.Cluster.DatabasePublicCertificates(ctx, d)
+	if err != nil {
+		publicCertificates = []database.PublicCertificate{}
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	write(w, http.StatusOK, trust)
+	write(w, http.StatusOK, struct {
+		database.PublicTrust
+		PublicCertificates []database.PublicCertificate `json:"public_certificates"`
+	}{trust, publicCertificates})
 }
 func (s *Server) databaseCredentials(w http.ResponseWriter, r *http.Request) {
 	d, err := s.Store.Database(r.Context(), who(r), r.PathValue("id"), true)

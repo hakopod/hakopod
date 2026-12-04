@@ -187,6 +187,75 @@ PGPASSWORD='from-a-secure-source' go run ./examples/postgres-public-endpoint-acc
 
 Run the second command from an allowed external address, wait for `READY`, then revoke the endpoint. Keep the client running across an interrupted worker retry and verify that it prints `REVOKED`. Also exercise a deliberately unavailable HAProxy master socket and a missing TCP CRD; neither case may release the port claim or report revocation success.
 
+### Publicly trusted certificates
+
+By default a public endpoint presents the database's own certificate, signed by
+its private per-database CA, so clients must load that CA. A PostgreSQL endpoint
+can instead present a publicly trusted certificate for its hostname, so a client
+that verifies certificates with its system trust store connects without a
+downloaded CA:
+
+```sh
+hakopod database public-endpoint-capabilities DATABASE_ID
+hakopod database public-endpoint-plan DATABASE_ID --purpose read_write --source-cidrs 192.0.2.0/24 --max-connections 32 --certificate public
+```
+
+The API field is `certificate` on `POST /databases/{id}/public-endpoint-plan`:
+`database` (the default, stored as empty) or `public`. Planning an existing
+purpose again with a different `certificate` changes that endpoint in place: it
+keeps its hostname and port, and publication closes existing connections first,
+as for any other change. `public-endpoint-capabilities` reports
+`public_certificate` with `available`, `unavailable_reason`, the `issuer` and
+the purposes that accept it.
+
+How it works:
+
+- PostgreSQL negotiates TLS inside its own protocol, so the TCP proxy cannot
+  present a different certificate, and replacing the database server
+  certificate would break applications that verify the private in-cluster
+  identity. Each public-certificate endpoint therefore gets its own PgBouncer
+  (a CloudNativePG `Pooler` named `database-public-tls-rw`, `-ro`, `-pool-rw`
+  or `-pool-ro`) that presents the public certificate to clients. Toward
+  PostgreSQL it keeps CloudNativePG's automatic integration: the auth query user
+  and verified TLS with the cluster's own certificates.
+- The certificate is a cert-manager `Certificate` in the database namespace,
+  issued by the installation's default ClusterIssuer (`HAKOPOD_TLS_ISSUER`,
+  normally `hakopod-acme`) with an HTTP-01 challenge on port 80 of the endpoint
+  hostname. The review is refused unless that issuer is ready and uses a
+  production ACME directory; staging certificates are not publicly trusted.
+  Hakopod adds a network policy that lets the ingress proxy reach the solver pod.
+- PgBouncer runs in session mode for `read_write` and `read_only` (the database
+  pooling mode for pooled purposes), with the endpoint's connection cap. It
+  accepts only the database's own user and logical database.
+- The endpoint stays closed until the certificate is issued, its chain verifies
+  for every endpoint hostname with the Hakopod server's system trust store, and
+  PgBouncer reports that it loaded the current certificate Secret. The native
+  probe then connects through PgBouncer with `sslmode=verify-full` and
+  `sslrootcert=system` and checks that plaintext is refused.
+- cert-manager renews the certificate. The Secret carries the `cnpg.io/reload`
+  label, so CloudNativePG reloads PgBouncer with the renewed certificate without
+  a restart.
+- `GET /databases/{id}/trust` keeps returning the private CA and adds
+  `public_certificates`: purpose, names, issuer, fingerprint, validity and
+  `trust` (`system`, or `unverified` with a `message`).
+- Revoking the endpoint, or planning it again with `certificate: database`,
+  removes the PgBouncer, the Certificate and its key Secret. A publication that
+  fails or times out leaves them in place, with the route closed, until the
+  endpoint is published again or revoked. Applications inside the cluster are
+  unaffected throughout.
+
+A client connects with, for example:
+
+```sh
+psql "host=database-15432.database.example.com port=15432 dbname=app user=app sslmode=verify-full sslrootcert=system"
+PGPASSWORD='from-a-secure-source' go run ./examples/postgres-public-endpoint-acceptance --host database-15432.database.example.com --port 15432 --ca system --purpose read_write
+```
+
+`sslrootcert=system` needs libpq 16 or later; older clients can point
+`sslrootcert` at their operating system bundle instead. Not yet verified on a
+real cluster: issuance through the HTTP-01 path, the probe's system trust store
+inside the PostgreSQL image, and the PgBouncer reload on renewal.
+
 ## Member placement
 
 New dashboard clusters default to one member per node. Existing specifications

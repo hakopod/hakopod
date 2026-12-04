@@ -102,3 +102,56 @@ func VerifyServerCertificate(data []byte, ca *x509.Certificate, hosts []string, 
 	// Only a runtime handshake may set Verified and PlaintextRejected.
 	return result, nil
 }
+
+// PublicCertificate describes a publicly trusted certificate presented by a
+// database public endpoint. It never carries key material.
+type PublicCertificate struct {
+	Purpose     string    `json:"purpose"`
+	DNSNames    []string  `json:"dns_names"`
+	Issuer      string    `json:"issuer"`
+	Fingerprint string    `json:"fingerprint"`
+	NotBefore   time.Time `json:"not_before"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	// Trust is "system" when the chain verifies with the system trust store
+	// for every name, and "unverified" otherwise, with the reason in Message.
+	Trust   string `json:"trust"`
+	Message string `json:"message,omitempty"`
+}
+
+// VerifyPublicCertificate checks an issued chain (leaf first) for every host
+// against roots. A nil pool uses the host's system trust store, so a private
+// or staging issuer can never pass as publicly trusted.
+func VerifyPublicCertificate(chain []byte, hosts []string, roots *x509.CertPool, now time.Time) (PublicCertificate, error) {
+	var result PublicCertificate
+	if len(chain) == 0 || len(chain) > 32<<10 || len(hosts) == 0 || len(hosts) > MaxTLSVerificationNames {
+		return result, fmt.Errorf("public certificate or hostname list is invalid")
+	}
+	var certificates []*x509.Certificate
+	for rest := chain; len(bytes.TrimSpace(rest)) != 0; {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil || block.Type != "CERTIFICATE" || len(certificates) == 8 {
+			return result, fmt.Errorf("public certificate chain is invalid")
+		}
+		certificate, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return result, fmt.Errorf("public certificate chain is invalid")
+		}
+		certificates = append(certificates, certificate)
+	}
+	if len(certificates) == 0 || certificates[0].IsCA {
+		return result, fmt.Errorf("public certificate chain is invalid")
+	}
+	leaf, intermediates := certificates[0], x509.NewCertPool()
+	for _, certificate := range certificates[1:] {
+		intermediates.AddCert(certificate)
+	}
+	for _, host := range hosts {
+		if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, DNSName: host, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
+			return result, fmt.Errorf("the issued certificate is not publicly trusted for %s", host)
+		}
+	}
+	hash := sha256.Sum256(leaf.Raw)
+	result = PublicCertificate{DNSNames: append([]string(nil), leaf.DNSNames...), Issuer: leaf.Issuer.String(), Fingerprint: hex.EncodeToString(hash[:]), NotBefore: leaf.NotBefore, ExpiresAt: leaf.NotAfter, Trust: "system"}
+	return result, nil
+}
