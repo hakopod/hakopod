@@ -1,21 +1,21 @@
-Hakopod 0.1.0-alpha.94 fixes publicly trusted certificates on PostgreSQL public endpoints.
+Hakopod 0.1.0-alpha.95 lets any password role sign in through a PostgreSQL public endpoint with a publicly trusted certificate.
 
-- **Public certificate endpoints open.** On alpha.93, planning a PostgreSQL public endpoint with `--certificate public` left it closed: CloudNativePG refused the endpoint's PgBouncer because Hakopod set `client_tls_protocols`, a parameter CloudNativePG reserves. Hakopod no longer sets it, and PgBouncer's default still accepts only TLS 1.2 and 1.3. An endpoint stuck waiting on alpha.93 finishes publishing after the upgrade. This has been run against a production database: it served a Let's Encrypt certificate that `sslmode=verify-full sslrootcert=system` accepts. See docs/managed-databases.md.
+- **Read-only and other roles on public certificate endpoints.** The endpoint's PgBouncer admitted only the database's own user, so a read-only role created for reporting could not sign in, although the direct route accepts any role with a password. It now admits every role with a password, for the database's logical database only. The `postgres` superuser, `streaming_replica` and CloudNativePG's own roles are always refused. An existing public certificate endpoint picks up the new rule the next time it is published. See docs/managed-databases.md.
 
 Install this prerelease:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.94/installer.sh -o installer.sh &&
-sudo sh installer.sh --version 0.1.0-alpha.94
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.95/installer.sh -o installer.sh &&
+sudo sh installer.sh --version 0.1.0-alpha.95
 ```
 
-Upgrade an alpha.92 or alpha.93 installation:
+Upgrade an alpha.93 or alpha.94 installation:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.94/installer.sh -o installer.sh &&
-sudo sh installer.sh --upgrade --version 0.1.0-alpha.94
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.95/installer.sh -o installer.sh &&
+sudo sh installer.sh --upgrade --version 0.1.0-alpha.95
 ```
 
 Older installations need a supported intermediate release. The upgrade backs up PostgreSQL and configuration before it restarts the management API and dashboard. Keep these backups. Replacing binaries does not reverse database migrations.
