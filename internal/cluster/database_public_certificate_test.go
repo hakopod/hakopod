@@ -110,6 +110,14 @@ func TestDatabasePublicCertificateIssuesServesReloadsAndRemoves(t *testing.T) {
 	_, authQuery, _ := unstructured.NestedFieldNoCopy(pooler.Object, "spec", "pgbouncer", "authQuerySecret")
 	serviceOwner, _, _ := unstructured.NestedString(pooler.Object, "spec", "serviceTemplate", "metadata", "labels", databaseOwner)
 	hba, _, _ := unstructured.NestedStringSlice(pooler.Object, "spec", "pgbouncer", "pg_hba")
+	// CloudNativePG's admission webhook rejects any PgBouncer parameter outside
+	// its allow-list (v1.30.1 internal/webhook/v1/pooler_webhook.go).
+	parameters, _, _ := unstructured.NestedMap(pooler.Object, "spec", "pgbouncer", "parameters")
+	for parameter := range parameters {
+		if !cnpgAllowedPgBouncerParameters[parameter] {
+			t.Fatal("PgBouncer parameter is reserved by CloudNativePG", parameter)
+		}
+	}
 	if len(hba) != 2 || hba[0] != "hostssl app app all scram-sha-256" {
 		t.Fatal("PgBouncer does not admit the database's own user and database", hba)
 	}
@@ -207,3 +215,7 @@ func TestDatabasePublicCertificateRefusesStagingIssuerAndForeignObjects(t *testi
 		t.Fatal("public certificates offered without an installation issuer")
 	}
 }
+
+// cnpgAllowedPgBouncerParameters copies CloudNativePG v1.30.1's PgBouncer
+// parameter allow-list; anything else is refused at admission.
+var cnpgAllowedPgBouncerParameters = map[string]bool{"application_name_add_host": true, "auth_type": true, "auth_user": true, "autodb_idle_timeout": true, "cancel_wait_timeout": true, "client_idle_timeout": true, "client_login_timeout": true, "client_tls_ciphers": true, "client_tls_sslmode": true, "client_tls13_ciphers": true, "default_pool_size": true, "disable_pqexec": true, "dns_max_ttl": true, "dns_nxdomain_ttl": true, "idle_transaction_timeout": true, "ignore_startup_parameters": true, "listen_backlog": true, "log_connections": true, "log_disconnections": true, "log_pooler_errors": true, "log_stats": true, "max_client_conn": true, "max_db_connections": true, "max_packet_size": true, "max_prepared_statements": true, "max_user_connections": true, "min_pool_size": true, "pkt_buf": true, "query_timeout": true, "query_wait_timeout": true, "reserve_pool_size": true, "reserve_pool_timeout": true, "sbuf_loopcnt": true, "server_check_delay": true, "server_check_query": true, "server_connect_timeout": true, "server_fast_close": true, "server_idle_timeout": true, "server_lifetime": true, "server_login_retry": true, "server_reset_query": true, "server_reset_query_always": true, "server_round_robin": true, "server_tls_ciphers": true, "server_tls13_ciphers": true, "server_tls_protocols": true, "server_tls_sslmode": true, "stats_period": true, "suspend_timeout": true, "tcp_defer_accept": true, "tcp_socket_buffer": true, "tcp_keepalive": true, "tcp_keepcnt": true, "tcp_keepidle": true, "tcp_keepintvl": true, "tcp_user_timeout": true, "track_extra_parameters": true, "verbose": true}

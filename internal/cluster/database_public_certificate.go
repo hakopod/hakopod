@@ -119,7 +119,7 @@ func (c *Client) databasePublicCertificatePoolerObject(ctx context.Context, d da
 	}
 	// Session mode with one server connection per client keeps direct-route
 	// semantics; the endpoint's reviewed connection cap bounds both sides.
-	parameters := map[string]any{"client_tls_sslmode": "require", "client_tls_protocols": "tlsv1.2,tlsv1.3", "server_tls_sslmode": "verify-full", "server_tls_protocols": "tlsv1.2,tlsv1.3", "max_client_conn": connections, "default_pool_size": connections, "max_db_connections": connections, "max_user_connections": connections, "query_wait_timeout": "30", "server_connect_timeout": "5", "server_idle_timeout": "10", "server_lifetime": "3600", "client_login_timeout": "10", "log_connections": "0", "log_disconnections": "0", "log_pooler_errors": "0", "max_prepared_statements": "100"}
+	parameters := map[string]any{"client_tls_sslmode": "require", "server_tls_sslmode": "verify-full", "server_tls_protocols": "tlsv1.2,tlsv1.3", "max_client_conn": connections, "default_pool_size": connections, "max_db_connections": connections, "max_user_connections": connections, "query_wait_timeout": "30", "server_connect_timeout": "5", "server_idle_timeout": "10", "server_lifetime": "3600", "client_login_timeout": "10", "log_connections": "0", "log_disconnections": "0", "log_pooler_errors": "0", "max_prepared_statements": "100"}
 	// ponytail: one PgBouncer instance; a restart briefly interrupts only this
 	// public route. Raise instances with an anti-affinity rule if it matters.
 	spec := map[string]any{
