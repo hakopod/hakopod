@@ -208,7 +208,7 @@ func (c *Client) ReconcileDatabasePublicEndpointCertificate(ctx context.Context,
 	if err != nil || cluster.GetUID() == "" || cluster.GetLabels()[databaseOwner] != d.ID || cluster.GetLabels()[managedBy] != "hakopod" {
 		return fmt.Errorf("database certificate controller ownership changed")
 	}
-	route, err := databasePublicEndpointBackend(d, endpoint.Spec)
+	route, err := databasePublicEndpointBackendFor(d, endpoint.Spec)
 	if err != nil {
 		return err
 	}

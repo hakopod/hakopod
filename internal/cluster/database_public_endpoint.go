@@ -48,7 +48,13 @@ func databasePublicEndpointPrefix(d database.Resource, endpoint database.PublicE
 	return "tcpcr_" + DatabaseNamespace(d.ID) + "_" + databasePublicEndpointFrontend(endpoint.ID)
 }
 
-func databasePublicEndpointBackend(d database.Resource, endpoint database.PublicEndpointSpec) (database.PublicEndpointRoute, error) {
+func databasePublicEndpointBackend(d database.Resource, purpose string) (database.PublicEndpointRoute, error) {
+	return database.PublicEndpointRouteFor(d.Spec, purpose)
+}
+
+// databasePublicEndpointBackendFor also honours the endpoint's certificate
+// choice, which can move a PostgreSQL route to its public-certificate PgBouncer.
+func databasePublicEndpointBackendFor(d database.Resource, endpoint database.PublicEndpointSpec) (database.PublicEndpointRoute, error) {
 	return database.PublicEndpointRouteForEndpoint(d.Spec, endpoint)
 }
 
@@ -64,7 +70,7 @@ func databasePublicEndpointServicePort(d database.Resource, route database.Publi
 }
 
 func databasePublicEndpointModels(d database.Resource, endpoint database.PublicEndpoint) ([]any, error) {
-	backend, err := databasePublicEndpointBackend(d, endpoint.Spec)
+	backend, err := databasePublicEndpointBackendFor(d, endpoint.Spec)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +165,7 @@ func (c *Client) ValidateDatabasePublicEndpoint(ctx context.Context, d database.
 	if c.options.DeploymentMode == DeploymentManagedCloud && !c.options.ManagedDatabasePublicEndpointsQualified {
 		return fmt.Errorf("managed Cloud database public endpoints have not passed release qualification")
 	}
-	if _, err := databasePublicEndpointBackend(d, endpoint.Spec); err != nil {
+	if _, err := databasePublicEndpointBackendFor(d, endpoint.Spec); err != nil {
 		return err
 	}
 	if err := ValidateDatabasePublicEndpointOptions(c.options); err != nil {
@@ -869,7 +875,7 @@ func validateDatabasePublicTCPRuntime(d database.Resource, endpoint database.Pub
 	if err != nil {
 		return err
 	}
-	backend, err := databasePublicEndpointBackend(d, endpoint.Spec)
+	backend, err := databasePublicEndpointBackendFor(d, endpoint.Spec)
 	if err != nil {
 		return err
 	}
