@@ -228,7 +228,8 @@ How it works:
   pooling mode for pooled purposes), with the endpoint's connection cap. It
   accepts any role with a password, such as a read-only role you create, but
   only for the database's logical database, as the direct route does. The
-  `postgres` superuser and `streaming_replica` are always refused.
+  `postgres` superuser, `streaming_replica` and CloudNativePG's own
+  `cnpg_pooler_pgbouncer` and `cnpg_metrics_exporter` roles are always refused.
 - The endpoint stays closed until the certificate is issued, its chain verifies
   for every endpoint hostname with the Hakopod server's system trust store, and
   PgBouncer reports that it loaded the current certificate Secret. The native
