@@ -1,0 +1,58 @@
+{
+  "bootstrap": {
+    "commit": "97235c7f39f108088a51af6f04ea45ece3effccc",
+    "reviewed_release": "v0.1.0-alpha.94",
+    "tag": "v0.1.0-alpha.93",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "97235c7f39f108088a51af6f04ea45ece3effccc",
+  "delta": {
+    "baseline_sha256": "b1f0c8cafc962427e72db49803138a571e7300f473dd70cfa78a00e4d700369b",
+    "changes": [
+      {
+        "after": "78ccb2a5467b7102315b51d61f02e3cbdc6dac3a1e26512dfdf3f04e1eba3ec0",
+        "before": "e9771be295e13ca471e570247fa26eb21cdb0ace80dae877e6036d1fd1dae86c",
+        "path": "internal/cluster/database_public_certificate.go",
+        "reason": "Control plane: drop the PgBouncer client_tls_protocols parameter that the CloudNativePG Pooler webhook rejects; PgBouncer defaults to TLS 1.2 and 1.3. No managed runtime image or binary."
+      },
+      {
+        "after": "cec055d8d46af68f3efd9241bc9987d3c407b1dcba5d50e02dd8c5c501eb692f",
+        "before": "d9fe1022607acb95e10e3b13e1c091175c0e20db92f97e71e3da1ffd47c92a90",
+        "path": "internal/cluster/database_public_certificate_test.go",
+        "reason": "Test code only: check every public certificate Pooler parameter against the CloudNativePG v1.30.1 allow-list; ships nothing."
+      },
+      {
+        "after": "aebdfb8b51c96665a8701d0363384e9d789086d0de39a92f27486ba81315842c",
+        "before": "aec8d169c6008dcbed01b9470011605a4b033e2878103b762395183a958f9be3",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.94 review on the published alpha.93 reviews (source-compatibility-alpha93.json)."
+      }
+    ],
+    "current_sha256": "5459c790aacecc121753284c2815c80cb20bb169db7acc84ce0af58c5ecc4ea4"
+  },
+  "predecessor": {
+    "commit": "97235c7f39f108088a51af6f04ea45ece3effccc",
+    "review_sha256": "b54ee1f00a2510172f5ce316af44f7d13da57bf7960486e239c9e779b26950df",
+    "tag": "v0.1.0-alpha.93"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "eb0b3414879f3b49b175b96eed80b3caf406231b0747576d20394f0d61455736",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestDatabasePublicCertificateRefusesStagingIssuerAndForeignObjects",
+      "TestDatabasePublicCertificateBlocksPublicationUntilIssuedAndLoaded",
+      "TestDatabasePublicCertificateRequiresRuntimeSupport"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/47310526714"
+  },
+  "reviewed_release": "v0.1.0-alpha.94",
+  "runtime": "myduck",
+  "schema_version": 2
+}
