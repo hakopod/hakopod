@@ -19,7 +19,7 @@ func main() {
 	check := flag.String("check", "verified", "verified, plaintext-rejected, wrong-hostname-rejected, wrong-ca-rejected or unreachable")
 	host := flag.String("host", "", "reviewed public database hostname")
 	port := flag.Uint("port", 0, "reviewed public database port")
-	caPath := flag.String("ca", "", "downloaded public CA path")
+	caPath := flag.String("ca", "", "downloaded database CA path, or system for an endpoint with a publicly trusted certificate")
 	purpose := flag.String("purpose", "read_write", "reviewed endpoint purpose")
 	revocation := flag.Duration("expect-revocation-within", 0, "keep a real session open and require it to be closed within this duration")
 	flag.Parse()
@@ -37,13 +37,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "provide --host, --port, --ca and PGPASSWORD")
 		os.Exit(2)
 	}
-	caPEM, err := os.ReadFile(*caPath)
-	if err != nil {
-		fatal(err)
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(caPEM) {
-		fatal(fmt.Errorf("CA file contains no certificate"))
+	// A nil pool verifies with the system trust store.
+	var roots *x509.CertPool
+	if *caPath != "system" {
+		caPEM, err := os.ReadFile(*caPath)
+		if err != nil {
+			fatal(err)
+		}
+		roots = x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(caPEM) {
+			fatal(fmt.Errorf("CA file contains no certificate"))
+		}
 	}
 	config, err := pgx.ParseConfig(fmt.Sprintf("postgres://app@%s:%d/app", *host, *port))
 	if err != nil {

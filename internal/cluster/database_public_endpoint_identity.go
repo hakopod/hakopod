@@ -105,11 +105,18 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cat > "$work/ca.crt"
-export PGSSLMODE=verify-full PGSSLROOTCERT="$work/ca.crt" PGHOST="$1" PGHOSTADDR="$2" PGPORT=5432 PGUSER="$4" PGDATABASE="$5"
+# An empty CA selects the system trust store for a public certificate route.
+root="$work/ca.crt"
+[ -s "$root" ] || root=system
+export PGSSLMODE=verify-full PGSSLROOTCERT="$root" PGHOST="$1" PGHOSTADDR="$2" PGPORT=5432 PGUSER="$4" PGDATABASE="$5"
 result=$(psql -XAtw -v ON_ERROR_STOP=1 -c "SELECT ssl::text || '|' || version || '|' || pg_is_in_recovery() FROM pg_stat_ssl WHERE pid=pg_backend_pid()") || exit 10
 case "$3:$result" in 'read_write:true|TLSv1.2|false'|'read_write:true|TLSv1.3|false'|'pooled_read_write:true|TLSv1.2|false'|'pooled_read_write:true|TLSv1.3|false'|'read_only:true|TLSv1.2|true'|'read_only:true|TLSv1.3|true'|'pooled_read_only:true|TLSv1.2|true'|'pooled_read_only:true|TLSv1.3|true') ;; *) exit 11;; esac
 if PGSSLMODE=disable psql -XAtw -h "$2" -p 5432 -U "$4" -d "$5" -c 'SELECT 1' >/dev/null 2> "$work/plaintext-error"; then exit 12; fi
-openssl s_client -starttls postgres -connect "$2:5432" -servername "$1" -verify_hostname "$1" -verify_return_error -CAfile "$work/ca.crt" < /dev/null >/dev/null 2>&1 || exit 13
+if [ "$root" = system ]; then
+  openssl s_client -starttls postgres -connect "$2:5432" -servername "$1" -verify_hostname "$1" -verify_return_error < /dev/null >/dev/null 2>&1 || exit 13
+else
+  openssl s_client -starttls postgres -connect "$2:5432" -servername "$1" -verify_hostname "$1" -verify_return_error -CAfile "$work/ca.crt" < /dev/null >/dev/null 2>&1 || exit 13
+fi
 `
 
 // postgresPublicEndpointTLSStage names the probe stage behind an exit status.
@@ -185,7 +192,7 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 	if len(d.Observation.Members) == 0 {
 		return fmt.Errorf("database public endpoint TLS probe has no owned member")
 	}
-	backend, err := databasePublicEndpointBackend(d, endpoint.Spec.Purpose)
+	backend, err := databasePublicEndpointBackend(d, endpoint.Spec)
 	if err != nil {
 		return err
 	}
@@ -193,7 +200,13 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 	if err != nil {
 		return err
 	}
-	if !backend.Pooled {
+	publicCertificate := backend.Certificate == database.PublicEndpointCertificatePublic
+	if publicCertificate {
+		pooler, err := c.dynamic.Resource(databasePoolerResource).Namespace(DatabaseNamespace(d.ID)).Get(ctx, backend.BackendService, metav1.GetOptions{})
+		if err != nil || !databasePublicCertificateOwned(pooler, d, endpoint.Spec.Purpose) || !databasePublicCertificateControlledBy(service.OwnerReferences, "Pooler", string(pooler.GetUID())) {
+			return fmt.Errorf("database public certificate PgBouncer service ownership changed")
+		}
+	} else if !backend.Pooled {
 		cluster, err := c.dynamic.Resource(pgDatabaseResource).Namespace(DatabaseNamespace(d.ID)).Get(ctx, "database", metav1.GetOptions{})
 		if err != nil || cluster.GetUID() == "" || cluster.GetLabels()[databaseOwner] != d.ID || cluster.GetLabels()[managedBy] != "hakopod" {
 			return fmt.Errorf("database public endpoint backend controller ownership changed")
@@ -210,6 +223,11 @@ func (c *Client) VerifyDatabasePublicEndpointBackend(ctx context.Context, d data
 	trust, _, err := c.databaseCertificates(ctx, d)
 	if err != nil {
 		return err
+	}
+	if publicCertificate {
+		// The probe must verify the public certificate with the system trust
+		// store, never with the database's private CA.
+		trust.CertificatePEM = ""
 	}
 	secret, err := c.kube.CoreV1().Secrets(DatabaseNamespace(d.ID)).Get(ctx, "database-credentials", metav1.GetOptions{})
 	if err != nil || secret.Labels[databaseOwner] != d.ID || secret.Labels[managedBy] != "hakopod" || len(secret.Data["password"]) < 32 || bytes.ContainsAny(secret.Data["password"], "\r\n") {

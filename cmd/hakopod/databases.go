@@ -20,6 +20,7 @@ type databaseConnectionFlags struct {
 	Username, Database, PasswordSecret, SSLMode                     string
 	TargetMember, OperationID                                       string
 	PublicEndpointID, PublicEndpointPurpose, PublicEndpointCIDRs    string
+	PublicEndpointCertificate                                       string
 	PublicEndpointRevision, PublicEndpointMaxConnections            int64
 	ClusterAware, Inspected                                         bool
 	Import                                                          databaseImportFlags
@@ -85,7 +86,11 @@ func databaseCommand(ctx context.Context, c *client, project, environment string
 				return fmt.Errorf("--source-cidrs must be a comma-separated list without empty values or spaces")
 			}
 		}
-		method, path, body = "POST", path+"/"+id+"/public-endpoint-plan", map[string]any{"purpose": connection.PublicEndpointPurpose, "source_cidrs": cidrs, "max_connections": connection.PublicEndpointMaxConnections}
+		plan := map[string]any{"purpose": connection.PublicEndpointPurpose, "source_cidrs": cidrs, "max_connections": connection.PublicEndpointMaxConnections}
+		if connection.PublicEndpointCertificate != "" {
+			plan["certificate"] = connection.PublicEndpointCertificate
+		}
+		method, path, body = "POST", path+"/"+id+"/public-endpoint-plan", plan
 	case "public-endpoint-publish":
 		if review == "" || revision < 1 || connection.PublicEndpointRevision < 0 {
 			return fmt.Errorf("public-endpoint-publish requires --review-id, --revision and --endpoint-revision from the reviewed plan; existing connections will close")

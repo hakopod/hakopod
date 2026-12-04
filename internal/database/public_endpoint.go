@@ -46,10 +46,14 @@ type PublicEndpointRoute struct {
 	BackendPortName string `json:"-"`
 	BackendUser     string `json:"-"`
 	BackendDatabase string `json:"-"`
+	// Certificate is empty for routes that present the database's private CA
+	// identity and PublicEndpointCertificatePublic for routes that present a
+	// publicly trusted certificate for the endpoint hostname.
+	Certificate string `json:"certificate,omitempty"`
 }
 
 func (r PublicEndpointRoute) Equal(other PublicEndpointRoute) bool {
-	return r.Purpose == other.Purpose && r.Protocol == other.Protocol && r.Routing == other.Routing && r.ReadOnly == other.ReadOnly && r.Pooled == other.Pooled
+	return r.Purpose == other.Purpose && r.Protocol == other.Protocol && r.Routing == other.Routing && r.ReadOnly == other.ReadOnly && r.Pooled == other.Pooled && r.Certificate == other.Certificate
 }
 
 // The review binds the private backend mapping without offering service names
@@ -61,15 +65,61 @@ func (r PublicEndpointRoute) Fingerprint() string {
 	if r.BackendUser != "" || r.BackendDatabase != "" {
 		values = append(values, r.BackendUser, r.BackendDatabase)
 	}
+	// Routes without a public certificate keep their existing fingerprints.
+	if r.Certificate != "" {
+		values = append(values, "certificate", r.Certificate)
+	}
 	encoded, _ := json.Marshal(values)
 	return fmt.Sprintf("%x", sha256.Sum256(encoded))
 }
 
 type PublicEndpointCapabilities struct {
-	Engine            string                `json:"engine"`
-	Available         bool                  `json:"available"`
-	UnavailableReason string                `json:"unavailable_reason"`
-	Routes            []PublicEndpointRoute `json:"routes"`
+	Engine            string                        `json:"engine"`
+	Available         bool                          `json:"available"`
+	UnavailableReason string                        `json:"unavailable_reason"`
+	Routes            []PublicEndpointRoute         `json:"routes"`
+	PublicCertificate PublicCertificateCapabilities `json:"public_certificate"`
+}
+
+// Certificate choices for a public endpoint. The database choice presents the
+// database's own identity, signed by its private per-database CA. The public
+// choice presents a certificate for the endpoint hostname from the
+// installation's ACME issuer, so clients can verify it with their system trust
+// store.
+const (
+	PublicEndpointCertificateDatabase = "database"
+	PublicEndpointCertificatePublic   = "public"
+)
+
+// Public certificates are terminated by a dedicated PgBouncer in front of the
+// selected PostgreSQL route. PostgreSQL negotiates TLS inside its own protocol,
+// so a TCP proxy cannot present a different certificate, and the database
+// server keeps the private identity that applications inside the cluster use.
+type PublicCertificateCapabilities struct {
+	Available         bool     `json:"available"`
+	UnavailableReason string   `json:"unavailable_reason"`
+	Issuer            string   `json:"issuer,omitempty"`
+	Purposes          []string `json:"purposes"`
+}
+
+func publicCertificatePurposes(s Spec) []string {
+	purposes := []string{}
+	if s.Engine != "postgresql" {
+		return purposes
+	}
+	for _, route := range PublicEndpointRoutes(s) {
+		purposes = append(purposes, route.Purpose)
+	}
+	return purposes
+}
+
+// PublicCertificateAvailability reports whether the engine can present a
+// public certificate at all. The installation issuer is checked by the cluster.
+func PublicCertificateAvailability(s Spec) error {
+	if s.Engine != "postgresql" {
+		return fmt.Errorf("publicly trusted certificates are available only for PostgreSQL public endpoints")
+	}
+	return PublicEndpointAvailability(s)
 }
 
 func PublicEndpointAvailability(s Spec) error {
@@ -173,12 +223,47 @@ func PublicEndpointRouteFor(s Spec, purpose string) (PublicEndpointRoute, error)
 	return PublicEndpointRoute{}, fmt.Errorf("the selected public route is unavailable for this database")
 }
 
+// PublicEndpointRouteForEndpoint selects the route for one endpoint request.
+// A public certificate keeps the reviewed purpose but sends the listener to the
+// endpoint's own TLS-terminating PgBouncer instead of the database service.
+func PublicEndpointRouteForEndpoint(s Spec, endpoint PublicEndpointSpec) (PublicEndpointRoute, error) {
+	route, err := PublicEndpointRouteFor(s, endpoint.Purpose)
+	if err != nil || endpoint.Certificate != PublicEndpointCertificatePublic {
+		return route, err
+	}
+	if s.Engine != "postgresql" || route.Protocol != "postgresql" {
+		return PublicEndpointRoute{}, fmt.Errorf("publicly trusted certificates are available only for PostgreSQL public endpoints")
+	}
+	route.Certificate = PublicEndpointCertificatePublic
+	route.Routing = "pgbouncer_public_certificate"
+	route.BackendService = PublicCertificatePoolerName(endpoint.Purpose)
+	route.BackendPort = 5432
+	route.BackendPortName = "pgbouncer"
+	return route, nil
+}
+
+// PublicCertificatePoolerName names the PgBouncer, its Service, Certificate and
+// certificate Secret for a purpose. A database has at most one endpoint per
+// purpose, so the name is stable across endpoint revisions.
+func PublicCertificatePoolerName(purpose string) string {
+	suffix := map[string]string{"read_write": "rw", "read_only": "ro", "pooled_read_write": "pool-rw", "pooled_read_only": "pool-ro"}[purpose]
+	if suffix == "" {
+		return ""
+	}
+	return "database-public-tls-" + suffix
+}
+
 func PublicEndpointCapabilitiesFor(s Spec) PublicEndpointCapabilities {
-	result := PublicEndpointCapabilities{Engine: s.Engine, Routes: PublicEndpointRoutes(s)}
+	result := PublicEndpointCapabilities{Engine: s.Engine, Routes: PublicEndpointRoutes(s), PublicCertificate: PublicCertificateCapabilities{Purposes: publicCertificatePurposes(s)}}
 	if err := PublicEndpointAvailability(s); err != nil {
 		result.UnavailableReason = err.Error()
 	} else {
 		result.Available = true
+	}
+	if err := PublicCertificateAvailability(s); err != nil {
+		result.PublicCertificate.UnavailableReason = err.Error()
+	} else {
+		result.PublicCertificate.Available = true
 	}
 	return result
 }
@@ -212,6 +297,10 @@ type PublicEndpointSpec struct {
 	Purpose        string   `json:"purpose"`
 	SourceCIDRs    []string `json:"source_cidrs"`
 	MaxConnections int      `json:"max_connections"`
+	// Certificate is empty (the database's private CA identity) or "public".
+	// "database" is accepted and stored as empty so existing endpoints keep
+	// their exact stored shape.
+	Certificate string `json:"certificate,omitempty"`
 }
 
 func (s PublicEndpointSpec) Normalize() (PublicEndpointSpec, error) {
@@ -242,6 +331,13 @@ func (s PublicEndpointSpec) Normalize() (PublicEndpointSpec, error) {
 	s.SourceCIDRs = canonical
 	if s.MaxConnections < 1 || s.MaxConnections > 256 {
 		return s, fmt.Errorf("max_connections must be between 1 and 256")
+	}
+	switch s.Certificate {
+	case "", PublicEndpointCertificateDatabase:
+		s.Certificate = ""
+	case PublicEndpointCertificatePublic:
+	default:
+		return s, fmt.Errorf("certificate must be database or public")
 	}
 	return s, nil
 }
@@ -514,14 +610,18 @@ func planPublicEndpoint(d Resource, spec PublicEndpointSpec, allocation PublicEn
 	if err != nil {
 		return plan, err
 	}
-	route, err := PublicEndpointRouteFor(d.Spec, plan.Spec.Purpose)
+	route, err := PublicEndpointRouteForEndpoint(d.Spec, plan.Spec)
 	if err != nil {
 		return plan, err
 	}
 	plan.Route, plan.RouteFingerprint = &route, route.Fingerprint()
+	selected, err := PublicEndpointRouteFor(d.Spec, plan.Spec.Purpose)
+	if err != nil {
+		return plan, err
+	}
 	supported := false
 	for _, endpoint := range d.Observation.Endpoints {
-		if endpoint.Purpose == plan.Spec.Purpose && endpoint.Port == route.BackendPort {
+		if endpoint.Purpose == plan.Spec.Purpose && endpoint.Port == selected.BackendPort {
 			supported = true
 			break
 		}
@@ -547,7 +647,21 @@ func planPublicEndpoint(d Resource, spec PublicEndpointSpec, allocation PublicEn
 		plan.TLSFingerprint = d.Observation.TLS.Fingerprint
 	}
 	if slices.Contains(plan.Spec.SourceCIDRs, "0.0.0.0/0") {
-		plan.Warnings = append(plan.Warnings, "Every IPv4 address may connect to this port. Database credentials and the downloaded private CA remain required.")
+		if plan.Spec.Certificate == PublicEndpointCertificatePublic {
+			plan.Warnings = append(plan.Warnings, "Every IPv4 address may connect to this port. Database credentials remain required.")
+		} else {
+			plan.Warnings = append(plan.Warnings, "Every IPv4 address may connect to this port. Database credentials and the downloaded private CA remain required.")
+		}
+	}
+	if plan.Spec.Certificate == PublicEndpointCertificatePublic {
+		mode := "session"
+		if route.Pooled && d.Spec.Pooling != nil {
+			mode = d.Spec.Pooling.Mode
+		}
+		plan.Warnings = append(plan.Warnings,
+			"A publicly trusted certificate for "+allocation.Host+" is requested from the installation's ACME issuer. The issuer must reach http://"+allocation.Host+"/.well-known/acme-challenge/ on port 80, and the endpoint stays closed until the certificate is issued.",
+			"Connections pass through a dedicated PgBouncer in "+mode+" mode that presents the public certificate and connects to the database with its verified private identity. It accepts only the application user and database.",
+			"The certificate renews automatically. Clients verify it with their system trust store (sslmode=verify-full with sslrootcert=system); the private database CA is not needed for this endpoint.")
 	}
 	if d.Spec.Engine == "oracle" && d.Spec.Oracle != nil && d.Spec.Oracle.Edition == "free" {
 		plan.Warnings = append(plan.Warnings, "Oracle Free restarts its single database member to load the reviewed TCPS identity. Existing database connections will end during the replacement.")

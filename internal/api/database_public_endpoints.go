@@ -76,6 +76,16 @@ func (s *Server) databasePublicEndpointPlan(w http.ResponseWriter, r *http.Reque
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+	if input.Certificate == database.PublicEndpointCertificatePublic {
+		if !capabilities.PublicCertificate.Available {
+			problem(w, http.StatusConflict, "database_public_certificate_unavailable", capabilities.PublicCertificate.UnavailableReason)
+			return
+		}
+		if _, err = s.Cluster.VerifyDatabasePublicCertificateIssuer(ctx); err != nil {
+			problem(w, http.StatusConflict, "database_public_certificate_unavailable", err.Error())
+			return
+		}
+	}
 	observed, err := s.Cluster.ObserveDatabase(ctx, d)
 	if err != nil {
 		problem(w, 503, "database_observation_unavailable", "A current verified database observation is required.")
@@ -232,6 +242,23 @@ func verifyDatabasePublicEndpointDNS(ctx context.Context, runtime databasePublic
 		}
 	}
 	return nil
+}
+
+// databasePublicEndpointCertificateRuntime converges the optional publicly
+// trusted certificate of a PostgreSQL endpoint while its route is closed.
+type databasePublicEndpointCertificateRuntime interface {
+	ReconcileDatabasePublicEndpointCertificate(context.Context, database.Resource, database.PublicEndpoint, bool, func() error) error
+}
+
+func reconcileDatabasePublicEndpointCertificate(ctx context.Context, runtime databasePublicEndpointRuntime, d database.Resource, endpoint database.PublicEndpoint, present bool, before func() error) error {
+	certificates, ok := runtime.(databasePublicEndpointCertificateRuntime)
+	if !ok {
+		if present && endpoint.Spec.Certificate == database.PublicEndpointCertificatePublic {
+			return fmt.Errorf("publicly trusted certificates are unavailable in this runtime")
+		}
+		return nil
+	}
+	return certificates.ReconcileDatabasePublicEndpointCertificate(ctx, d, endpoint, present, before)
 }
 
 type databasePublicEndpointPublicationValidator interface {
@@ -734,6 +761,10 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 			if e != nil {
 				return
 			}
+			if err = reconcileDatabasePublicEndpointCertificate(ctx, runtime, d, endpoint, false, cleanupBefore); err != nil {
+				finish("queued", "identity", publicEndpointReason("The route is closed. Waiting for the public certificate and its PgBouncer to be removed.", err), endpoint.Observation)
+				return
+			}
 			if err = runtime.ReconcileDatabasePublicEndpointAccess(ctx, d, names, len(names) > 0, cleanupBefore); err != nil {
 				finish("queued", "identity", "The route is closed. Waiting for database certificate and network policy cleanup.", endpoint.Observation)
 				return
@@ -1016,6 +1047,10 @@ func (s *Server) reconcileDatabasePublicEndpointWithRuntime(parent context.Conte
 	if op.Phase != "tls" && op.Phase != "provider" && op.Phase != "publishing" && op.Phase != "observing" {
 		if err = runtime.ReconcileDatabasePublicEndpointAccess(ctx, d, names, true, before); err != nil {
 			finish("queued", "identity", publicEndpointReason("Waiting for the database certificate and ingress-only network policy while the route remains closed.", err), endpoint.Observation)
+			return
+		}
+		if err = reconcileDatabasePublicEndpointCertificate(ctx, runtime, d, endpoint, true, before); err != nil {
+			finish("queued", "identity", publicEndpointReason("Waiting for the publicly trusted certificate and its PgBouncer while the route remains closed.", err), endpoint.Observation)
 			return
 		}
 		finish("queued", "tls", "The database identity is ready. Verifying native database TLS before publication.", endpoint.Observation)

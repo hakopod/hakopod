@@ -54,6 +54,20 @@ func ValidateDatabasePublicEndpointOptions(options Options) error {
 // Capability discovery is bounded and read-only. DNS and native health are
 // checked again by planning and publication; discovery does not reserve a port.
 func (c *Client) DatabasePublicEndpointCapabilities(spec database.Spec) database.PublicEndpointCapabilities {
+	result := c.databasePublicEndpointCapabilities(spec)
+	switch {
+	case !result.PublicCertificate.Available:
+	case !result.Available:
+		result.PublicCertificate.Available, result.PublicCertificate.UnavailableReason = false, result.UnavailableReason
+	case !issuerNameValid(c.options.TLSIssuer):
+		result.PublicCertificate.Available, result.PublicCertificate.UnavailableReason = false, "The installation has no default ACME certificate issuer."
+	default:
+		result.PublicCertificate.Issuer = c.options.TLSIssuer
+	}
+	return result
+}
+
+func (c *Client) databasePublicEndpointCapabilities(spec database.Spec) database.PublicEndpointCapabilities {
 	result := database.PublicEndpointCapabilitiesFor(spec)
 	if !result.Available {
 		return result
