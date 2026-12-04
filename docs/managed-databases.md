@@ -226,7 +226,9 @@ How it works:
   Hakopod adds a network policy that lets the ingress proxy reach the solver pod.
 - PgBouncer runs in session mode for `read_write` and `read_only` (the database
   pooling mode for pooled purposes), with the endpoint's connection cap. It
-  accepts only the database's own user and logical database.
+  accepts any role with a password, such as a read-only role you create, but
+  only for the database's logical database, as the direct route does. The
+  `postgres` superuser and `streaming_replica` are always refused.
 - The endpoint stays closed until the certificate is issued, its chain verifies
   for every endpoint hostname with the Hakopod server's system trust store, and
   PgBouncer reports that it loaded the current certificate Secret. The native

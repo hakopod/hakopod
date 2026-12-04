@@ -118,8 +118,10 @@ func TestDatabasePublicCertificateIssuesServesReloadsAndRemoves(t *testing.T) {
 			t.Fatal("PgBouncer parameter is reserved by CloudNativePG", parameter)
 		}
 	}
-	if len(hba) != 2 || hba[0] != "hostssl app app all scram-sha-256" {
-		t.Fatal("PgBouncer does not admit the database's own user and database", hba)
+	// Rules match first-to-last: the superuser and replication rejects must
+	// precede the database's password rule, and nothing else is admitted.
+	if strings.Join(hba, "\n") != "hostssl all postgres all reject\nhostssl all streaming_replica all reject\nhostssl app all all scram-sha-256\nhost all all all reject" {
+		t.Fatal("PgBouncer must admit password roles to the database only and refuse superuser and replication roles", hba)
 	}
 	if clientTLS != name || mode != "session" || poolerType != "rw" || serverTLS || authQuery || serviceOwner != d.ID {
 		t.Fatal("PgBouncer does not present the public certificate while keeping the automatic database integration", clientTLS, mode, poolerType, serverTLS, authQuery, serviceOwner)
