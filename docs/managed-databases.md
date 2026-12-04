@@ -252,9 +252,9 @@ PGPASSWORD='from-a-secure-source' go run ./examples/postgres-public-endpoint-acc
 ```
 
 `sslrootcert=system` needs libpq 16 or later; older clients can point
-`sslrootcert` at their operating system bundle instead. Not yet verified on a
-real cluster: issuance through the HTTP-01 path, the probe's system trust store
-inside the PostgreSQL image, and the PgBouncer reload on renewal.
+`sslrootcert` at their operating system bundle instead. Issuance through the
+HTTP-01 path and the probe's system trust store have run on a real cluster;
+the PgBouncer reload on renewal has not yet been observed.
 
 ## Member placement
 
