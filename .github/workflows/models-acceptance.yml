@@ -1,0 +1,56 @@
+name: Models runtime acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'internal/models/**'
+      - 'internal/cluster/models*.go'
+      - 'internal/cluster/model_dial.go'
+      - 'internal/api/models*.go'
+      - 'internal/store/models.go'
+      - 'scripts/run-development-models-acceptance.py'
+      - '.github/workflows/models-acceptance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: models-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOMAXPROCS: '2'
+      GOMEMLIMIT: 512MiB
+      HAKOPOD_DEV_SERVER_MEMORY: 8g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: git submodule update --init templates
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: Azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+        with:
+          version: v3.17.2
+      - name: Start a bounded disposable development cluster
+        run: |
+          scripts/local-up.sh
+          kubectl --kubeconfig .local/kubeconfig --context k3d-hakopod-dev apply -f deploy/storage/local-path.yaml
+          kubectl --kubeconfig .local/kubeconfig --context k3d-hakopod-dev -n hakopod-storage rollout status deployment/local-path-provisioner --timeout=120s
+      - name: Deploy, connect, break and delete a real model
+        run: |
+          go build -o .local/hakopod-server ./cmd/hakopod-server
+          source .local/env
+          .local/hakopod-server bootstrap --key-file .local/admin-key
+          export HAKOPOD_LISTEN=127.0.0.1:18085
+          .local/hakopod-server > .local/server.log 2>&1 &
+          for _ in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:18085/healthz && break; sleep 1; done
+          python3 -B scripts/run-development-models-acceptance.py --api-url http://127.0.0.1:18085
+      - name: Diagnose the development cluster
+        if: failure()
+        run: |
+          kubectl --kubeconfig .local/kubeconfig --context k3d-hakopod-dev get pods,pvc -A
+          tail -n 100 .local/server.log
+      - name: Stop the disposable cluster
+        if: always()
+        run: scripts/local-down.sh
