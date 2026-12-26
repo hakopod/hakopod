@@ -142,6 +142,9 @@ func (c *Client) RefreshExternalDatabaseEgress(ctx context.Context, t Target, em
 		return err
 	}
 	t.databaseConnections = selected.databaseConnections
+	if err = c.snapshotModelRuntime(ctx, &t); err != nil {
+		return err
+	}
 	if t.privateEgress, err = c.resolvePrivateEgress(ctx, t, true); err != nil {
 		return err
 	}

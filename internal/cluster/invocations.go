@@ -132,6 +132,11 @@ func (c *Client) StartInvocation(ctx context.Context, r invocation.Record, input
 	if err != nil {
 		return result, err
 	}
+	if spec.UsesModelGateway(s) {
+		if err = c.snapshotModelRuntime(ctx, &t); err != nil {
+			return result, err
+		}
+	}
 	full := t.Spec
 	t.Spec.Services = map[string]spec.Service{r.Service: s}
 	if err = c.snapshotWorkloadSecrets(ctx, &t); err != nil {

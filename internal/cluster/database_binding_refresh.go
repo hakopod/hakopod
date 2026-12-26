@@ -13,7 +13,7 @@ import (
 const bindingVerifiedSnapshot = "hakopod.io/binding-verified-snapshot"
 
 // RefreshDatabaseBindings runs under the application's durable runtime claim.
-// It refreshes environment and public CA references together; images, replicas
+// It refreshes environment (including model gateway values) and public CA references together; images, replicas
 // and completed jobs retain their accepted configuration. New invocations
 // resolve their own credentials when they start.
 func (c *Client) RefreshDatabaseBindings(ctx context.Context, t Target, emit func(Event), name string) error {
@@ -37,6 +37,11 @@ func (c *Client) RefreshDatabaseBindings(ctx context.Context, t Target, emit fun
 	}
 	if err = c.snapshotDatabaseBindings(ctx, &selected); err != nil {
 		return err
+	}
+	if spec.UsesModelGateway(svc) {
+		if err = c.snapshotModelRuntime(ctx, &t); err != nil {
+			return err
+		}
 	}
 	t.secretValues, t.databaseConnections = selected.secretValues, selected.databaseConnections
 	check := func(obj metav1.Object, revisionKey string) error {
@@ -65,7 +70,7 @@ func (c *Client) RefreshDatabaseBindings(ctx context.Context, t Target, emit fun
 			return err
 		}
 		if emit != nil {
-			emit(Event{Type: "binding_refreshed", Service: name, Message: "Database binding values updated for future scheduled jobs. Existing jobs keep their original configuration."})
+			emit(Event{Type: "binding_refreshed", Service: name, Message: "Binding values updated for future scheduled jobs. Existing jobs keep their original configuration."})
 		}
 		return nil
 	}
@@ -90,7 +95,7 @@ func (c *Client) RefreshDatabaseBindings(ctx context.Context, t Target, emit fun
 			return err
 		}
 		if emit != nil {
-			emit(Event{Type: "binding_rollout", Service: name, Message: "Database binding settings changed. Replacing affected pods with the new values and public CA."})
+			emit(Event{Type: "binding_rollout", Service: name, Message: "Binding settings changed. Replacing affected pods with the new values and public CA."})
 		}
 		return nil
 	}
@@ -114,9 +119,9 @@ func (c *Client) RefreshDatabaseBindings(ctx context.Context, t Target, emit fun
 	}
 	if emit != nil {
 		if current.Spec.Replicas != nil && *current.Spec.Replicas == 0 {
-			emit(Event{Type: "binding_refreshed", Service: name, Message: "Database binding values updated for the next start. This service has no running replicas."})
+			emit(Event{Type: "binding_refreshed", Service: name, Message: "Binding values updated for the next start. This service has no running replicas."})
 		} else {
-			emit(Event{Type: "binding_ready", Service: name, Message: "All desired pods are ready with the current database binding snapshot."})
+			emit(Event{Type: "binding_ready", Service: name, Message: "All desired pods are ready with the current binding snapshot."})
 		}
 	}
 	return nil

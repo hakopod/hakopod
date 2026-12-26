@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/hakopod/hakopod/internal/models"
 	"github.com/hakopod/hakopod/internal/spec"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -71,10 +72,14 @@ func policies(t Target) []*networkingv1.NetworkPolicy {
 			}
 			policy.Spec.Egress = append(policy.Spec.Egress, networkingv1.NetworkPolicyEgressRule{To: []networkingv1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": DatabaseNamespace(b.ManagedDatabase)}}}}, Ports: ports})
 		}
-		policy.Spec.Egress = append(policy.Spec.Egress, networkingv1.NetworkPolicyEgressRule{
+		dns := networkingv1.NetworkPolicyEgressRule{
 			To:    []networkingv1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "kube-system"}}, PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}}}},
 			Ports: []networkingv1.NetworkPolicyPort{{Protocol: &udp, Port: &dnsPort}, {Protocol: &tcp, Port: &dnsPort}},
-		})
+		}
+		if t.modelRuntime.URL != "" && spec.UsesModelGateway(svc) {
+			policy.Spec.Egress = append(policy.Spec.Egress, modelEgressRule(modelGatewayLabel, models.GatewayPort))
+		}
+		policy.Spec.Egress = append(policy.Spec.Egress, dns)
 		external := false
 		for _, network := range svc.Networks {
 			if !t.Spec.Networks[network].Internal {
@@ -146,6 +151,8 @@ func policies(t Target) []*networkingv1.NetworkPolicy {
 			}
 			policy.Spec.Ingress = append(policy.Spec.Ingress, networkingv1.NetworkPolicyIngressRule{From: peers, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: ptr(intstr.FromInt32(svc.Port))}}})
 		}
+		// The ingress controller is the only public HTTP client of a service.
+		publicRules := []networkingv1.NetworkPolicyIngressRule{}
 		if svc.Public {
 			ports := []networkingv1.NetworkPolicyPort{}
 			for _, p := range spec.ServicePorts(svc) {
@@ -158,11 +165,12 @@ func policies(t Target) []*networkingv1.NetworkPolicy {
 					ports = append(ports, networkingv1.NetworkPolicyPort{Protocol: &tcp, Port: &port})
 				}
 			}
-			policy.Spec.Ingress = append(policy.Spec.Ingress, networkingv1.NetworkPolicyIngressRule{
+			publicRules = append(publicRules, networkingv1.NetworkPolicyIngressRule{
 				From:  []networkingv1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "haproxy-controller"}}, PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "kubernetes-ingress", "app.kubernetes.io/instance": "hakopod-ingress"}}}},
 				Ports: ports,
 			})
 		}
+		policy.Spec.Ingress = append(policy.Spec.Ingress, publicRules...)
 		// Session namespaces of this application that name this service as
 		// their egress_proxy may reach it on its port.
 		for _, source := range spec.Names(t.Spec) {
@@ -176,6 +184,21 @@ func policies(t Target) []*networkingv1.NetworkPolicy {
 		}
 		publicTCPPolicy(svc, policy)
 		virtualNetworkRules(t, svc, policy)
+		// Engines and the gateway accept nothing the general rules allow, so an
+		// edited specification cannot open them to another application.
+		switch t.modelRuntime.Role {
+		case ModelRoleEngine:
+			policy.Spec.Ingress = nil
+			if name == models.EngineService {
+				policy.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{modelIngressRule(modelGatewayLabel, models.EnginePort)}
+			}
+		case ModelRoleGateway:
+			policy.Spec.Ingress = nil
+			policy.Spec.Egress = []networkingv1.NetworkPolicyEgressRule{dns, modelEgressRule(modelEngineLabel, models.EnginePort)}
+			if name == models.GatewayService {
+				policy.Spec.Ingress = append(publicRules, modelIngressRule(modelAccessLabel, models.GatewayPort))
+			}
+		}
 		policies = append(policies, policy)
 	}
 	return policies

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hakopod/hakopod/internal/models"
 	"github.com/hakopod/hakopod/internal/spec"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -170,6 +171,7 @@ func (c *Client) Preflight(parent context.Context, t Target) (PreflightReport, e
 	if pods.Continue != "" || len(pods.Items) > 10000 {
 		return r, fmt.Errorf("capacity observation exceeds 10000 active pods")
 	}
+	var ownCPU, ownMemory int64
 	for _, pod := range pods.Items {
 		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 			continue
@@ -178,6 +180,10 @@ func (c *Client) Preflight(parent context.Context, t Target) (PreflightReport, e
 			continue
 		}
 		if pod.Namespace == Namespace(t.ApplicationID) && pod.Labels[ownerKey] == ownerID(t.ApplicationID) && pod.Labels[managedBy] == "hakopod" {
+			if pod.Status.Phase == corev1.PodRunning {
+				cpu, memory := podRequests(pod.Spec)
+				ownCPU, ownMemory = ownCPU+cpu, ownMemory+memory
+			}
 			continue
 		}
 		cpu, memory := podRequests(pod.Spec)
@@ -188,6 +194,11 @@ func (c *Client) Preflight(parent context.Context, t Target) (PreflightReport, e
 		free[1] -= memory + pod.Spec.Overhead.Memory().Value()
 		nodeFree[pod.Spec.NodeName] = free
 	}
+	// Every key or route change replaces the model gateway with one of the same
+	// size, and a deleted key works until then. Being short of capacity must not
+	// hold that up; Kubernetes keeps the old one until the new one is ready.
+	replacesGateway := t.Project == models.GatewayProject && t.Environment == models.GatewayEnvironment && t.Spec.Name == models.GatewayApplication &&
+		ownCPU >= r.CPURequestMillis && ownMemory >= r.MemoryRequestBytes && ownMemory > 0
 	pinned := map[string][2]int64{}
 	pinnedJobs := map[string][2]int64{}
 	for _, svc := range t.Spec.Services {
@@ -261,7 +272,9 @@ func (c *Client) Preflight(parent context.Context, t Target) (PreflightReport, e
 			}
 		}
 	}
-	if cpuFree < r.CPURequestMillis || memoryFree < r.MemoryRequestBytes {
+	if short := cpuFree < r.CPURequestMillis || memoryFree < r.MemoryRequestBytes; short && replacesGateway {
+		add("resources", "unknown", "The servers are short of free capacity. The model gateway is replaced by one of the same size, so the change continues.")
+	} else if short {
 		add("resources", "blocked", capacityShortage(r.CPURequestMillis, r.MemoryRequestBytes, cpuFree, memoryFree))
 	} else {
 		add("resources", "passed", "Aggregate resource requests fit observed capacity. Rolling updates, node placement and concurrent deployments can require additional headroom.")
@@ -273,37 +286,18 @@ func (c *Client) Preflight(parent context.Context, t Target) (PreflightReport, e
 	}
 	diskKnown, diskOK := 0, 0
 	for name := range eligible {
-		stream, err := c.kube.CoreV1().RESTClient().Get().AbsPath("/api/v1/nodes/" + name + "/proxy/stats/summary").Stream(ctx)
+		available, err := c.nodeDiskAvailable(ctx, name)
 		if err != nil {
 			continue
 		}
-		var summary struct {
-			Node struct {
-				Fs struct {
-					Available *uint64 `json:"availableBytes"`
-				} `json:"fs"`
-				Runtime struct {
-					ImageFs struct {
-						Available *uint64 `json:"availableBytes"`
-					} `json:"imageFs"`
-				} `json:"runtime"`
-			} `json:"node"`
-		}
-		err = json.NewDecoder(io.LimitReader(stream, 2<<20)).Decode(&summary)
-		stream.Close()
-		if err != nil || summary.Node.Fs.Available == nil {
-			continue
-		}
 		diskKnown++
-		available := *summary.Node.Fs.Available
-		if summary.Node.Runtime.ImageFs.Available != nil {
-			available = min(available, *summary.Node.Runtime.ImageFs.Available)
-		}
 		if available >= 2<<30 {
 			diskOK++
 		}
 	}
-	if diskKnown == len(eligible) && diskOK == 0 {
+	if diskKnown == len(eligible) && diskOK == 0 && replacesGateway {
+		add("disk", "unknown", "Eligible nodes have less than 2 GiB free disk. The model gateway uses an image that is already there, so the change continues.")
+	} else if diskKnown == len(eligible) && diskOK == 0 {
 		add("disk", "blocked", "Eligible nodes have less than 2 GiB free disk for image downloads and unpacking. Free disk or expand the node before deploying.")
 	} else if diskKnown < len(eligible) {
 		add("disk", "unknown", "Some node disk statistics are unavailable. Verify image download and unpack headroom before installing large templates.")
@@ -311,6 +305,43 @@ func (c *Client) Preflight(parent context.Context, t Target) (PreflightReport, e
 		add("disk", "passed", "At least one eligible node has 2 GiB free disk. Large images and persistent data need additional capacity; this is a minimum headroom check.")
 	}
 	return r, nil
+}
+
+// nodeDiskAvailable reads kubelet statistics through the Kubernetes API and
+// returns the smaller of the free pod storage and the free image storage.
+func (c *Client) nodeDiskAvailable(ctx context.Context, node string) (uint64, error) {
+	client := c.restClient()
+	if client == nil {
+		return 0, fmt.Errorf("node disk statistics are unavailable")
+	}
+	stream, err := client.Get().AbsPath("/api/v1/nodes/" + node + "/proxy/stats/summary").Stream(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer stream.Close()
+	var summary struct {
+		Node struct {
+			Fs struct {
+				Available *uint64 `json:"availableBytes"`
+			} `json:"fs"`
+			Runtime struct {
+				ImageFs struct {
+					Available *uint64 `json:"availableBytes"`
+				} `json:"imageFs"`
+			} `json:"runtime"`
+		} `json:"node"`
+	}
+	if err = json.NewDecoder(io.LimitReader(stream, 2<<20)).Decode(&summary); err != nil {
+		return 0, err
+	}
+	if summary.Node.Fs.Available == nil {
+		return 0, fmt.Errorf("node reports no free disk statistic")
+	}
+	available := *summary.Node.Fs.Available
+	if summary.Node.Runtime.ImageFs.Available != nil {
+		available = min(available, *summary.Node.Runtime.ImageFs.Available)
+	}
+	return available, nil
 }
 
 func quantityValues(cpu, memory string) (int64, int64) {

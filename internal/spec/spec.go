@@ -60,6 +60,7 @@ type Service struct {
 	Ports                   []Port                  `json:"ports,omitempty" toml:"ports"`
 	NetworkAccess           *NetworkAccess          `json:"network_access,omitempty" toml:"network_access"`
 	Public                  bool                    `json:"public" toml:"public"`
+	PublicPaths             []string                `json:"public_paths,omitempty" toml:"public_paths"`
 	Size                    string                  `json:"size" toml:"size"`
 	Replicas                int32                   `json:"replicas" toml:"replicas"`
 	UpdateStrategy          string                  `json:"update_strategy,omitempty" toml:"update_strategy"`
@@ -290,6 +291,9 @@ func Normalize(input Application) (Application, error) {
 		}
 		if svc.Public && svc.Port == 0 {
 			return Application{}, fmt.Errorf("%s.public: a public HTTP service requires port", field)
+		}
+		if err := normalizePublicPaths(&svc); err != nil {
+			return Application{}, fmt.Errorf("%s.%w", field, err)
 		}
 		if svc.Size == "" {
 			svc.Size = "small"
@@ -576,6 +580,7 @@ func Diff(before *Application, after Application) []Change {
 		add(name, "public_tcp", a.PublicTCP, b.PublicTCP, false)
 		add(name, "network_access", a.NetworkAccess, b.NetworkAccess, false)
 		add(name, "public", a.Public, b.Public, false)
+		add(name, "public_paths", a.PublicPaths, b.PublicPaths, false)
 		add(name, "size", a.Size, b.Size, false)
 		add(name, "resources", a.Resources, b.Resources, false)
 		add(name, "replicas", a.Replicas, b.Replicas, false)

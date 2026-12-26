@@ -47,6 +47,9 @@ func (c *Client) TestServiceBinding(ctx context.Context, t Target, service, vari
 	if !exists || !declared || svc.Actions != nil || svc.Session != nil {
 		return unavailable("binding_unavailable", "Select a database binding in this service.")
 	}
+	if binding.ModelGateway != "" {
+		return unavailable("binding_test_unsupported", "Connection tests cover database bindings only. Send a request from the application to check the model gateway.")
+	}
 	if c.options.ReadinessProbeImage == "" {
 		return unavailable("helper_not_configured", "The installation owner must configure the database connection helper in Infrastructure > Setup.")
 	}
@@ -208,6 +211,13 @@ func (c *Client) TestServiceBinding(ctx context.Context, t Target, service, vari
 // unchanged for retained jobs and cannot describe the latest saved settings.
 func (c *Client) bindingProbeExpected(ctx context.Context, t Target, service, variable string) (DatabaseConnection, error) {
 	binding := t.Spec.Services[service].Bindings[variable]
+	if binding.ModelGateway != "" {
+		if err := c.snapshotModelRuntime(ctx, &t); err != nil {
+			return DatabaseConnection{}, err
+		}
+		value, err := t.modelRuntime.value(binding)
+		return DatabaseConnection{URL: value}, err
+	}
 	selected := t
 	selected.Spec.Env, selected.Spec.Secrets = nil, nil
 	selected.Spec.Services = map[string]spec.Service{service: {Bindings: map[string]spec.Binding{variable: binding}}}

@@ -13,6 +13,8 @@ import (
 	"strconv"
 )
 
+const nvidiaRuntimeClass = "nvidia"
+
 func workloadQuota(q *corev1.ResourceQuota, a spec.Application) {
 	volumes, gpus := false, false
 	for _, s := range a.Services {
@@ -106,6 +108,41 @@ func configureWorkload(d *appsv1.Deployment, s spec.Service) {
 	sort.Strings(keys)
 	for _, key := range keys {
 		c.Env = append(c.Env, corev1.EnvVar{Name: key, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: d.Name + "-environment"}, Key: key}}})
+	}
+}
+
+// resolveGPURuntimeClass looks once per deployment for the RuntimeClass K3s
+// needs before a container can use an NVIDIA GPU. Without it the class stays
+// empty and the node's default runtime applies. Only model engines get it: K3s
+// installs the class even where the NVIDIA runtime is missing, and pods with it
+// cannot start there. Models checks real GPU use; other services would just stop.
+func (c *Client) resolveGPURuntimeClass(ctx context.Context, t *Target) error {
+	if t.modelRuntime.Role != ModelRoleEngine {
+		return nil
+	}
+	for _, s := range t.Spec.Services {
+		if s.GPU == nil {
+			continue
+		}
+		_, err := c.kube.NodeV1().RuntimeClasses().Get(ctx, nvidiaRuntimeClass, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) || apierrors.IsForbidden(err) {
+			return nil
+		}
+		if err != nil {
+			// Guessing here would move a GPU workload to another runtime.
+			return fmt.Errorf("check the NVIDIA RuntimeClass: %w", err)
+		}
+		t.gpuRuntimeClass = nvidiaRuntimeClass
+		return nil
+	}
+	return nil
+}
+
+// configureGPURuntime runs before the workload policy, whose class wins, and
+// leaves a service with an approved runtime profile to that profile.
+func configureGPURuntime(t Target, s spec.Service, pod *corev1.PodSpec) {
+	if s.GPU != nil && s.RuntimeProfile == "" && t.gpuRuntimeClass != "" {
+		pod.RuntimeClassName = ptr(t.gpuRuntimeClass)
 	}
 }
 
