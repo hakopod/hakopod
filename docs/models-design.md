@@ -407,7 +407,14 @@ Proven with the pinned images: Ollama and agentgateway run as a non-root user wi
 a read-only root file system, downloads through a port-forward work, and the thread
 finding above.
 
-Still to prove: a download resumes after both ends of the port-forward restart, and
+Proven on a development cluster on 2026-12-26, with `bge-m3` from the real registry:
+the control plane was killed during the download, and after its restart the download
+continued from the same 225 MB. With the registry blocked, the model stopped after
+five attempts with a clear error, and one retry finished the download once the
+connection was back. `scripts/run-development-models-acceptance.py` does not cover
+this; it was a manual run.
+
+Still to prove: a download resumes when the engine's pod restarts too, and
 everything about GPUs.
 
 ## Out of scope for v1
