@@ -373,7 +373,9 @@ jobs:
           reports = sorted(Path('.local/host-evidence').glob('*/host-report.json'))
           values = [json.loads(path.read_text()) for path in reports]
           directory = Path('.local/publication') / os.environ['RELEASE_VERSION']
-          runpy.run_path('release/host-acceptance.py')['verify_reports'](directory, values, os.environ['RELEASE_VERSION'], os.environ['GITHUB_SHA'])
+          acceptance = runpy.run_path('release/host-acceptance.py')
+          values = acceptance['latest_reports'](values)
+          acceptance['verify_reports'](directory, values, os.environ['RELEASE_VERSION'], os.environ['GITHUB_SHA'])
           target = directory / 'host-acceptance.json'
           target.write_text(json.dumps(values, indent=2) + '\n')
           publication = runpy.run_path('release/publication.py')

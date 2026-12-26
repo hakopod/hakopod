@@ -66,6 +66,18 @@ def require_free_ports(listeners):
                            + '. The release was not tested; rerun this job to get another runner')
 
 
+def latest_reports(reports):
+    """Keep the newest report for each host case when failed jobs were rerun.
+
+    The newest one counts even if it failed, so a rerun can never be hidden by an
+    earlier pass.
+    """
+    latest = {}
+    for report in sorted(reports, key=lambda report: datetime.fromisoformat(report['started_at'])):
+        latest[(report['machine'], report['mode'], report.get('upgrade_from', ''))] = report
+    return list(latest.values())
+
+
 def verify_reports(directory, reports, version, revision):
     modes = {('x86_64', 'managed'), ('aarch64', 'managed'), ('x86_64', 'local'), ('x86_64', 'external')}
     manifest = directory / 'upgrade.json'
