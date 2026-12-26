@@ -129,6 +129,7 @@ export const catalogFitLabel = (quant: ModelCatalogQuant) =>
 export const catalogFitApplies = (request: ModelRequest, entry: ModelCatalogEntry) =>
   (!request.context || request.context === entry.default_context) &&
   (!request.accelerator || request.accelerator === 'auto') &&
+  (request.parallel_requests || 1) === 1 &&
   !request.node
 
 export function quantFit(quant: ModelCatalogQuant) {
@@ -179,11 +180,20 @@ export function applySuggestion(
     // A context chosen for another model may not exist in the suggested one.
     context: suggestion.context || (id === request.catalog_id ? request.context : undefined),
     accelerator: suggestion.accelerator || request.accelerator,
+    parallel_requests: suggestion.parallel_requests || request.parallel_requests,
     // Keep a name the user typed; follow the model when the name was only the default.
     name:
       request.name === defaultModelName(request.catalog_id) ? defaultModelName(id) : request.name,
   }
 }
+
+/** How many requests a chat model can answer at the same time. */
+export const parallelChoices = [1, 2, 4] as const
+export const parallelChoice = (value: string) =>
+  parallelChoices.find((requests) => String(requests) === value)
+export const parallelLabel = (requests?: number) =>
+  (requests || 1) === 1 ? 'One at a time' : `${requests} at once`
+
 export const suggestionApplies = (suggestion?: ModelFit['suggestion']) =>
   Boolean(
     suggestion &&

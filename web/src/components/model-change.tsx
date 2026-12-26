@@ -5,6 +5,9 @@ import { client, unwrap } from '../lib/client'
 import {
   canManageModels,
   formatTokens,
+  parallelChoice,
+  parallelChoices,
+  parallelLabel,
   planBlocker,
   useModel,
   useModelCatalog,
@@ -22,13 +25,13 @@ import { Loading } from './shared'
 import { Button } from './ui/button'
 import { SelectField } from './ui/select'
 
-/** Changes the context length, or starts a stopped model again. Both redeploy the engine. */
+/** Changes the context length or requests at once, or starts a stopped model again. Both redeploy the engine. */
 export function ModelChange({ id }: { id: string }) {
   const query = useModel(id)
   useResourceScope(query.data)
   const { identity } = useScope()
   const model = query.data
-  const title = model?.status === 'stopped' ? 'Start model' : 'Change context length'
+  const title = model?.status === 'stopped' ? 'Start model' : 'Change model settings'
   if (query.isPending)
     return (
       <ModelPageState title={title}>
@@ -64,17 +67,20 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
   const cache = useQueryClient()
   const footerNote = useId()
   const stopped = model.status === 'stopped'
-  const [context, setContext] = useState(model.selection.context)
+  const [settings, setSettings] = useState({
+    context: model.selection.context,
+    parallel_requests: model.selection.parallel_requests || 1,
+  })
   const entry = catalog.data?.items.find((item) => item.id === model.selection.catalog_id)
   const search = { project: model.project, environment: model.environment }
   const back = () =>
     void navigate({ to: '/models/$modelId', params: { modelId: model.id }, search })
-  const flow = useReviewedPlan<number, ModelPlan, Model>({
+  const flow = useReviewedPlan<typeof settings, ModelPlan, Model>({
     plan: (value) =>
       unwrap(
         client.POST('/models/{id}/plan', {
           params: { path: { id: model.id } },
-          body: { context: value },
+          body: value,
         }),
       ),
     submit: ({ input, plan, key, acknowledged }) =>
@@ -82,7 +88,7 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
         client.POST('/models/{id}/deploy', {
           params: { path: { id: model.id }, header: { 'Idempotency-Key': key } },
           body: {
-            context: input,
+            ...input,
             plan_digest: plan.plan_digest,
             acknowledge_unknown_fit: acknowledged,
           },
@@ -97,22 +103,25 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
   const { plan } = flow
   const blocker = plan ? planBlocker(plan, flow.acknowledged) : ''
   const suggested = plan?.fit.suggestion
-  // This page can only change the context; other suggestions need a new deployment.
-  const applicable =
-    suggested?.context && !suggested.catalog_id && !suggested.quant && !suggested.accelerator
-      ? suggested.context
-      : undefined
+  // This page keeps the model, quant and processor; other suggestions need a new deployment.
+  const applicable = suggested?.context && {
+    context: suggested.context,
+    parallel_requests: suggested.parallel_requests || settings.parallel_requests,
+  }
   const contexts = [...new Set([...(entry?.contexts || []), model.selection.context])].sort(
     (a, b) => a - b,
   )
-  const unchanged = !stopped && context === model.selection.context
+  const unchanged =
+    !stopped &&
+    settings.context === model.selection.context &&
+    settings.parallel_requests === (model.selection.parallel_requests || 1)
   return (
     <FormPage title={plan ? `Review ${model.name}` : title} breadcrumbs={[]}>
       <form
         className="settings-task-form min-w-0"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!plan) void flow.review(context)
+          if (!plan) void flow.review(settings)
           else if (!blocker) void flow.submit()
         }}
       >
@@ -127,7 +136,7 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
             onSuggestion={
               applicable
                 ? () => {
-                    setContext(applicable)
+                    setSettings(applicable)
                     void flow.review(applicable)
                   }
                 : undefined
@@ -144,6 +153,10 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
                   'Current context length',
                   formatTokens(model.selection.context),
                 ],
+                model.selection.kind === 'chat' && [
+                  'Current requests',
+                  parallelLabel(model.selection.parallel_requests),
+                ],
               ]}
             />
             {model.selection.kind === 'chat' && (
@@ -151,9 +164,11 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
                 Context length
                 <SelectField
                   label="Context length"
-                  value={String(context)}
+                  value={String(settings.context)}
                   disabled={flow.busy || catalog.isPending}
-                  onValueChange={(value) => setContext(Number(value))}
+                  onValueChange={(value) =>
+                    setSettings((current) => ({ ...current, context: Number(value) }))
+                  }
                   options={contexts.map((tokens) => ({
                     value: String(tokens),
                     label: formatTokens(tokens),
@@ -162,6 +177,30 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
                 <span className="field-help">
                   A longer context reserves more memory.
                   {!stopped && ' The model restarts and cannot answer until it has loaded again.'}
+                </span>
+              </label>
+            )}
+            {model.selection.kind === 'chat' && (
+              <label>
+                Requests at once
+                <SelectField
+                  label="Requests at once"
+                  value={String(settings.parallel_requests)}
+                  disabled={flow.busy}
+                  onValueChange={(value) =>
+                    setSettings((current) => ({
+                      ...current,
+                      parallel_requests: parallelChoice(value) || 1,
+                    }))
+                  }
+                  options={parallelChoices.map((requests) => ({
+                    value: String(requests),
+                    label: parallelLabel(requests),
+                  }))}
+                />
+                <span className="field-help">
+                  More requests wait less for each other, and each one reserves memory for its own
+                  context.
                 </span>
               </label>
             )}

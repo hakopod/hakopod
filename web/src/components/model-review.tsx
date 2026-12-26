@@ -4,6 +4,7 @@ import {
   fitLabels,
   formatBytes,
   formatTokens,
+  parallelLabel,
   suggestionApplies,
   type ModelEffect,
   type ModelFit,
@@ -292,6 +293,7 @@ export function ModelPlanReview({
             ['Model', `${selection.catalog_id} · ${selection.quant}`],
             ['Scope', `${plan.request.project} / ${plan.request.environment}`],
             selection.kind === 'chat' && ['Context length', formatTokens(selection.context)],
+            selection.kind === 'chat' && ['Requests', parallelLabel(selection.parallel_requests)],
             [
               'Reserved',
               `${formatBytes(selection.memory_mib * 1024 ** 2)} memory · ${selection.cpu_request} to ${selection.cpu_limit} CPU cores · ${selection.volume_gib} GiB volume`,

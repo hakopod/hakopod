@@ -17794,6 +17794,16 @@
                   "context": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "parallel_requests": {
+                    "type": "integer",
+                    "format": "int64",
+                    "enum": [
+                      1,
+                      2,
+                      4
+                    ],
+                    "description": "Requests a chat model answers at once. Each one reserves memory for a whole context. Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one."
                   }
                 },
                 "required": [],
@@ -17873,6 +17883,16 @@
                   "context": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "parallel_requests": {
+                    "type": "integer",
+                    "format": "int64",
+                    "enum": [
+                      1,
+                      2,
+                      4
+                    ],
+                    "description": "Requests a chat model answers at once. Each one reserves memory for a whole context. Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one."
                   },
                   "plan_digest": {
                     "type": "string"
@@ -43074,6 +43094,16 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "parallel_requests": {
+                "type": "integer",
+                "format": "int64",
+                "enum": [
+                  1,
+                  2,
+                  4
+                ],
+                "description": "Set when the request asked for more than one request at once."
+              },
               "accelerator": {
                 "type": "string",
                 "enum": [
@@ -43282,6 +43312,16 @@
           "context": {
             "type": "integer",
             "format": "int64"
+          },
+          "parallel_requests": {
+            "type": "integer",
+            "format": "int64",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "description": "Requests the model answers at once. Missing means one."
           },
           "accelerator": {
             "type": "string",
@@ -43494,6 +43534,16 @@
           "context": {
             "type": "integer",
             "format": "int64"
+          },
+          "parallel_requests": {
+            "type": "integer",
+            "format": "int64",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "description": "Requests a chat model answers at once. Each one reserves memory for a whole context. Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one."
           },
           "accelerator": {
             "type": "string",

@@ -64,7 +64,7 @@ healthcheck = "/api/version"
 HOME = "/models"
 OLLAMA_MODELS = "/models/store"
 OLLAMA_CONTEXT_LENGTH = "8192"
-OLLAMA_NUM_PARALLEL = "1"
+OLLAMA_NUM_PARALLEL = "1"            # requests answered at once: 1, 2 or 4
 OLLAMA_MAX_LOADED_MODELS = "1"
 OLLAMA_KEEP_ALIVE = "-1"           # the memory is reserved, so stay loaded
 OLLAMA_NOPRUNE = "1"               # keep partial downloads across restarts
@@ -167,13 +167,35 @@ Ollama tags can move. Before downloading, Hakopod compares the registry manifest
 with the catalog digest. A mismatch stops with `upstream_changed`, and the user
 can approve the new digest.
 
+## Requests at once
+
+Ollama gives every request it answers at the same time a whole context of its own,
+so more requests need more memory. Hakopod accepts 1, 2 or 4 and counts all of them
+in the fit check. Embedding models stay at 1, because Ollama allows them no more.
+
+We ran Llama 3.2 3B on a laptop with a 4-core limit and four people asking at once.
+Going from one request to four raised the total from 12 to 23 tokens per second and
+cut the longest wait for a first word from 27 to 7 seconds. Measured memory rose
+from 2.8 to 3.4 GiB. It is one machine and one model, not a benchmark.
+
+We also ran Qwen3 0.6B with exactly the memory Hakopod reserves and gave every request
+about 3,550 of its 4,096 tokens. One, two and four requests at once held 1,053, 1,549
+and 2,432 MiB, inside limits of 1,605, 2,098 and 3,084 MiB, and nothing was killed.
+
+When a new model's plan names no number, the fit check takes the largest that fits.
+On a CPU server the additional contexts may use at most half of the memory that would
+otherwise stay free, so other applications keep room. The number never decides whether
+or where a model fits. Because it depends on free memory, the clients deploy the number
+that was reviewed. A deployed model keeps its number until somebody changes it, and
+a model saved before this setting existed keeps answering one request at a time.
+
 ## Fit check
 
 A pure function in `internal/models`:
-`Fit(entry, quant, context, nodes) → verdict, reasons, suggestion`.
+`Fit(entry, quant, context, requests, nodes) → verdict, reasons, suggestion`.
 
 ```text
-needed    = (weights + context × memory per token + engine overhead) × 1.10
+needed    = (weights + requests × context × memory per token + engine overhead) × 1.10
 available = allocatable − the larger of (requested) and (measured use + promised) − reserve
 promised  = for every other running model on the server, its memory − what its engine uses now
 reserve   = the larger of 512 MiB and 5% of the server
@@ -246,7 +268,7 @@ Gateway settings need an administrator.
 | `GET /models/catalog` | Catalog, optionally with a verdict per entry for this installation |
 | `GET /models`, `GET /models/{id}` | Models with status and progress |
 | `POST /models/plan`, `POST /models` | Review, then deploy |
-| `POST /models/{id}/plan`, `POST /models/{id}/deploy` | Change context, or start a stopped model |
+| `POST /models/{id}/plan`, `POST /models/{id}/deploy` | Change context or requests at once, or start a stopped model |
 | `POST /models/{id}/retry` | Retry a failed download, optionally approving a new digest |
 | `DELETE /models/{id}` | `{confirm_name, weights: "keep" or "delete"}`, with no default |
 | `GET /models/{id}/connections`, `POST /models/{id}/connection-plan`, `/connect` | Application wiring; disconnecting is a flag on the same two requests |
@@ -342,7 +364,7 @@ dashboard, CLI and API, and logged without keys.
 | Registry unreachable or download interrupted | Resume with growing delays, five attempts, then `error` | Check outbound access, then retry; progress is kept |
 | Digest changed upstream | Stop before downloading and record the new digest | Both digests; approve or update Hakopod |
 | Disk low | Stop the download, no route | Space needed and free |
-| Out of memory | Remove the route after repeated kills | Smaller version or context |
+| Out of memory | Remove the route after repeated kills | Smaller version or context, or fewer requests at once |
 | Engine crash | Kubernetes restarts it with backoff; status leaves `ready` | Last exit reason and a log link |
 | GPU requested but not used | `error`, no route | Check the NVIDIA runtime and device plugin |
 | Gateway update fails | The old configuration keeps running; stop after five attempts | Cause, and that new keys do not work yet and deleted keys still do |

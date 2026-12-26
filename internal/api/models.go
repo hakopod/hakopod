@@ -268,7 +268,7 @@ func (s *Server) modelCatalog(w http.ResponseWriter, r *http.Request) {
 		for _, quant := range entry.Quants {
 			q := modelCatalogQuant{Quant: quant}
 			if available {
-				request := models.Request{Project: "catalog", Environment: "production", Name: "catalog", CatalogID: entry.ID, Quant: quant.Name}
+				request := models.Request{Project: "catalog", Environment: "production", Name: "catalog", CatalogID: entry.ID, Quant: quant.Name, ParallelRequests: 1}
 				if _, fit, err := catalog.Resolve(request, nodes, nil); err == nil {
 					if !who(r).IsAdmin() {
 						fit = summarizedFit(fit)
@@ -420,7 +420,7 @@ func (s *Server) buildModelPlan(ctx context.Context, p store.Principal, in model
 		return plan, modelProblem{400, "invalid_model", err.Error()}
 	}
 	// Leaving out a default and naming it are the same request.
-	plan.request.Context = plan.selection.Context
+	plan.request.Context, plan.request.ParallelRequests = plan.selection.Context, plan.selection.ParallelRequests
 	if plan.request.Accelerator == "" {
 		plan.request.Accelerator = models.AcceleratorAuto
 	}
@@ -593,6 +593,9 @@ func (s *Server) modelEffects(ctx context.Context, plan modelPlan, current *mode
 		server = "a server with enough capacity"
 	}
 	resources := fmt.Sprintf("%d MiB of memory and up to %s CPU cores", sel.MemoryMiB, sel.CPULimit)
+	if sel.Parallel() > 1 {
+		resources = fmt.Sprintf("answers %d requests at once, %s", sel.Parallel(), resources)
+	}
 	if sel.Accelerator == models.AcceleratorGPU {
 		resources += ", with one whole GPU"
 	}
@@ -656,18 +659,19 @@ func (s *Server) planModel(w http.ResponseWriter, r *http.Request) {
 }
 
 // modelRequestOf repeats the request that would produce a saved model, with
-// another context when one is given.
-func modelRequestOf(m models.Model, tokens int64) models.Request {
+// another context or number of parallel requests when one is given.
+func modelRequestOf(m models.Model, tokens, parallel int64) models.Request {
 	if tokens == 0 {
 		tokens = m.Selection.Context
 	}
 	return models.Request{Project: m.Project, Environment: m.Environment, Name: m.Name, CatalogID: m.Selection.CatalogID, Quant: m.Selection.Quant,
-		Context: tokens, Accelerator: m.Selection.Accelerator, Node: m.Selection.Node}
+		Context: tokens, ParallelRequests: parallel, Accelerator: m.Selection.Accelerator, Node: m.Selection.Node}
 }
 
 func (s *Server) planModelChange(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Context int64 `json:"context"`
+		Context          int64 `json:"context"`
+		ParallelRequests int64 `json:"parallel_requests"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -677,7 +681,7 @@ func (s *Server) planModelChange(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	plan, err := s.buildModelPlan(r.Context(), who(r), modelRequestOf(m, in.Context), &m)
+	plan, err := s.buildModelPlan(r.Context(), who(r), modelRequestOf(m, in.Context, in.ParallelRequests), &m)
 	if err != nil {
 		modelFailure(w, err)
 		return
@@ -783,7 +787,7 @@ func (s *Server) sameModel(r *http.Request, in models.Request) (models.Model, bo
 	}
 	m, err := s.Store.Model(r.Context(), who(r), id)
 	sel := m.Selection
-	return m, err == nil && sel.CatalogID == in.CatalogID && sel.Quant == in.Quant && (in.Context == 0 || in.Context == sel.Context) && (in.Node == "" || in.Node == sel.Node) &&
+	return m, err == nil && sel.CatalogID == in.CatalogID && sel.Quant == in.Quant && (in.Context == 0 || in.Context == sel.Context) && (in.ParallelRequests == 0 || in.ParallelRequests == sel.Parallel()) && (in.Node == "" || in.Node == sel.Node) &&
 		(in.Accelerator == "" || in.Accelerator == models.AcceleratorAuto || in.Accelerator == sel.Accelerator), err
 }
 
@@ -805,9 +809,10 @@ var errModelKeyReused = fmt.Errorf("%w: idempotency key reused with different in
 
 func (s *Server) deployModelChange(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Context         int64  `json:"context"`
-		PlanDigest      string `json:"plan_digest"`
-		AcknowledgedFit bool   `json:"acknowledge_unknown_fit"`
+		Context          int64  `json:"context"`
+		ParallelRequests int64  `json:"parallel_requests"`
+		PlanDigest       string `json:"plan_digest"`
+		AcknowledgedFit  bool   `json:"acknowledge_unknown_fit"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -827,14 +832,14 @@ func (s *Server) deployModelChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if earlier != nil {
-		if earlier.ApplicationID != m.ApplicationID || in.Context != 0 && in.Context != m.Selection.Context {
+		if earlier.ApplicationID != m.ApplicationID || in.Context != 0 && in.Context != m.Selection.Context || in.ParallelRequests != 0 && in.ParallelRequests != m.Selection.Parallel() {
 			failure(w, errModelKeyReused)
 			return
 		}
 		s.writeModel(w, r, 202, m)
 		return
 	}
-	s.acceptModelPlan(w, r, modelRequestOf(m, in.Context), &m, in.PlanDigest, in.AcknowledgedFit, idem)
+	s.acceptModelPlan(w, r, modelRequestOf(m, in.Context, in.ParallelRequests), &m, in.PlanDigest, in.AcknowledgedFit, idem)
 }
 
 var modelDigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -903,7 +908,7 @@ func (s *Server) checkModelRetry(ctx context.Context, m models.Model, digest str
 	if err != nil {
 		return retry, errModelCapacity
 	}
-	selection, fit, err := models.Default().Resolve(modelRequestOf(m, 0), nodes, current)
+	selection, fit, err := models.Default().Resolve(modelRequestOf(m, 0, 0), nodes, current)
 	if err != nil {
 		return retry, modelProblem{400, "invalid_model", err.Error()}
 	}

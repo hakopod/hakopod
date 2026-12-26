@@ -19,9 +19,10 @@ func (s *Server) modelTools() []any {
 		projectTool("plan_model", "Check whether a catalog model fits and return what deploying it would create, with a ten-minute plan_id. This does not deploy. A model that does not fit gets no plan_id; read fit.reasons and fit.suggestion. Speeds are estimates.", map[string]any{
 			"name":       map[string]any{"type": "string", "description": "Name clients send, unique in the installation. Lowercase letters, digits and hyphens.", "maxLength": 40},
 			"catalog_id": str, "quant": str,
-			"context":     map[string]any{"type": "integer", "minimum": 1, "description": "Context size in tokens from the catalog entry's contexts. Omit for its default."},
-			"accelerator": map[string]any{"type": "string", "enum": []string{models.AcceleratorAuto, models.AcceleratorCPU, models.AcceleratorGPU}},
-			"node":        map[string]any{"type": "string", "description": "Server name. Omit to let the fit check choose."},
+			"context":           map[string]any{"type": "integer", "minimum": 1, "description": "Context size in tokens from the catalog entry's contexts. Omit for its default."},
+			"parallel_requests": map[string]any{"type": "integer", "enum": []int{1, 2, 4}, "description": "Requests a chat model answers at once. Each one reserves memory for a whole context. Omit to let the fit check choose."},
+			"accelerator":       map[string]any{"type": "string", "enum": []string{models.AcceleratorAuto, models.AcceleratorCPU, models.AcceleratorGPU}},
+			"node":              map[string]any{"type": "string", "description": "Server name. Omit to let the fit check choose."},
 		}, []string{"name", "catalog_id", "quant"}, true),
 		projectTool("plan_model_connection", "Review giving an application's service the model endpoint and the application's own key as environment variables, or removing them with disconnect. Returns changes, warnings and a ten-minute plan_id. This does not deploy and never returns a key.", map[string]any{
 			"model_id": str, "application_id": str, "service": str,
@@ -100,12 +101,13 @@ func (s *Server) modelCall(ctx context.Context, name string, raw json.RawMessage
 		return s.model(ctx, in.ID)
 	case "plan_model":
 		var in struct {
-			Name        string `json:"name"`
-			CatalogID   string `json:"catalog_id"`
-			Quant       string `json:"quant"`
-			Context     int64  `json:"context"`
-			Accelerator string `json:"accelerator"`
-			Node        string `json:"node"`
+			Name             string `json:"name"`
+			CatalogID        string `json:"catalog_id"`
+			Quant            string `json:"quant"`
+			Context          int64  `json:"context"`
+			Accelerator      string `json:"accelerator"`
+			Node             string `json:"node"`
+			ParallelRequests int64  `json:"parallel_requests"`
 		}
 		if err := decodeAgent(raw, &in); err != nil {
 			return nil, err
@@ -113,7 +115,7 @@ func (s *Server) modelCall(ctx context.Context, name string, raw json.RawMessage
 		if in.Name == "" || in.CatalogID == "" || in.Quant == "" || in.Context < 0 {
 			return nil, errors.New("supply name, catalog_id and quant from list_models")
 		}
-		request := models.Request{Project: s.cfg.Project, Environment: s.cfg.Environment, Name: in.Name, CatalogID: in.CatalogID, Quant: in.Quant, Context: in.Context, Accelerator: in.Accelerator, Node: in.Node}
+		request := models.Request{Project: s.cfg.Project, Environment: s.cfg.Environment, Name: in.Name, CatalogID: in.CatalogID, Quant: in.Quant, Context: in.Context, Accelerator: in.Accelerator, Node: in.Node, ParallelRequests: in.ParallelRequests}
 		var plan map[string]any
 		if err := s.client(ctx, "POST", "/models/plan", request, "", &plan); err != nil {
 			return nil, err
@@ -127,6 +129,12 @@ func (s *Server) modelCall(ctx context.Context, name string, raw json.RawMessage
 			return result, nil
 		default:
 			return nil, errors.New("the plan has no fit verdict; update Hakopod and plan again")
+		}
+		// The number depends on free memory, so deploy names the one that was reviewed.
+		if selection, _ := plan["selection"].(map[string]any); request.ParallelRequests == 0 {
+			if parallel, ok := selection["parallel_requests"].(float64); ok {
+				request.ParallelRequests = int64(parallel)
+			}
 		}
 		unknown := fit["verdict"] == models.UnknownFit
 		id, expires, err := s.savePlan(agentPlan{Kind: name, Path: "/models", Body: map[string]any{"request": request, "plan_digest": plan["plan_digest"]}, UnknownFit: unknown})

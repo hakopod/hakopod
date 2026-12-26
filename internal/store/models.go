@@ -249,7 +249,7 @@ func (s *Store) AcceptModel(ctx context.Context, p Principal, in ModelAcceptance
 }
 
 func sameModelChoice(a, b models.Selection) bool {
-	return a.CatalogID == b.CatalogID && a.Quant == b.Quant && a.Context == b.Context && a.Accelerator == b.Accelerator
+	return a.CatalogID == b.CatalogID && a.Quant == b.Quant && a.Context == b.Context && a.Accelerator == b.Accelerator && a.Parallel() == b.Parallel()
 }
 
 // acceptedWithKey finds the deployment an idempotency key was already used for.

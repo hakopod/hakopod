@@ -196,10 +196,10 @@ func TestModelsDeployedTogetherShareTheServer(t *testing.T) {
 	// Both fit, so the second check passes with the other model counted.
 	race("roomy", "roomier", 202)
 
-	// Room for exactly one more: the server promised three models 1605 MiB each
-	// and none of them uses any of it yet.
+	// Room for exactly one more: the server promised three models 3084 MiB each,
+	// for four requests at once, and none of them uses any of it yet.
 	f.fake.set(func() {
-		f.fake.nodes[0].MemoryBytes, f.fake.nodes[0].MemoryUsed, f.fake.nodes[0].MemoryRequested = 9<<30, 1<<30, 1<<30
+		f.fake.nodes[0].MemoryBytes, f.fake.nodes[0].MemoryUsed, f.fake.nodes[0].MemoryRequested = 25<<29, 1<<30, 1<<30
 		f.fake.nodes[0].CPUMillis = 32000
 	})
 	code, message := problemOf(race("one", "two", 409))
@@ -402,6 +402,34 @@ func TestModelChangeStopAndStart(t *testing.T) {
 	f.refused(f.key, "POST", "/models", "deploy-stopped", map[string]any{"request": modelRequest("small"), "plan_digest": "x"}, 409, "model_exists")
 	start := f.call("POST", path+"/plan", "", map[string]any{}, 200)
 	f.call("POST", path+"/deploy", "start-model", map[string]any{"plan_digest": start["plan_digest"]}, 202)
+}
+
+func TestModelParallelRequests(t *testing.T) {
+	f := newModelsFixture(t)
+	parallel := func(body map[string]any) any { return body["selection"].(map[string]any)["parallel_requests"] }
+	plan := f.call("POST", "/models/plan", "", modelRequest("many"), 200)
+	if parallel(plan) != float64(4) || plan["request"].(map[string]any)["parallel_requests"] != float64(4) {
+		t.Fatalf("automatic plan = %v", plan["request"])
+	}
+	// The reviewed number stays valid when the free memory changes the automatic one.
+	f.fake.set(func() { f.fake.nodes[0].MemoryUsed = f.fake.nodes[0].MemoryBytes - 5<<30 })
+	if again := f.call("POST", "/models/plan", "", modelRequest("many"), 200); parallel(again) == float64(4) {
+		t.Fatal("the automatic number did not follow the free memory")
+	}
+	out := f.call("POST", "/models", "deploy-many", map[string]any{"request": plan["request"], "plan_digest": plan["plan_digest"]}, 202)
+	path := "/models/" + out["id"].(string)
+
+	if keep := f.call("POST", path+"/plan", "", map[string]any{"context": 2048}, 200); parallel(keep) != float64(4) {
+		t.Fatalf("a change of context chose %v requests", parallel(keep))
+	}
+	change := map[string]any{"parallel_requests": 1}
+	change["plan_digest"] = f.call("POST", path+"/plan", "", change, 200)["plan_digest"]
+	if changed := f.call("POST", path+"/deploy", "one-at-a-time", change, 202); parallel(changed) != float64(1) {
+		t.Fatalf("changed model = %v", changed)
+	}
+	change["parallel_requests"] = 2
+	f.refused(f.key, "POST", path+"/deploy", "one-at-a-time", change, 409, "conflict")
+	f.refused(f.key, "POST", path+"/plan", "", map[string]any{"parallel_requests": 3}, 400, "invalid_model")
 }
 
 func TestModelDeleteWeightsTwice(t *testing.T) {

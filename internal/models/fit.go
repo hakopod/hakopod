@@ -49,7 +49,9 @@ type Suggestion struct {
 	Quant       string `json:"quant,omitempty"`
 	Context     int64  `json:"context,omitempty"`
 	Accelerator string `json:"accelerator,omitempty"`
-	Message     string `json:"message"`
+	// ParallelRequests is set when the request asked for more than one.
+	ParallelRequests int64  `json:"parallel_requests,omitempty"`
+	Message          string `json:"message"`
 }
 
 const (
@@ -138,6 +140,16 @@ func (c *Catalog) Resolve(r Request, nodes []Node, current *Current) (Selection,
 	default:
 		return fail("accelerator: %q is not supported; choose auto, cpu or gpu", accelerator)
 	}
+	parallel := r.ParallelRequests
+	if parallel == 0 && current != nil {
+		parallel = current.Parallel()
+	}
+	switch {
+	case parallel != 0 && !slices.Contains(parallelChoices, parallel):
+		return fail("parallel_requests: %d is not supported; choose 1, 2 or 4, or leave it out", parallel)
+	case parallel > 1 && entry.Kind == kindEmbedding:
+		return fail("parallel_requests: %s is an embedding model, and the engine answers one embedding request at a time", entry.Name)
+	}
 	pinned := r.Node
 	if current != nil && current.Node != "" {
 		if r.Node != "" && r.Node != current.Node {
@@ -162,7 +174,7 @@ func (c *Catalog) Resolve(r Request, nodes []Node, current *Current) (Selection,
 	}
 	slices.Sort(skipped)
 
-	want := workload{entry: entry, quant: quant, context: context}
+	want := workload{entry: entry, quant: quant, context: context, parallel: max(1, parallel)}
 	if current != nil && current.CatalogID == entry.ID && current.Quant == quant.Name {
 		// The approved download stays approved after an upstream change or a
 		// Hakopod update; only a new approval replaces it.
@@ -173,6 +185,9 @@ func (c *Catalog) Resolve(r Request, nodes []Node, current *Current) (Selection,
 		want.downloaded = min(saturate(current.DownloadedBytes), saturate(want.quant.DownloadBytes))
 	}
 	selection, fit := want.choose(accelerator, ready)
+	if parallel == 0 && entry.Kind == kindChat {
+		selection, fit = want.widen(selection, fit, ready)
+	}
 	switch {
 	case len(ready) == 0:
 		// The check above ran against an empty server, only to fill in what is needed.
@@ -199,14 +214,41 @@ type workload struct {
 	entry   Entry
 	quant   Quant
 	context int64
-	current *Selection // the same model as already deployed, if any
-	cached  bool
+	// parallel requests each get a whole context; 0 means one.
+	parallel int64
+	current  *Selection // the same model as already deployed, if any
+	cached   bool
 	// downloaded is how much of the weights an unfinished download left on disk.
 	downloaded int64
 }
 
 func (w workload) needed() int64 {
-	return neededMemory(w.quant.DownloadBytes, w.context, w.entry.BytesPerToken)
+	return neededMemory(w.quant.DownloadBytes, w.context*max(1, w.parallel), w.entry.BytesPerToken)
+}
+
+// parallelChoices is every accepted number of parallel requests. On a CPU, four
+// answered requests share the same memory reads and finish almost twice as many
+// tokens per second as one after the other; more would mostly reserve memory.
+var parallelChoices = []int64{1, 2, 4}
+
+// widen lets a model that fits answer more requests at once, when the memory is
+// there. On a CPU server the additional contexts take at most half of what would
+// otherwise stay free, because other applications need memory too. A GPU belongs
+// to the model alone, so there they may take all of it.
+func (w workload) widen(selection Selection, fit FitResult, nodes []Node) (Selection, FitResult) {
+	i := slices.IndexFunc(nodes, func(n Node) bool { return n.Name == fit.Node })
+	if fit.Verdict != Fits || i < 0 {
+		return selection, fit
+	}
+	for _, parallel := range slices.Backward(parallelChoices) {
+		wider := w
+		wider.parallel = parallel
+		s, f := wider.on(nodes[i], fit.Accelerator)
+		if f.Verdict == Fits && f.RequiredMemory-fit.RequiredMemory <= (fit.AvailableMemory-fit.RequiredMemory)/2 {
+			return s, f
+		}
+	}
+	return selection, fit
 }
 
 // choose checks every node and returns the best result: one that fits, then one
@@ -355,7 +397,7 @@ func (w workload) on(node Node, accelerator string) (Selection, FitResult) {
 	selection := Selection{
 		CatalogID: w.entry.ID, Quant: w.quant.Name, Reference: w.quant.Reference, Digest: w.quant.Digest,
 		DownloadBytes: w.quant.DownloadBytes,
-		Kind:          w.entry.Kind, Context: w.context, Accelerator: accelerator, Node: node.Name,
+		Kind:          w.entry.Kind, Context: w.context, ParallelRequests: max(1, w.parallel), Accelerator: accelerator, Node: node.Name,
 		VolumeGiB: volumeGiB(w.quant.DownloadBytes), MemoryMiB: ceilDiv(fit.RequiredMemory, mib),
 		CPURequest: quantity(request), CPULimit: quantity(limit),
 	}
@@ -383,11 +425,18 @@ func (c *Catalog) suggest(want workload, accelerator string, nodes []Node, fit F
 			if len(nodes) == 0 || fit.Verdict != Fits {
 				continue
 			}
-			message := fmt.Sprintf("%s %s with a context of %d tokens fits on %s.", w.entry.Name, s.Quant, s.Context, s.Node)
+			slots, requests := int64(0), ""
+			if want.parallel > 1 {
+				slots, requests = s.Parallel(), fmt.Sprintf(" and %d requests at once", s.Parallel())
+				if slots == 1 {
+					requests = " and one request at a time"
+				}
+			}
+			message := fmt.Sprintf("%s %s with a context of %d tokens%s fits on %s.", w.entry.Name, s.Quant, s.Context, requests, s.Node)
 			if accelerator == AcceleratorGPU && s.Accelerator == AcceleratorCPU {
 				message = strings.TrimSuffix(message, ".") + " in CPU mode, which is slower than a GPU."
 			}
-			return &Suggestion{CatalogID: s.CatalogID, Quant: s.Quant, Context: s.Context, Accelerator: s.Accelerator, Message: message}
+			return &Suggestion{CatalogID: s.CatalogID, Quant: s.Quant, Context: s.Context, Accelerator: s.Accelerator, ParallelRequests: slots, Message: message}
 		}
 		return nil
 	}
@@ -396,12 +445,22 @@ func (c *Catalog) suggest(want workload, accelerator string, nodes []Node, fit F
 	if !deployed {
 		// The same choice again, which can now fit in CPU mode, then other quants.
 		options = append(options, want)
+	}
+	for _, parallel := range slices.Backward(parallelChoices) {
+		if parallel < want.parallel {
+			fewer := want
+			fewer.parallel = parallel
+			options = append(options, fewer)
+		}
+	}
+	if !deployed {
+		start := len(options)
 		for _, q := range want.entry.Quants {
 			if q.Name != want.quant.Name {
 				options = append(options, workload{entry: want.entry, quant: q, context: want.context})
 			}
 		}
-		slices.SortStableFunc(options[1:], largestFirst)
+		slices.SortStableFunc(options[start:], largestFirst)
 	}
 	for _, size := range slices.Backward(want.entry.Contexts) {
 		if size < want.context {
@@ -429,7 +488,7 @@ func (c *Catalog) suggest(want workload, accelerator string, nodes []Node, fit F
 
 	message := "No model of this kind in the catalog is known to fit. "
 	if deployed {
-		message = "No smaller context is known to fit. "
+		message = "No smaller context or number of requests at once is known to fit. "
 	}
 	message += want.entry.Name + " needs a server with "
 	if fit.Accelerator == AcceleratorGPU {

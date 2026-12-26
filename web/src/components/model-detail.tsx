@@ -12,6 +12,7 @@ import {
   formatTokens,
   keyPlaceholder,
   modelChanging,
+  parallelLabel,
   withoutDigests,
   useModel,
   useModelConnections,
@@ -134,7 +135,7 @@ export function ModelDetail({ id }: { id: string }) {
             {canManage && adjustable && !stopped && model.selection.kind === 'chat' && (
               <MenuItem onSelect={openContext}>
                 <Icon name="settings" size={14} />
-                Change context length
+                Change settings
               </MenuItem>
             )}
             {canManage && deletable && (
@@ -371,7 +372,7 @@ function ModelRecovery({ model, canManage }: { model: Model; canManage: boolean 
               params={{ modelId: model.id }}
               search={{ project: model.project, environment: model.environment }}
             >
-              Change context length
+              Change settings
             </Link>
           </Button>
         )}
@@ -455,7 +456,10 @@ function ModelFacts({ model }: { model: Model }) {
     ['Model', selection.catalog_id],
     ['Quantization', selection.quant],
     ...(selection.kind === 'chat'
-      ? [['Context length', formatTokens(selection.context)] as const]
+      ? [
+          ['Context length', formatTokens(selection.context)] as const,
+          ['Requests', parallelLabel(selection.parallel_requests)] as const,
+        ]
       : []),
     ['Type', selection.kind === 'chat' ? 'Chat' : 'Embedding'],
     ['Runs on', selection.accelerator === 'gpu' ? 'GPU' : 'CPU'],
