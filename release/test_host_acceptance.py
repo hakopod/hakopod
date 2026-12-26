@@ -70,6 +70,18 @@ class HostEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify(reports)
 
+    def test_newest_attempt_counts_for_each_host_case(self):
+        early, late = '2026-12-26T17:29:39+00:00', '2026-12-26T17:42:01+00:00'
+        for report in self.reports:
+            report['started_at'] = early
+        failed = dict(self.reports[0], status='failed')
+        rerun = dict(self.reports[0], started_at=late)
+        self.verify(MODULE['latest_reports']([rerun, failed, *self.reports[1:]]))
+
+        failed_later = dict(self.reports[0], status='failed', started_at=late)
+        with self.assertRaises(ValueError):
+            self.verify(MODULE['latest_reports']([failed_later, *self.reports]))
+
     def test_developer_machine_guard_fails_before_host_changes(self):
         with patch.dict('os.environ', {}, clear=True), self.assertRaises(RuntimeError):
             MODULE['guard']()
