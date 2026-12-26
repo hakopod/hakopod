@@ -49,6 +49,10 @@ and limits, so check it before relying on one.
   short-lived machine keys. CI and agents never need Kubernetes credentials.
 - **Private by default.** Services share a private network; only the ones you
   mark public get an address.
+- **Run open models yourself.** Pick one from a catalog, see whether it fits your
+  server before you deploy, and call it through an OpenAI-compatible endpoint.
+  Without a GPU it is slow, and GPU support is not verified on hardware yet. See
+  [models](docs/models.md).
 
 ![An agent asked why checkout returns 502s finds a stale DATABASE_URL, proposes a one-line plan and rolls out the fix after approval](docs/media/hakopod-agent.gif)
 
@@ -275,6 +279,7 @@ and recovery notifications, scoped settings, and optional SMTP delivery.
 The [template catalog](docs/templates.md) records each preset's credentials,
 storage, memory and verification limits. [Binding reliability](docs/database-binding-reliability.md)
 explains automatic connection-setting rollouts and tests from an application pod.
+[Models](docs/models.md) covers what a model needs, deploying one, connecting an application, keys and the limits of the alpha.
 [Application lifecycle](docs/application-lifecycle.md) covers deployment jobs, configuration files, connection bindings, multiple HTTP endpoints and capacity checks. [Backups](docs/backups.md) explains
 S3-compatible destinations, schedules, recovery keys and restores into fresh
 database names. A management backup covers the logical database, not the whole

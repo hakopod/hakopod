@@ -180,6 +180,7 @@ func run() error {
 	image := fs.String("image", "", "set-image: the new image reference, ideally pinned by digest")
 	secretFromFile := fs.String("from-file", "", "secret set: read the value from this file")
 	secretFromStdin := fs.Bool("stdin", false, "secret set: read the value from redirected stdin")
+	model := addModelFlags(fs)
 	// Standard flags accept options before an identifier. Move ordinary positionals
 	// to the end so `status APP --json` and `--json APP` behave consistently.
 	if err := fs.Parse(reorder(os.Args[2:])); err != nil {
@@ -199,6 +200,9 @@ func run() error {
 	}
 	if command == "database" && *wait {
 		return &exitError{2, "use database operation OPERATION_ID to follow the accepted operation"}
+	}
+	if name := model.misused(fs); command != "model" && name != "" {
+		return &exitError{2, "--" + name + " applies only to hakopod model"}
 	}
 	explicitFile := false
 	fs.Visit(func(f *flag.Flag) { explicitFile = explicitFile || f.Name == "file" })
@@ -328,7 +332,7 @@ func run() error {
 				for _, grant := range []struct {
 					on         bool
 					permission string
-				}{{*allowExec, "pods:exec"}, {*allowKubernetesPatch, "kubernetes:patch"}, {*allowSQL || *allowSQLWrite, "databases:query"}, {*allowSQLWrite, "databases:write-query"}} {
+				}{{*allowExec, "pods:exec"}, {*allowKubernetesPatch, "kubernetes:patch"}, {*allowSQL || *allowSQLWrite, "databases:query"}, {*allowSQLWrite, "databases:write-query"}, {*allowCredentials, "agent:credentials"}} {
 					if grant.on && !slices.Contains(strings.Split(*permissions, ","), grant.permission) {
 						*permissions += "," + grant.permission
 					}
@@ -424,6 +428,9 @@ func run() error {
 			return databaseWorkflowCommand(ctx, c, fs.Arg(0), fs.Arg(1), *idem, *reviewID, *name, databaseWorkflowFlags{ApplicationID: *databaseApplication, Service: *service, Variable: *databaseVariable, Endpoint: *databaseEndpoint, Role: *databaseProvisionRole, Database: *databaseName, SecretReference: *databaseProvisionSecret, Profile: *databaseMigrationProfile, ConfirmDatabase: *databaseConfirmName})
 		}
 		return databaseCommand(ctx, c, cfg.Project, cfg.Environment, fs.Args(), *file, *idem, *reviewID, *artifactID, *name, *revision, databaseConnectionFlags{ApplicationID: *databaseApplication, Service: *service, Variable: *databaseVariable, Endpoint: *databaseEndpoint, Username: *databaseUsername, Database: *databaseName, PasswordSecret: *databasePasswordSecret, SSLMode: *databaseSSLMode, HistoryRange: *databaseHistoryRange, JobID: *databaseRecoveryJob, TargetMember: *databaseTargetMember, OperationID: *databaseOperation, PublicEndpointID: *databasePublicEndpointID, PublicEndpointPurpose: *databasePublicEndpointPurpose, PublicEndpointCertificate: *databasePublicEndpointCertificate, PublicEndpointCIDRs: *databasePublicEndpointCIDRs, PublicEndpointRevision: *databasePublicEndpointRevision, PublicEndpointMaxConnections: *databasePublicEndpointMaxConnections, ClusterAware: *databaseClusterAware, Inspected: *databaseInspected, Import: databaseImportFlags{*importDestination, *importEngine, *importVersion, *importCaptured}})
+	case "model":
+		model.Name, model.ApplicationID, model.Service, model.IdempotencyKey, model.Wait, model.JSON = *name, *databaseApplication, *service, *idem, *wait, *outputJSON
+		return modelCommand(ctx, c, cfg, fs.Args(), *model, os.Stdout, os.Stderr)
 	case "platform":
 		return managedPlatformCommand(ctx, c, cfg.Project, cfg.Environment, fs.Args(), *file, *idem, *name)
 	case "previews", "preview-create", "preview-delete":
@@ -1017,7 +1024,7 @@ func printJSON(v any) error {
 func mustWD() string { p, _ := os.Getwd(); return p }
 func reorder(args []string) []string {
 	flags, pos := []string{}, []string{}
-	bools := map[string]bool{"--credentials-stdin": true, "--disconnect": true, "--acknowledge-data-expiry": true, "--allow-deploy": true, "--allow-write": true, "--host-only": true, "--installation": true, "--allow-admin": true, "--allow-credentials": true, "--allow-exec": true, "--allow-kubernetes-patch": true, "--never-expires": true, "--allow-terminal": true, "--allow-host-terminal": true, "--allow-sql": true, "--allow-sql-write": true, "--json": true, "--wait": true, "--key-stdin": true, "--no-browser": true, "--follow": true, "--history": true, "--previous": true, "--from-ingress": true, "--no-network": true, "--stdin": true, "--help": true, "-h": true}
+	bools := map[string]bool{"--credentials-stdin": true, "--disconnect": true, "--acknowledge-data-expiry": true, "--allow-deploy": true, "--allow-write": true, "--host-only": true, "--installation": true, "--allow-admin": true, "--allow-credentials": true, "--allow-exec": true, "--allow-kubernetes-patch": true, "--never-expires": true, "--allow-terminal": true, "--allow-host-terminal": true, "--allow-sql": true, "--allow-sql-write": true, "--json": true, "--wait": true, "--key-stdin": true, "--no-browser": true, "--follow": true, "--history": true, "--previous": true, "--from-ingress": true, "--no-network": true, "--stdin": true, "--accept-unknown-fit": true, "--help": true, "-h": true}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if strings.HasPrefix(a, "-") {
@@ -1129,6 +1136,21 @@ func help() {
   hakopod database import IMPORT_ID --file DUMP --name docker-source
   hakopod database restore-plan DATABASE_ID --artifact-id ARTIFACT_ID
   hakopod database restore DATABASE_ID --artifact-id ARTIFACT_ID --review-id REVIEW_ID --name TARGET_NAME
+  hakopod model catalog                                   models you can run, and whether they fit your servers
+  hakopod model plan CATALOG_ID [--quant QUANT] [--context 8192] [--accelerator auto|cpu|gpu] --project demo --environment development
+  hakopod model deploy CATALOG_ID --name MODEL_NAME [--plan-digest DIGEST] [--accept-unknown-fit] --wait
+  hakopod model plan|deploy MODEL_ID [--context 16384]    change a model, or start a stopped one
+  hakopod model list
+  hakopod model show MODEL                                status, endpoint and how to call it
+  hakopod model retry MODEL [--accept-digest DIGEST] --wait
+  hakopod model delete MODEL --confirm MODEL_NAME --weights keep|delete
+  hakopod model connection-plan MODEL --application-id APP --service api [--model-variable OPENAI_MODEL] [--disconnect]
+  hakopod model connect|disconnect MODEL --application-id APP --service api [--plan-digest DIGEST --confirm APP_NAME] --wait
+  hakopod model key create MODEL --name laptop [--requests-per-minute 60]
+  hakopod model key list MODEL
+  hakopod model key delete MODEL KEY_ID
+  hakopod model gateway show
+  hakopod model gateway plan|deploy [--public on|off]     public endpoint and version (administrators)
   hakopod external-database list --project demo --environment development
   hakopod external-database show|trust|connections CONNECTION_ID
   hakopod external-database operation OPERATION_ID

@@ -73,6 +73,15 @@ an external secret provider instead of copying it.
 service's [SaaS custom hostnames](custom-hostnames.md); `list` takes
 `--status pending_dns` and `--json`.
 
+## Models
+
+`hakopod model catalog` lists the open models you can run and whether each fits
+your servers. `plan` and `deploy` start one, `list` and `show` follow it, `connect`
+gives an application its endpoint and key, and `key create` makes a key for
+anything else. `deploy`, `connect`, `disconnect` and `gateway deploy` print the plan
+and ask first. Without a terminal, or with `--json`, they need `--plan-digest` from
+a reviewed plan instead. See [models](models.md).
+
 ## Actions capacity
 
 Installation administrators manage where GitHub pools may run jobs on cloud VMs
@@ -103,4 +112,5 @@ interactive work.
 The stdio and HTTP MCP servers offer `secret_names` (names only),
 `custom_hostnames` (one page of a service's tenant hostnames) and, with
 deployment opt-in, `restart_service`. No MCP tool sets a secret value, so
-values never pass through an agent.
+values never pass through an agent. They also offer
+[model tools](models.md#with-an-agent-over-mcp), which never return a key.
