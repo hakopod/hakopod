@@ -22,6 +22,8 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path('/var/tmp/hakopod-host-acceptance')
 REDACTIONS = []
+# The fixed ports installer/host.py requires on a fresh host.
+PLATFORM_PORTS = {'80', '443', '6443', '8080', '8082', '10250'}
 
 
 def diagnostics(output):
@@ -40,7 +42,28 @@ def diagnostics(output):
 
 def require_rejection(result, diagnostic, marker_exists):
     if result.returncode == 0 or marker_exists or diagnostic not in result.stdout + result.stderr:
-        raise RuntimeError('Negative check did not reach the intended database guard')
+        # The installer often stops earlier for its own reason; without it this is undiagnosable.
+        reason = ' / '.join(diagnostics(result.stdout + result.stderr).strip().splitlines()[-3:])
+        raise RuntimeError('Negative check did not reach the intended database guard'
+                           f' (exit {result.returncode}, installation marker {marker_exists}): {reason}')
+
+
+def require_free_ports(listeners):
+    """Name whatever already holds a platform port, from `ss -H -ltnp` output.
+
+    Some GitHub-hosted machines run GitHub's own proxy on 127.0.0.2:443, which
+    the installer rightly refuses. That is the runner's state, not a release fault.
+    """
+    taken = []
+    for line in listeners.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or fields[3].rpartition(':')[2] not in PLATFORM_PORTS:
+            continue
+        owner = re.search(r'\(\("([^"]+)"', line)
+        taken.append(fields[3] + ' by ' + (owner.group(1) if owner else 'an unknown process'))
+    if taken:
+        raise RuntimeError('This runner already uses a port Hakopod needs: ' + ', '.join(taken)
+                           + '. The release was not tested; rerun this job to get another runner')
 
 
 def verify_reports(directory, reports, version, revision):
@@ -292,6 +315,7 @@ def main():
                               'Existing database modes use a separate PostgreSQL fixture on the same disposable VM.']}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     try:
+        require_free_ports(run(['ss', '-H', '-ltnp']).stdout)
         artifacts = args.artifact_dir.resolve()
         sums = {}
         for line in (artifacts / 'SHA256SUMS').read_text().splitlines():
@@ -483,5 +507,7 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        print('Host acceptance failed: ' + type(error).__name__ + '; inspect the redacted report.', file=sys.stderr)
+        # The same authored, redacted text the report publishes; other errors stay hidden.
+        detail = str(error) if isinstance(error, RuntimeError) else type(error).__name__
+        print('Host acceptance failed: ' + detail + '; inspect the redacted report.', file=sys.stderr)
         sys.exit(1)
