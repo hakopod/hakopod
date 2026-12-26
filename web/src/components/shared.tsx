@@ -34,9 +34,17 @@ export function Status({ value, small }: { value?: string; small?: boolean }) {
           'misconfigured',
         ].includes(status)
       ? 'error'
-      : ['running', 'building', 'deploying', 'progressing', 'terminating', 'issuing cert'].includes(
-            status,
-          )
+      : [
+            'running',
+            'building',
+            'deploying',
+            'downloading',
+            'loading',
+            'publishing',
+            'progressing',
+            'terminating',
+            'issuing cert',
+          ].includes(status)
         ? 'running'
         : [
               'pending',

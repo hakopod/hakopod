@@ -136,7 +136,7 @@
 .hako-form-page .alarm-settings-footer {
   position: static;
 }
-@media (min-width: 1280px) and (max-width: 1439px) {
+@media (min-width: 1280px) and (max-width: 1599px) {
   .hako-global-header {
     gap: 10px;
   }

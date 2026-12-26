@@ -144,6 +144,13 @@ html[data-edition='cloud'] .dialog-content:is(.focused-dialog, .review-dialog) .
 .copy-value-status {
   @apply sr-only;
 }
+.copy-value:has(> .copy-value-failed) {
+  @apply flex-col items-end;
+}
+.copy-value-failed {
+  @apply max-w-28 text-right text-xs;
+  color: var(--destructive);
+}
 
 /* Inventory rows: identity grows, status fits, metadata keeps a stable slot, actions align. */
 .settings-rows {

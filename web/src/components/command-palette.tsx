@@ -80,7 +80,20 @@ export default function CommandPalette({
     ...(project && environment
       ? [{ id: 'platforms', label: 'Platforms', icon: 'server', group: 'Navigate', action: () => void navigate({ to: '/platforms', search: { project, environment } }) }]
       : []),
+    ...(project && environment && dashboardEdition.navigation('/models', features)
+      ? [
+          { id: '/models', to: '/models', label: 'Models' },
+          { id: '/models/catalog', to: '/models/catalog', label: 'Model catalog' },
+        ].map(({ id, to, label }) => ({
+          id,
+          label,
+          icon: 'cpu',
+          group: 'Navigate',
+          action: () => void navigate({ to, search: { project, environment } }),
+        }))
+      : []),
     ...[
+      ...(identity.admin ? [{ to: '/models/gateway', icon: 'cpu', label: 'Model gateway' }] : []),
       { to: '/templates', icon: 'box', label: 'Catalog' },
       { to: '/builds', icon: 'branch', label: 'Builds' },
       { to: '/networks', icon: 'network', label: 'Networks' },

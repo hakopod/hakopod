@@ -107,6 +107,8 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
         disabled={disabled}
         required={required}
         onValueChange={(next) => {
+          // Radix reports an empty value while its form control catches up with new options.
+          if (!next) return
           const option = options[Number(next.slice('option-'.length))]
           if (option && !option.disabled) {
             if (option.value || !required) setInvalid(false)
