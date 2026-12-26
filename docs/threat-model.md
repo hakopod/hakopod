@@ -83,6 +83,26 @@ administrator who enables patches accepts that people holding `kubernetes:patch`
 make those placement and proxy choices. Disabling the setting stops new and
 changed patches but leaves existing ones applied until they are removed.
 
+## Models
+
+[Model](models.md) engines have no authentication of their own, so only the model
+gateway may reach their port, and only connected services may reach the gateway.
+Both rules come from saved specifications. The gateway checks a key on every
+request, holds only SHA-256 hashes of 256-bit random keys, and has no route to the
+internet. Key values are encrypted in Hakopod's database. An access key is returned
+once, and an application's key only ever reaches its own container.
+
+Any valid key can read the names of all models through `/v1/models`, across
+projects, but can call only the models it was issued for. The public endpoint is
+off until an administrator enables it and then exposes four API paths, never the
+gateway's administration port. A request limit protects against a runaway client,
+not against a flood of requests: one slow answer can still occupy a model.
+
+Weights come from the public Ollama registry. Hakopod compares the registry's
+manifest with the approved digest before it downloads, and stops if they differ.
+That proves the file is the reviewed one, not that the model gives safe answers.
+Treat model output as untrusted input in your application.
+
 ## Custom hostnames
 
 [SaaS custom hostnames](custom-hostnames.md) prove control of a domain only by

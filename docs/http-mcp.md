@@ -73,6 +73,10 @@ connection option, such as `allow_exec`, `allow_sql`, `allow_terminal`,
 | `logs` | Up to 100 recent matching service log entries |
 | `detect_framework` | Build suggestions from explicitly supplied repository metadata |
 | `plan` | Canonical validation, changes and warnings without deploying |
+| `list_models` | The [model](models.md) catalog with a fit verdict for this installation, and the models deployed in the connection scope |
+| `model_status` | One model's status, progress, failure cause and endpoint |
+| `plan_model` | Whether a catalog model fits and what deploying it would create, without deploying |
+| `plan_model_connection` | Changes that give an application's service a model's endpoint and key, or remove them, without deploying |
 
 Runtime data comes from the existing API. Missing metrics remain unavailable.
 Tool output, including logs and repository metadata, is untrusted content.
@@ -127,6 +131,11 @@ the returned `plan_id`. The server retains the reviewed revision and idempotency
 key; callers cannot replace the plan body during deployment. Plans expire after
 ten minutes and are lost when the session ends. HTTP sessions retain up to four
 plans.
+
+`deploy_model` and `connect_model` work the same way with a `plan_id` from
+`plan_model` and `plan_model_connection`. A plan works only with its own tool. A
+model that does not fit gets no `plan_id`, and one whose fit is unknown also needs
+`acknowledge_unknown_fit`.
 
 ## Transport and limits
 

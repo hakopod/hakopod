@@ -22,9 +22,12 @@ import (
 )
 
 type agentPlan struct {
-	Body    map[string]any
-	Expires time.Time
-	Key     string
+	Kind       string // the plan tool that created it; only its own deploy tool may use it
+	Path       string
+	Body       map[string]any
+	Expires    time.Time
+	Key        string
+	UnknownFit bool // a model whose fit is unknown needs an explicit acknowledgement
 }
 type RequestFunc func(context.Context, string, string, any, string, any) error
 type Scope struct{ Project, Environment string }
@@ -175,6 +178,9 @@ func (s *Server) Tools() []any {
 	}
 	return tools
 }
+func projectTool(name, description string, properties map[string]any, required []string, read bool) any {
+	return map[string]any{"name": name, "description": description, "inputSchema": map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": read, "destructiveHint": !read, "idempotentHint": true, "openWorldHint": true}}
+}
 func (s *Server) buildTools() []any {
 	if s.options.HostOnly {
 		return s.terminalTools()
@@ -182,10 +188,7 @@ func (s *Server) buildTools() []any {
 	if s.options.Installation {
 		return s.operationTools()
 	}
-	str := map[string]any{"type": "string"}
-	tool := func(name, description string, properties map[string]any, required []string, read bool) any {
-		return map[string]any{"name": name, "description": description, "inputSchema": map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": read, "destructiveHint": !read, "idempotentHint": true, "openWorldHint": true}}
-	}
+	str, tool := map[string]any{"type": "string"}, projectTool
 	result := []any{
 		tool("detect_framework", "Suggest a reviewed build recipe from explicitly supplied repository metadata. Does not read local files, contact a Git provider or execute code. Include package.json contents and lockfile names with empty values.", map[string]any{"files": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "maxProperties": 99}}, []string{"files"}, true),
 		tool("applications", "List applications in the configured project/environment. Use cursor for bounded pages.", map[string]any{"cursor": str}, []string{}, true),
@@ -203,7 +206,36 @@ func (s *Server) buildTools() []any {
 	if s.allowDeploy {
 		result = append(result, tool("deploy", "Deploy exactly a previously reviewed plan_id. Requires launch with --allow-deploy and deployments:write. Review changes with the user before calling. This operation can change running services. Retries use the same idempotency key.", map[string]any{"plan_id": str}, []string{"plan_id"}, false))
 	}
+	result = append(result, s.modelTools()...)
 	return append(result, s.operationTools()...)
+}
+
+// savePlan keeps a reviewed request for ten minutes, so a deploy tool can send
+// exactly what was reviewed.
+func (s *Server) savePlan(p agentPlan) (string, time.Time, error) {
+	for id, saved := range s.plans {
+		if time.Now().After(saved.Expires) {
+			delete(s.plans, id)
+		}
+	}
+	if len(s.plans) >= s.maxPlans {
+		return "", time.Time{}, errors.New("agent plan limit reached; start a new session")
+	}
+	id := store.NewID()
+	p.Expires, p.Key = time.Now().Add(10*time.Minute), "agent-"+id
+	s.plans[id] = p
+	return id, p.Expires, nil
+}
+
+func (s *Server) savedPlan(kind, id string) (agentPlan, error) {
+	plan, ok := s.plans[id]
+	if !ok || time.Now().After(plan.Expires) {
+		return agentPlan{}, errors.New("unknown or expired plan; request and review a fresh plan")
+	}
+	if plan.Kind != kind {
+		return agentPlan{}, errors.New("this plan_id came from " + plan.Kind + "; use a plan_id from " + kind)
+	}
+	return plan, nil
 }
 
 var podUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -273,6 +305,8 @@ func (s *Server) Call(ctx context.Context, name string, raw json.RawMessage) (an
 		return s.Call(ctx, "logs", raw)
 	case "audit_export", "api_operations", "api_call", "approval_status", "pod_exec", "database_query", "cancel_deployment", "rollback", "restart_service", "secret_names", "custom_hostnames":
 		return s.operationCall(ctx, name, raw)
+	case "list_models", "model_status", "plan_model", "plan_model_connection", "deploy_model", "connect_model":
+		return s.modelCall(ctx, name, raw)
 	case "detect_framework":
 		var in struct {
 			Files map[string]string `json:"files"`
@@ -525,17 +559,10 @@ func (s *Server) Call(ctx context.Context, name string, raw json.RawMessage) (an
 		if err := s.client(ctx, "POST", "/plan", map[string]any{"project": s.cfg.Project, "environment": s.cfg.Environment, "toml": in.TOML}, "", &plan); err != nil {
 			return nil, err
 		}
-		for id, p := range s.plans {
-			if time.Now().After(p.Expires) {
-				delete(s.plans, id)
-			}
+		id, expires, err := s.savePlan(agentPlan{Kind: "plan", Path: "/deployments", Body: map[string]any{"project": s.cfg.Project, "environment": s.cfg.Environment, "spec": plan.Spec, "expected_revision": plan.ExpectedRevision}})
+		if err != nil {
+			return nil, err
 		}
-		if len(s.plans) >= s.maxPlans {
-			return nil, errors.New("agent plan limit reached; start a new session")
-		}
-		id := store.NewID()
-		expires := time.Now().Add(10 * time.Minute)
-		s.plans[id] = agentPlan{Body: map[string]any{"project": s.cfg.Project, "environment": s.cfg.Environment, "spec": plan.Spec, "expected_revision": plan.ExpectedRevision}, Expires: expires, Key: "agent-" + id}
 		return map[string]any{"plan_id": id, "expires_at": expires, "plan": plan, "deploy_enabled": s.allowDeploy}, nil
 	case "deploy":
 		if !s.allowDeploy {
@@ -547,12 +574,12 @@ func (s *Server) Call(ctx context.Context, name string, raw json.RawMessage) (an
 		if err := decodeAgent(raw, &in); err != nil {
 			return nil, err
 		}
-		plan, ok := s.plans[in.PlanID]
-		if !ok || time.Now().After(plan.Expires) {
-			return nil, errors.New("unknown or expired plan; request and review a fresh plan")
+		plan, err := s.savedPlan("plan", in.PlanID)
+		if err != nil {
+			return nil, err
 		}
 		var out store.Deployment
-		err := s.client(ctx, "POST", "/deployments", plan.Body, plan.Key, &out)
+		err = s.client(ctx, "POST", plan.Path, plan.Body, plan.Key, &out)
 		return out, err
 	default:
 		return nil, fmt.Errorf("unknown tool %q", strings.ReplaceAll(name, "\n", ""))
