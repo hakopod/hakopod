@@ -21,7 +21,7 @@ export function ManagedDatabaseConnections({
               b.managed_database ||
               b.external_database ||
               ['postgres', 'mysql', 'redis', 'mongodb', 'clickhouse', 'oracle'].includes(
-                b.protocol,
+                b.protocol || '',
               ),
           )
           .map(([variable, b]) => ({ service: name, variable, binding: b })),

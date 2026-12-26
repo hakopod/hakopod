@@ -1,7 +1,7 @@
 {
-  "contract_sha256": "2b7e8201c86ba68c315131ce2ae683950a0650110e22a19c72819e74c625ea54",
-  "contract_operation_count": 329,
-  "literal_dashboard_call_count": 368,
+  "contract_sha256": "b5e9dee9d6233b6c758a3054fd765cd4a9c4728f78ff671966ce677abd098edc",
+  "contract_operation_count": 435,
+  "literal_dashboard_call_count": 469,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -36,7 +36,7 @@
       "path": "/managed-platforms/operations",
       "dashboard_calls": [
         "web/src/routes/platforms.new.tsx:343",
-        "web/src/routes/platforms.$platformId.delete.tsx:13"
+        "web/src/routes/platforms.$platformId.delete.tsx:49"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -62,7 +62,7 @@
       "method": "POST",
       "path": "/managed-platform-recovery/operations",
       "dashboard_calls": [
-        "web/src/components/platform-recovery.tsx:197"
+        "web/src/components/platform-recovery.tsx:199"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -113,7 +113,7 @@
       "method": "PUT",
       "path": "/license",
       "dashboard_calls": [
-        "web/src/components/license-settings.tsx:104"
+        "web/src/components/license-settings.tsx:138"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -192,11 +192,62 @@
       ]
     },
     {
+      "operation": "applySecurityFix",
+      "method": "POST",
+      "path": "/applications/{id}/security/apply",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:55"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "approveAgentApproval",
+      "method": "POST",
+      "path": "/agent-approvals/{id}/approve",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "approveDeviceAuthorization",
       "method": "POST",
       "path": "/auth/device/approve",
       "dashboard_calls": [
-        "web/src/routes/login.device.tsx:50"
+        "web/src/routes/login.device.tsx:51",
+        "web/src/routes/login.authorize.tsx:95"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -272,7 +323,7 @@
       "method": "POST",
       "path": "/applications/{id}/domains",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:513"
+        "web/src/routes/applications.$applicationId.domains.tsx:565"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -298,7 +349,7 @@
       "method": "POST",
       "path": "/auth/passkeys/login/start",
       "dashboard_calls": [
-        "web/src/components/auth-screen.tsx:193"
+        "web/src/components/auth-screen.tsx:214"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -322,7 +373,7 @@
       "method": "POST",
       "path": "/auth/passkeys/register/start",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:404"
+        "web/src/components/account-settings.tsx:425"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -346,7 +397,7 @@
       "method": "POST",
       "path": "/auth/mfa/totp/start",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:377"
+        "web/src/components/account-settings.tsx:398"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -363,6 +414,56 @@
       ],
       "response_media": [
         "application/json"
+      ]
+    },
+    {
+      "operation": "buildActionsCapacityImage",
+      "method": "POST",
+      "path": "/settings/actions-capacity/{name}/build-image",
+      "dashboard_calls": [
+        "web/src/components/actions-capacity-settings.tsx:262"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "callSandboxSession",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/sessions/{session}/call",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "binary",
+        "exposure": "dedicated",
+        "permissions": [
+          "sessions:call"
+        ],
+        "review": "none",
+        "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/octet-stream"
+      ],
+      "response_media": [
+        "application/json",
+        "application/octet-stream"
       ]
     },
     {
@@ -394,7 +495,7 @@
       "method": "POST",
       "path": "/backups/{id}/cancel",
       "dashboard_calls": [
-        "web/src/routes/backups.$jobId.tsx:142"
+        "web/src/routes/backups.$jobId.tsx:214"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -422,7 +523,7 @@
       "method": "POST",
       "path": "/deployments/{id}/cancel",
       "dashboard_calls": [
-        "web/src/routes/deployments.$deploymentId.tsx:570"
+        "web/src/routes/deployments.$deploymentId.tsx:565"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -444,11 +545,35 @@
       ]
     },
     {
+      "operation": "cancelJobInvocation",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/invocations/{invocation}/cancel",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "dedicated",
+        "permissions": [
+          "jobs:cancel"
+        ],
+        "review": "none",
+        "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": [
+          "inputs"
+        ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "cancelManagedPlatformRecoveryOperation",
       "method": "POST",
       "path": "/managed-platform-recovery-operations/{id}/cancel",
       "dashboard_calls": [
-        "web/src/components/platform-recovery.tsx:447"
+        "web/src/components/platform-recovery.tsx:451"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -468,11 +593,35 @@
       ]
     },
     {
+      "operation": "cancelPlatformMigration",
+      "method": "POST",
+      "path": "/migrations/{id}/cancel",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:444"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "cancelSourceBuild",
       "method": "POST",
       "path": "/builds/{id}/runs/{run}/cancel",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:879"
+        "web/src/components/build-run.tsx:498"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -489,6 +638,30 @@
       "request_media": [
         "application/json"
       ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "checkApplicationSecurity",
+      "method": "POST",
+      "path": "/applications/{id}/security/check",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:50"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
       "response_media": [
         "application/json"
       ]
@@ -566,7 +739,7 @@
       "method": "POST",
       "path": "/git/github/install/complete",
       "dashboard_calls": [
-        "web/src/components/git-app-setup.tsx:237"
+        "web/src/components/git-app-setup.tsx:233"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -590,7 +763,7 @@
       "method": "POST",
       "path": "/git/github/complete",
       "dashboard_calls": [
-        "web/src/components/git-app-setup.tsx:248"
+        "web/src/components/git-app-setup.tsx:244"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -754,11 +927,38 @@
       ]
     },
     {
+      "operation": "confirmInstallationAccess",
+      "method": "POST",
+      "path": "/installation/access/confirm",
+      "dashboard_calls": [
+        "web/src/lib/access-policy.ts:50"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "An installation owner confirms network access from a browser session in Settings.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "confirmTOTP",
       "method": "POST",
       "path": "/auth/mfa/totp/confirm",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:381"
+        "web/src/components/account-settings.tsx:402"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -778,13 +978,43 @@
       ]
     },
     {
+      "operation": "connectModel",
+      "method": "POST",
+      "path": "/models/{id}/connect",
+      "dashboard_calls": [
+        "web/src/components/model-connect.tsx:150"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "references": {
+          "application_id": "applications"
+        },
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "connectSlack",
       "method": "POST",
       "path": "/integrations/slack/connect",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:300",
-        "web/src/components/slack-settings.tsx:906",
-        "web/src/components/slack-settings.tsx:908"
+        "web/src/components/slack-settings.tsx:830",
+        "web/src/components/slack-settings.tsx:832"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -860,11 +1090,37 @@
       ]
     },
     {
+      "operation": "createAgentPolicy",
+      "method": "POST",
+      "path": "/agent-policies",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:83"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "createApplicationDNSRecords",
       "method": "POST",
       "path": "/applications/{id}/domains/dns-records",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:109"
+        "web/src/routes/applications.$applicationId.domains.tsx:111"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -916,7 +1172,7 @@
       "method": "POST",
       "path": "/backups",
       "dashboard_calls": [
-        "web/src/components/backup-run-form.tsx:47"
+        "web/src/components/backup-run-form.tsx:63"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -947,7 +1203,7 @@
       "method": "POST",
       "path": "/backup-destinations",
       "dashboard_calls": [
-        "web/src/components/backup-destination-form.tsx:141"
+        "web/src/components/backup-destination-form.tsx:116"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -976,7 +1232,7 @@
       "method": "POST",
       "path": "/backup-schedules",
       "dashboard_calls": [
-        "web/src/components/backup-schedule-form.tsx:81"
+        "web/src/components/backup-schedule-form.tsx:109"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1003,11 +1259,35 @@
       ]
     },
     {
+      "operation": "createCustomHostname",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/custom-hostnames",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "hostnames:manage"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "createCustomRole",
       "method": "POST",
       "path": "/roles",
       "dashboard_calls": [
-        "web/src/components/pro-access.tsx:191"
+        "web/src/components/pro-access.tsx:193"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1043,12 +1323,12 @@
       "path": "/deployments",
       "dashboard_calls": [
         "web/src/components/backend-certificate-form.tsx:124",
-        "web/src/components/delete-service-dialog.tsx:71",
-        "web/src/components/service-environment-form.tsx:139",
-        "web/src/components/deploy-dialog.tsx:318",
-        "web/src/components/virtual-network-connect.tsx:130",
-        "web/src/components/managed-actions-form.tsx:474",
-        "web/src/routes/applications.$applicationId.domains.tsx:598"
+        "web/src/components/delete-service-dialog.tsx:72",
+        "web/src/components/service-environment-form.tsx:148",
+        "web/src/components/deploy-dialog.tsx:446",
+        "web/src/components/virtual-network-connect.tsx:181",
+        "web/src/components/managed-actions-form.tsx:549",
+        "web/src/routes/applications.$applicationId.domains.tsx:651"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -1074,7 +1354,7 @@
       "method": "POST",
       "path": "/applications/{id}/notifications",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.notifications.tsx:161"
+        "web/src/routes/applications.$applicationId.notifications.tsx:163"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -1133,7 +1413,7 @@
       "method": "POST",
       "path": "/git/connections",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:402"
+        "web/src/components/git-connections.tsx:437"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1161,11 +1441,64 @@
       ]
     },
     {
+      "operation": "createInstallationVPNPeer",
+      "method": "POST",
+      "path": "/installation/access/vpn-peers",
+      "dashboard_calls": [
+        "web/src/components/vpn-settings.tsx:1042"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "An installation administrator creates VPN profiles from a browser session in Settings.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "createJobInvocation",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/invocations",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "dedicated",
+        "permissions": [
+          "jobs:invoke"
+        ],
+        "review": "none",
+        "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": [
+          "inputs"
+        ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "createKey",
       "method": "POST",
       "path": "/keys",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:505"
+        "web/src/routes/settings.tsx:605"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1194,8 +1527,8 @@
       "method": "POST",
       "path": "/databases",
       "dashboard_calls": [
-        "web/src/components/database-form.tsx:139",
-        "web/src/components/database-create.tsx:180"
+        "web/src/components/database-form.tsx:154",
+        "web/src/components/database-create.tsx:196"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1217,11 +1550,41 @@
       ]
     },
     {
+      "operation": "createModelKey",
+      "method": "POST",
+      "path": "/models/{id}/keys",
+      "dashboard_calls": [
+        "web/src/components/model-keys.tsx:162"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "credentials",
+        "credential_required": true,
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write",
+          "agent:credentials"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "createNodeEnrollment",
       "method": "POST",
       "path": "/nodes/enrollments",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:370"
+        "web/src/components/node-controls.tsx:374"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1237,6 +1600,34 @@
         "prerequisite": "",
         "review": "canonical",
         "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "createPlatformMigration",
+      "method": "POST",
+      "path": "/migrations",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:153"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+        "sensitive_fields": [
+          "token"
+        ]
       },
       "request_media": [
         "application/json"
@@ -1311,7 +1702,7 @@
       "method": "POST",
       "path": "/projects/{project}/invites",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:820"
+        "web/src/components/team-settings.tsx:847"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1346,7 +1737,7 @@
       "method": "POST",
       "path": "/registries",
       "dashboard_calls": [
-        "web/src/components/registry-settings.tsx:255"
+        "web/src/components/registry-settings.tsx:262"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1368,11 +1759,35 @@
       ]
     },
     {
+      "operation": "createSandboxSession",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/sessions",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "dedicated",
+        "permissions": [
+          "sessions:create"
+        ],
+        "review": "none",
+        "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "createSourceBuild",
       "method": "POST",
       "path": "/builds",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:431"
+        "web/src/components/build-form.tsx:446"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1428,7 +1843,7 @@
       "method": "POST",
       "path": "/teams",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:560"
+        "web/src/components/team-settings.tsx:583"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1463,7 +1878,7 @@
       "method": "POST",
       "path": "/teams/{id}/invites",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:814"
+        "web/src/components/team-settings.tsx:841"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1525,7 +1940,7 @@
       "method": "POST",
       "path": "/virtual-networks",
       "dashboard_calls": [
-        "web/src/components/virtual-network-form.tsx:171"
+        "web/src/components/virtual-network-form.tsx:212"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1578,11 +1993,35 @@
       ]
     },
     {
+      "operation": "deleteAgentPolicy",
+      "method": "DELETE",
+      "path": "/agent-policies/{id}",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:110"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "deleteBackupArtifact",
       "method": "DELETE",
       "path": "/backup-artifacts/{id}",
       "dashboard_calls": [
-        "web/src/routes/backups.tsx:347"
+        "web/src/routes/backups.tsx:454"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1610,7 +2049,7 @@
       "method": "DELETE",
       "path": "/backup-destinations/{id}",
       "dashboard_calls": [
-        "web/src/routes/backups.tsx:704"
+        "web/src/routes/backups.tsx:851"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1638,7 +2077,7 @@
       "method": "DELETE",
       "path": "/backup-schedules/{id}",
       "dashboard_calls": [
-        "web/src/routes/backups.tsx:711"
+        "web/src/routes/backups.tsx:858"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1662,11 +2101,33 @@
       ]
     },
     {
+      "operation": "deleteCustomHostname",
+      "method": "DELETE",
+      "path": "/applications/{id}/services/{service}/custom-hostnames/{hostname}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "hostnames:manage"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "deleteCustomRole",
       "method": "DELETE",
       "path": "/roles/{role}",
       "dashboard_calls": [
-        "web/src/components/pro-access.tsx:120"
+        "web/src/components/pro-access.tsx:122"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1701,7 +2162,7 @@
       "method": "DELETE",
       "path": "/dns-providers/{name}",
       "dashboard_calls": [
-        "web/src/routes/settings.dns-providers.tsx:190"
+        "web/src/routes/settings.dns-providers.tsx:182"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1736,7 +2197,7 @@
       "method": "DELETE",
       "path": "/applications/{id}/notifications/{target}",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.notifications.tsx:200"
+        "web/src/routes/applications.$applicationId.notifications.tsx:202"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -1760,7 +2221,7 @@
       "method": "DELETE",
       "path": "/applications/{id}",
       "dashboard_calls": [
-        "web/src/components/delete-resource.tsx:63"
+        "web/src/components/delete-resource.tsx:64"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1789,7 +2250,7 @@
       "method": "DELETE",
       "path": "/projects/{project}/environments/{environment}",
       "dashboard_calls": [
-        "web/src/components/project-settings.tsx:96"
+        "web/src/components/project-settings.tsx:165"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1816,7 +2277,7 @@
       "method": "DELETE",
       "path": "/projects/{id}",
       "dashboard_calls": [
-        "web/src/components/delete-resource.tsx:74"
+        "web/src/components/delete-resource.tsx:75"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1851,7 +2312,7 @@
       "method": "DELETE",
       "path": "/external-databases/{id}",
       "dashboard_calls": [
-        "web/src/routes/databases.external.$externalDatabaseId.tsx:98"
+        "web/src/routes/databases.external.$externalDatabaseId.tsx:164"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1877,7 +2338,7 @@
       "method": "DELETE",
       "path": "/git/connections/{id}",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:758"
+        "web/src/components/git-connections.tsx:802"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1907,7 +2368,7 @@
       "method": "DELETE",
       "path": "/databases/{id}",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.tsx:319"
+        "web/src/components/database-workspace.tsx:495"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1929,11 +2390,65 @@
       ]
     },
     {
+      "operation": "deleteModel",
+      "method": "DELETE",
+      "path": "/models/{id}",
+      "dashboard_calls": [
+        "web/src/components/model-delete.tsx:59"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deleteModelKey",
+      "method": "DELETE",
+      "path": "/models/{id}/keys/{key_id}",
+      "dashboard_calls": [
+        "web/src/components/model-keys.tsx:305"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "deletePasskey",
       "method": "DELETE",
       "path": "/auth/passkeys/{id}",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:395"
+        "web/src/components/account-settings.tsx:416"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -1957,7 +2472,7 @@
       "method": "DELETE",
       "path": "/previews/{preview}",
       "dashboard_calls": [
-        "web/src/components/application-previews.tsx:161"
+        "web/src/components/application-previews.tsx:181"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1981,11 +2496,46 @@
       ]
     },
     {
+      "operation": "deletePrivateEgressBinding",
+      "method": "DELETE",
+      "path": "/admin/private-egress-bindings/{name}",
+      "dashboard_calls": [
+        "web/src/components/private-destinations.tsx:246"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": [
+          "credentials",
+          "password",
+          "token",
+          "api_key",
+          "private_key",
+          "client_secret",
+          "secret"
+        ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "deleteRegistry",
       "method": "DELETE",
       "path": "/registries/{name}",
       "dashboard_calls": [
-        "web/src/components/registry-settings.tsx:177"
+        "web/src/components/registry-settings.tsx:184"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2037,6 +2587,28 @@
       ]
     },
     {
+      "operation": "deleteSandboxSession",
+      "method": "DELETE",
+      "path": "/applications/{id}/services/{service}/sessions/{session}",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "dedicated",
+        "permissions": [
+          "sessions:delete"
+        ],
+        "review": "none",
+        "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "deleteSecretProvider",
       "method": "DELETE",
       "path": "/secret-providers/{name}",
@@ -2076,7 +2648,7 @@
       "method": "DELETE",
       "path": "/teams/{id}",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:521"
+        "web/src/components/team-settings.tsx:543"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -2132,7 +2704,7 @@
       "method": "DELETE",
       "path": "/virtual-networks/{name}",
       "dashboard_calls": [
-        "web/src/routes/networks.$networkName.tsx:326"
+        "web/src/routes/networks.$networkName.tsx:403"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2161,7 +2733,7 @@
       "method": "DELETE",
       "path": "/secrets/{name}",
       "dashboard_calls": [
-        "web/src/components/application-secrets.tsx:165"
+        "web/src/components/application-secrets.tsx:179"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2176,6 +2748,137 @@
         "sensitive_fields": []
       },
       "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "denyAgentApproval",
+      "method": "POST",
+      "path": "/agent-approvals/{id}/deny",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deployApplicationDraft",
+      "method": "POST",
+      "path": "/applications/{id}/draft/deploy",
+      "dashboard_calls": [
+        "web/src/components/draft-review.tsx:68"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deployModel",
+      "method": "POST",
+      "path": "/models",
+      "dashboard_calls": [
+        "web/src/components/model-deploy.tsx:99"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deployModelChange",
+      "method": "POST",
+      "path": "/models/{id}/deploy",
+      "dashboard_calls": [
+        "web/src/components/model-change.tsx:82"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deployModelGateway",
+      "method": "POST",
+      "path": "/model-gateway/deploy",
+      "dashboard_calls": [
+        "web/src/components/model-gateway.tsx:88"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
       "response_media": [
         "application/json"
       ]
@@ -2209,7 +2912,7 @@
       "method": "POST",
       "path": "/builds/{id}/runs/{run}/deploy",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:830"
+        "web/src/components/build-run.tsx:446"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -2257,7 +2960,7 @@
       "method": "POST",
       "path": "/templates/{id}/deploy",
       "dashboard_calls": [
-        "web/src/components/template-form.tsx:189"
+        "web/src/components/template-form.tsx:191"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -2284,7 +2987,7 @@
       "method": "GET",
       "path": "/applications/{id}/notifications",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.notifications.tsx:62"
+        "web/src/routes/applications.$applicationId.notifications.tsx:64"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -2306,7 +3009,7 @@
       "method": "POST",
       "path": "/builds/detect",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:175"
+        "web/src/components/build-form.tsx:212"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2335,7 +3038,7 @@
       "method": "POST",
       "path": "/auth/mfa/totp/disable",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:390"
+        "web/src/components/account-settings.tsx:411"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -2355,11 +3058,37 @@
       ]
     },
     {
+      "operation": "discardApplicationDraft",
+      "method": "DELETE",
+      "path": "/applications/{id}/draft",
+      "dashboard_calls": [
+        "web/src/components/draft-review.tsx:95"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "discardDomainVerification",
       "method": "DELETE",
       "path": "/applications/{id}/domains/{hostname}",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:465"
+        "web/src/routes/applications.$applicationId.domains.tsx:516"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2385,7 +3114,7 @@
       "method": "DELETE",
       "path": "/integrations/slack",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:463"
+        "web/src/components/slack-settings.tsx:414"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -2399,6 +3128,41 @@
         "prerequisite": "",
         "review": "canonical",
         "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "discoverPrivateEgress",
+      "method": "POST",
+      "path": "/admin/private-egress-bindings/discover",
+      "dashboard_calls": [
+        "web/src/components/private-destinations.tsx:322"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": [
+          "credentials",
+          "password",
+          "token",
+          "api_key",
+          "private_key",
+          "client_secret",
+          "secret"
+        ]
       },
       "request_media": [
         "application/json"
@@ -2457,6 +3221,30 @@
       ]
     },
     {
+      "operation": "executeServerCleanup",
+      "method": "POST",
+      "path": "/installation/cleanup/execute",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the self-hosted installation owner cleanup review.",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "exportUserAuditHistory",
       "method": "GET",
       "path": "/audit/export",
@@ -2485,7 +3273,7 @@
       "method": "POST",
       "path": "/auth/passkeys/login/finish",
       "dashboard_calls": [
-        "web/src/components/auth-screen.tsx:196"
+        "web/src/components/auth-screen.tsx:217"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -2509,7 +3297,7 @@
       "method": "POST",
       "path": "/auth/passkeys/register/finish",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:410"
+        "web/src/components/account-settings.tsx:431"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -2553,7 +3341,7 @@
       "method": "POST",
       "path": "/applications/{id}/service-moves/{move}/finish",
       "dashboard_calls": [
-        "web/src/components/move-service-dialog.tsx:385"
+        "web/src/components/move-service-dialog.tsx:427"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2577,7 +3365,7 @@
       "method": "GET",
       "path": "/auth/security",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:27"
+        "web/src/components/account-settings.tsx:38"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -2595,11 +3383,37 @@
       ]
     },
     {
+      "operation": "getActionsCapacity",
+      "method": "GET",
+      "path": "/settings/actions-capacity",
+      "dashboard_calls": [
+        "web/src/components/actions-capacity-settings.tsx:134",
+        "web/src/components/managed-actions-form.tsx:180"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getActionsJobLogs",
       "method": "GET",
       "path": "/applications/{id}/actions/{service}/jobs/{slot}/logs",
       "dashboard_calls": [
-        "web/src/components/managed-actions-workflows.tsx:347"
+        "web/src/components/managed-actions-workflows.tsx:354"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2643,6 +3457,50 @@
       ]
     },
     {
+      "operation": "getAgentApproval",
+      "method": "GET",
+      "path": "/agent-approvals/{id}",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "identity",
+        "category": "read",
+        "exposure": "dedicated",
+        "permissions": [],
+        "prerequisite": "Use approval_status with the approval id from an approval_required error.",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getAgentPolicy",
+      "method": "GET",
+      "path": "/agent-policies/{id}",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:68"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getAlarmSettings",
       "method": "GET",
       "path": "/alarm-settings",
@@ -2656,6 +3514,32 @@
         "exposure": "generic",
         "permissions": [
           "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getAppLogSettings",
+      "method": "GET",
+      "path": "/settings/app-logs",
+      "dashboard_calls": [
+        "web/src/components/app-log-settings.tsx:19",
+        "web/src/components/app-log-settings.tsx:89"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
         ],
         "prerequisite": "",
         "review": "none",
@@ -2703,27 +3587,100 @@
       "path": "/applications/{id}",
       "dashboard_calls": [
         "web/src/components/backend-certificate-form.tsx:79",
-        "web/src/components/shell.tsx:236",
-        "web/src/components/build-form.tsx:79",
-        "web/src/components/service-environment-form.tsx:63",
-        "web/src/components/move-service-dialog.tsx:62",
-        "web/src/components/virtual-network-connect.tsx:66",
-        "web/src/components/virtual-network-connect.tsx:86",
-        "web/src/routes/templates.$templateId.tsx:17",
+        "web/src/components/shell.tsx:241",
+        "web/src/components/model-connect.tsx:135",
+        "web/src/components/build-form.tsx:114",
+        "web/src/components/service-environment-form.tsx:72",
+        "web/src/components/move-service-dialog.tsx:63",
+        "web/src/components/virtual-network-connect.tsx:96",
+        "web/src/components/virtual-network-connect.tsx:123",
+        "web/src/routes/templates.$templateId.tsx:19",
         "web/src/routes/applications.$applicationId.previews.new.tsx:27",
         "web/src/routes/applications.$applicationId.previews.new.tsx:238",
         "web/src/routes/databases.$databaseId.connect.tsx:75",
-        "web/src/routes/deployments.$deploymentId.tsx:56",
-        "web/src/routes/applications.$applicationId.services.new.tsx:27",
+        "web/src/routes/deployments.$deploymentId.tsx:58",
+        "web/src/routes/databases.$databaseId.provision-application.tsx:50",
+        "web/src/routes/applications.$applicationId.services.new.tsx:31",
         "web/src/routes/applications.$applicationId.source.tsx:19",
-        "web/src/routes/applications.$applicationId.configure.tsx:31",
-        "web/src/routes/applications.$applicationId.tsx:126",
-        "web/src/routes/builds.new.tsx:22",
-        "web/src/routes/applications.$applicationId.notifications.tsx:55",
-        "web/src/routes/applications.$applicationId.domains.tsx:38",
-        "web/src/routes/applications.$applicationId.domains.tsx:133",
+        "web/src/routes/applications.$applicationId.configure.tsx:32",
+        "web/src/routes/applications.$applicationId.tsx:177",
+        "web/src/routes/builds.new.tsx:23",
+        "web/src/routes/applications.$applicationId.notifications.tsx:57",
+        "web/src/routes/applications.$applicationId.domains.tsx:40",
+        "web/src/routes/applications.$applicationId.domains.tsx:135",
         "web/src/routes/applications.$applicationId.environment.tsx:22",
+        "web/src/routes/databases.$databaseId.migration-lock-recovery.tsx:55",
         "web/src/routes/applications.$applicationId.certificates.tsx:21"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getApplicationDraft",
+      "method": "GET",
+      "path": "/applications/{id}/draft",
+      "dashboard_calls": [
+        "web/src/lib/drafts.ts:14"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getApplicationManifests",
+      "method": "GET",
+      "path": "/applications/{id}/manifests",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getApplicationSecurity",
+      "method": "GET",
+      "path": "/applications/{id}/security",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:44"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2747,8 +3704,8 @@
       "method": "GET",
       "path": "/auth/status",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:784",
-        "web/src/components/auth-screen.tsx:67",
+        "web/src/components/team-settings.tsx:811",
+        "web/src/components/auth-screen.tsx:88",
         "web/src/lib/installation-settings.ts:22"
       ],
       "current_interface": "human or protocol prerequisite",
@@ -2771,7 +3728,7 @@
       "method": "GET",
       "path": "/backups/{id}",
       "dashboard_calls": [
-        "web/src/routes/backups.$jobId.tsx:21"
+        "web/src/routes/backups.$jobId.tsx:31"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2797,7 +3754,7 @@
       "path": "/backup-artifacts/{id}",
       "dashboard_calls": [
         "web/src/routes/databases.import.tsx:62",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:35"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:40"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2822,6 +3779,97 @@
       "method": "GET",
       "path": "/cloud/capabilities",
       "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getCustomHostname",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/custom-hostnames/{hostname}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getCustomHostnameSettings",
+      "method": "GET",
+      "path": "/settings/custom-hostnames",
+      "dashboard_calls": [],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getDatabaseApplicationProvisioningOperation",
+      "method": "GET",
+      "path": "/database-application-provisioning-operations/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getDatabaseFailureHistory",
+      "method": "GET",
+      "path": "/databases/{id}/failures",
+      "dashboard_calls": [
+        "web/src/components/database-workspace.tsx:79"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -2869,7 +3917,7 @@
       "method": "GET",
       "path": "/databases/{id}/metrics",
       "dashboard_calls": [
-        "web/src/components/database-cockpit.tsx:106"
+        "web/src/components/database-cockpit.tsx:33"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2889,12 +3937,34 @@
       ]
     },
     {
+      "operation": "getDatabaseMigrationLockRecoveryOperation",
+      "method": "GET",
+      "path": "/database-migration-lock-recovery-operations/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getDatabaseOperation",
       "method": "GET",
       "path": "/database-operations/{id}",
       "dashboard_calls": [
         "web/src/routes/databases.$databaseId.resize-retry.tsx:31",
-        "web/src/routes/databases.$databaseId.switchover.tsx:33"
+        "web/src/routes/databases.$databaseId.switchover.tsx:34"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2911,6 +3981,32 @@
         "sensitive_fields": []
       },
       "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getDatabasePrivateAccessGuide",
+      "method": "POST",
+      "path": "/databases/{id}/private-access",
+      "dashboard_calls": [
+        "web/src/routes/databases.$databaseId.private-access.tsx:57"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
       "response_media": [
         "application/json"
       ]
@@ -2944,7 +4040,7 @@
       "method": "GET",
       "path": "/database-public-endpoint-operations/{id}",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.public-endpoints.tsx:91"
+        "web/src/routes/databases.$databaseId.public-endpoints.tsx:92"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2970,7 +4066,7 @@
       "method": "GET",
       "path": "/databases/{id}/trust",
       "dashboard_calls": [
-        "web/src/components/database-security.tsx:125"
+        "web/src/components/database-security.tsx:77"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3019,11 +4115,13 @@
       "method": "GET",
       "path": "/deployments/{id}",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:210",
+        "web/src/components/shell.tsx:213",
+        "web/src/components/application-workspace.tsx:70",
+        "web/src/components/application-workspace.tsx:270",
         "web/src/components/parent-navigation.tsx:28",
-        "web/src/routes/deployments.$deploymentId.tsx:43",
-        "web/src/routes/deployments.$deploymentId.tsx:71",
-        "web/src/routes/builds.$buildId.tsx:568"
+        "web/src/components/build-run.tsx:120",
+        "web/src/routes/deployments.$deploymentId.tsx:45",
+        "web/src/routes/deployments.$deploymentId.tsx:73"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -3047,7 +4145,8 @@
       "method": "GET",
       "path": "/auth/device",
       "dashboard_calls": [
-        "web/src/routes/login.device.tsx:26"
+        "web/src/routes/login.device.tsx:27",
+        "web/src/routes/login.authorize.tsx:75"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -3139,7 +4238,7 @@
       "method": "GET",
       "path": "/git/connections/{id}",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:125"
+        "web/src/components/git-connections.tsx:154"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3197,7 +4296,7 @@
       "method": "GET",
       "path": "/host-access",
       "dashboard_calls": [
-        "web/src/routes/settings.host-access.tsx:25",
+        "web/src/routes/settings.host-access.tsx:26",
         "web/src/routes/infrastructure.nodes.$node.terminal.tsx:14"
       ],
       "current_interface": "separate installation invocation",
@@ -3244,7 +4343,7 @@
       "method": "GET",
       "path": "/me",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:71"
+        "web/src/components/shell.tsx:74"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3266,6 +4365,31 @@
           "client_secret",
           "secret"
         ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getInstallationAccess",
+      "method": "GET",
+      "path": "/installation/access",
+      "dashboard_calls": [
+        "web/src/lib/access-policy.ts:20"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
       },
       "request_media": [],
       "response_media": [
@@ -3326,7 +4450,7 @@
       "method": "GET",
       "path": "/installation/smtp",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:28"
+        "web/src/components/smtp-settings.tsx:29"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3400,6 +4524,80 @@
       ]
     },
     {
+      "operation": "getJobInvocation",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/invocations/{invocation}",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "dedicated",
+        "permissions": [
+          "jobs:read"
+        ],
+        "review": "none",
+        "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": [
+          "inputs"
+        ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getJobInvocationLogs",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/invocations/{invocation}/logs",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "dedicated",
+        "permissions": [
+          "jobs:logs"
+        ],
+        "review": "none",
+        "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": [
+          "inputs"
+        ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getKubernetesPatchSettings",
+      "method": "GET",
+      "path": "/settings/kubernetes-patches",
+      "dashboard_calls": [
+        "web/src/components/kubernetes-patch-settings.tsx:19",
+        "web/src/components/kubernetes-patch-settings.tsx:58"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getLicenseStatus",
       "method": "GET",
       "path": "/license",
@@ -3437,8 +4635,9 @@
       "method": "GET",
       "path": "/applications/{id}/actions",
       "dashboard_calls": [
+        "web/src/components/service-detail.tsx:1351",
         "web/src/components/managed-actions-workflows.tsx:93",
-        "web/src/components/managed-actions-status.tsx:23"
+        "web/src/components/managed-actions-status.tsx:27"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3462,7 +4661,7 @@
       "method": "GET",
       "path": "/actions/capabilities",
       "dashboard_calls": [
-        "web/src/components/managed-actions-form.tsx:154"
+        "web/src/components/managed-actions-form.tsx:166"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3622,6 +4821,56 @@
       ]
     },
     {
+      "operation": "getModel",
+      "method": "GET",
+      "path": "/models/{id}",
+      "dashboard_calls": [
+        "web/src/lib/models.ts:66"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getModelGateway",
+      "method": "GET",
+      "path": "/model-gateway",
+      "dashboard_calls": [
+        "web/src/lib/models.ts:93"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getOnboarding",
       "method": "GET",
       "path": "/auth/onboarding",
@@ -3648,7 +4897,7 @@
       "method": "GET",
       "path": "/organization/security",
       "dashboard_calls": [
-        "web/src/components/pro-access.tsx:284"
+        "web/src/components/pro-access.tsx:286"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3677,6 +4926,30 @@
       ]
     },
     {
+      "operation": "getPlatformMigration",
+      "method": "GET",
+      "path": "/migrations/{id}",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:404"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getPreview",
       "method": "GET",
       "path": "/previews/{preview}",
@@ -3694,6 +4967,37 @@
         "resource_parameter": "preview",
         "review": "none",
         "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getPrivateEgressBinding",
+      "method": "GET",
+      "path": "/admin/private-egress-bindings/{name}",
+      "dashboard_calls": [],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": [
+          "credentials",
+          "password",
+          "token",
+          "api_key",
+          "private_key",
+          "client_secret",
+          "secret"
+        ]
       },
       "request_media": [],
       "response_media": [
@@ -3757,6 +5061,28 @@
       ]
     },
     {
+      "operation": "getSandboxSession",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/sessions/{session}",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "dedicated",
+        "permissions": [
+          "sessions:read"
+        ],
+        "review": "none",
+        "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getSecretProvider",
       "method": "GET",
       "path": "/secret-providers/{name}",
@@ -3784,6 +5110,77 @@
           "client_secret",
           "secret"
         ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getSecurityOverview",
+      "method": "GET",
+      "path": "/security/advisories",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:33"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getSecuritySettings",
+      "method": "GET",
+      "path": "/security/settings",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:71"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getServerCleanupOperation",
+      "method": "GET",
+      "path": "/installation/cleanup/operations/{id}",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the self-hosted installation owner cleanup review.",
+        "sensitive_fields": []
       },
       "request_media": [],
       "response_media": [
@@ -3820,8 +5217,10 @@
       "path": "/applications/{id}/services/{service}/runtime",
       "dashboard_calls": [
         "web/src/components/pod-terminal.tsx:65",
-        "web/src/components/service-detail.tsx:66",
-        "web/src/components/logs.tsx:69"
+        "web/src/components/service-inspector.tsx:25",
+        "web/src/components/service-detail.tsx:69",
+        "web/src/components/logs.tsx:109",
+        "web/src/routes/applications.$applicationId.tsx:202"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3897,8 +5296,8 @@
       "method": "GET",
       "path": "/integrations/slack",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:59",
-        "web/src/components/slack-settings.tsx:998"
+        "web/src/components/slack-settings.tsx:71",
+        "web/src/components/slack-settings.tsx:922"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3948,9 +5347,9 @@
       "method": "GET",
       "path": "/builds/{id}",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:225",
-        "web/src/routes/builds.$buildId.edit.tsx:16",
-        "web/src/routes/builds.$buildId.tsx:67"
+        "web/src/components/shell.tsx:230",
+        "web/src/routes/builds.$buildId.edit.tsx:17",
+        "web/src/routes/builds.$buildId.tsx:62"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3974,11 +5373,11 @@
       "method": "GET",
       "path": "/virtual-networks/{name}",
       "dashboard_calls": [
-        "web/src/components/virtual-network-connect.tsx:92",
-        "web/src/components/virtual-network-form.tsx:97",
-        "web/src/routes/networks.$networkName.tsx:57",
-        "web/src/routes/networks.$networkName.tsx:283",
-        "web/src/routes/networks.$networkName.connect.tsx:18"
+        "web/src/components/virtual-network-connect.tsx:129",
+        "web/src/components/virtual-network-form.tsx:124",
+        "web/src/routes/networks.$networkName.tsx:66",
+        "web/src/routes/networks.$networkName.tsx:360",
+        "web/src/routes/networks.$networkName.connect.tsx:28"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4114,7 +5513,7 @@
       "method": "PUT",
       "path": "/host-access/{user}",
       "dashboard_calls": [
-        "web/src/routes/settings.host-access.tsx:76"
+        "web/src/routes/settings.host-access.tsx:78"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4138,11 +5537,33 @@
       ]
     },
     {
+      "operation": "heartbeatSandboxSession",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/sessions/{session}/heartbeat",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "dedicated",
+        "permissions": [
+          "sessions:call"
+        ],
+        "review": "none",
+        "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "inspectInvite",
       "method": "POST",
       "path": "/auth/invites/inspect",
       "dashboard_calls": [
-        "web/src/components/auth-screen.tsx:87"
+        "web/src/components/auth-screen.tsx:108"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -4162,11 +5583,35 @@
       ]
     },
     {
+      "operation": "inspectServiceBinding",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/bindings/{variable}",
+      "dashboard_calls": [
+        "web/src/components/binding-connection-test.tsx:64"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "installBuildWorkflow",
       "method": "POST",
       "path": "/builds/{id}/install",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:437"
+        "web/src/routes/builds.$buildId.tsx:428"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4212,6 +5657,78 @@
       ]
     },
     {
+      "operation": "listAgentApprovals",
+      "method": "GET",
+      "path": "/agent-approvals",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:132"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listAgentPolicies",
+      "method": "GET",
+      "path": "/agent-policies",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:59"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listAgentPolicyVersions",
+      "method": "GET",
+      "path": "/agent-policies/{id}/versions",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:77"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listAlarms",
       "method": "GET",
       "path": "/alarms",
@@ -4240,7 +5757,7 @@
       "method": "GET",
       "path": "/applications/{id}/domains/dns-providers",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:56"
+        "web/src/routes/applications.$applicationId.domains.tsx:58"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4264,8 +5781,8 @@
       "method": "GET",
       "path": "/applications/{id}/domains",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.tsx:135",
-        "web/src/routes/applications.$applicationId.domains.tsx:45"
+        "web/src/routes/applications.$applicationId.tsx:186",
+        "web/src/routes/applications.$applicationId.domains.tsx:47"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4285,11 +5802,35 @@
       ]
     },
     {
+      "operation": "listApplicationLogSources",
+      "method": "GET",
+      "path": "/applications/{id}/log-sources",
+      "dashboard_calls": [
+        "web/src/components/logs.tsx:83"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "logs:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listApplicationPreviews",
       "method": "GET",
       "path": "/applications/{id}/previews",
       "dashboard_calls": [
-        "web/src/components/application-previews.tsx:35"
+        "web/src/components/application-previews.tsx:36"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4337,11 +5878,15 @@
       "method": "GET",
       "path": "/applications",
       "dashboard_calls": [
+        "web/src/components/model-connect.tsx:123",
         "web/src/components/command-palette.tsx:48",
-        "web/src/components/move-service-dialog.tsx:43",
+        "web/src/components/move-service-dialog.tsx:44",
         "web/src/components/compute-notice.tsx:14",
-        "web/src/components/application-list.tsx:62",
-        "web/src/routes/databases.$databaseId.connect.tsx:62"
+        "web/src/components/application-list.tsx:72",
+        "web/src/components/virtual-network-form.tsx:68",
+        "web/src/routes/databases.$databaseId.connect.tsx:62",
+        "web/src/routes/databases.$databaseId.provision-application.tsx:32",
+        "web/src/routes/databases.$databaseId.migration-lock-recovery.tsx:37"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4365,7 +5910,7 @@
       "method": "GET",
       "path": "/audit",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:722"
+        "web/src/routes/settings.tsx:842"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4415,8 +5960,9 @@
       "path": "/backup-artifacts",
       "dashboard_calls": [
         "web/src/components/database-backups.tsx:13",
-        "web/src/routes/backups.tsx:155",
-        "web/src/routes/databases.$databaseId.recover.tsx:25"
+        "web/src/routes/backups.tsx:173",
+        "web/src/routes/databases.$databaseId.recover.tsx:29",
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:46"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4516,7 +6062,8 @@
       "method": "GET",
       "path": "/backups",
       "dashboard_calls": [
-        "web/src/routes/backups.tsx:146"
+        "web/src/routes/backups.tsx:160",
+        "web/src/routes/backups.tsx:683"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4537,11 +6084,33 @@
       ]
     },
     {
+      "operation": "listCustomHostnames",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/custom-hostnames",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listCustomRoles",
       "method": "GET",
       "path": "/roles",
       "dashboard_calls": [
-        "web/src/components/pro-access.tsx:24"
+        "web/src/components/pro-access.tsx:27"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4574,8 +6143,8 @@
       "method": "GET",
       "path": "/dns-providers",
       "dashboard_calls": [
-        "web/src/components/dns-provider-credential-fields.tsx:320",
-        "web/src/routes/settings.dns-providers.tsx:58"
+        "web/src/components/dns-provider-credential-fields.tsx:306",
+        "web/src/routes/settings.dns-providers.tsx:53"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4618,6 +6187,32 @@
         "permissions": [
           "deployments:read"
         ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listDatabaseExplorerConnections",
+      "method": "GET",
+      "path": "/database-explorer/connections",
+      "dashboard_calls": [
+        "web/src/components/database-explorer-link.tsx:18"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read",
+          "databases:query"
+        ],
+        "scope_requirement": "project_credential",
         "prerequisite": "",
         "review": "none",
         "sensitive_fields": []
@@ -4810,7 +6405,7 @@
       "method": "GET",
       "path": "/auth/sessions",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:33"
+        "web/src/components/account-settings.tsx:44"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -4828,11 +6423,61 @@
       ]
     },
     {
+      "operation": "listInstallationVPNPeers",
+      "method": "GET",
+      "path": "/installation/access/vpn-peers",
+      "dashboard_calls": [
+        "web/src/components/vpn-settings.tsx:203"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "An installation administrator lists VPN profiles from a browser session in Settings.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listJobInvocations",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/invocations",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "dedicated",
+        "permissions": [
+          "jobs:read"
+        ],
+        "review": "none",
+        "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": [
+          "inputs"
+        ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listKeys",
       "method": "GET",
       "path": "/keys",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:210"
+        "web/src/components/agent-policy-editor.tsx:70",
+        "web/src/routes/settings.tsx:292"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4949,6 +6594,134 @@
       ]
     },
     {
+      "operation": "listMigrationSourceProjects",
+      "method": "POST",
+      "path": "/migrations/projects",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:141"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+        "sensitive_fields": [
+          "token"
+        ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listModelCatalog",
+      "method": "GET",
+      "path": "/models/catalog",
+      "dashboard_calls": [
+        "web/src/lib/models.ts:46"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listModelConnections",
+      "method": "GET",
+      "path": "/models/{id}/connections",
+      "dashboard_calls": [
+        "web/src/lib/models.ts:77"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listModelKeys",
+      "method": "GET",
+      "path": "/models/{id}/keys",
+      "dashboard_calls": [
+        "web/src/lib/models.ts:86"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listModels",
+      "method": "GET",
+      "path": "/models",
+      "dashboard_calls": [
+        "web/src/lib/models.ts:56"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listNodeEnrollments",
       "method": "GET",
       "path": "/nodes/enrollments",
@@ -4979,7 +6752,7 @@
       "path": "/nodes",
       "dashboard_calls": [
         "web/src/components/node-controls.tsx:140",
-        "web/src/routes/infrastructure.tsx:208"
+        "web/src/routes/infrastructure.tsx:224"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5005,8 +6778,9 @@
       "path": "/placement/nodes",
       "dashboard_calls": [
         "web/src/components/service-execution-fields.tsx:76",
-        "web/src/components/managed-actions-form.tsx:200",
-        "web/src/routes/applications.$applicationId.services.new.tsx:35"
+        "web/src/components/managed-actions-form.tsx:224",
+        "web/src/components/model-deploy.tsx:126",
+        "web/src/routes/applications.$applicationId.services.new.tsx:39"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5026,11 +6800,68 @@
       ]
     },
     {
+      "operation": "listPlatformMigrations",
+      "method": "GET",
+      "path": "/migrations",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:360"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listPrivateEgressBindings",
+      "method": "GET",
+      "path": "/admin/private-egress-bindings",
+      "dashboard_calls": [
+        "web/src/components/private-destinations.tsx:44"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": [
+          "credentials",
+          "password",
+          "token",
+          "api_key",
+          "private_key",
+          "client_secret",
+          "secret"
+        ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listProjectMembers",
       "method": "GET",
       "path": "/projects/{project}/members",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:90"
+        "web/src/components/team-settings.tsx:99"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5063,7 +6894,7 @@
       "method": "GET",
       "path": "/projects",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:73",
+        "web/src/components/team-settings.tsx:82",
         "web/src/lib/projects.ts:8"
       ],
       "current_interface": "separate installation invocation",
@@ -5097,9 +6928,9 @@
       "method": "GET",
       "path": "/registries",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:121",
-        "web/src/components/deploy-dialog.tsx:93",
-        "web/src/components/registry-settings.tsx:27",
+        "web/src/components/build-form.tsx:156",
+        "web/src/components/deploy-dialog.tsx:134",
+        "web/src/components/registry-settings.tsx:28",
         "web/src/components/registry-editor-page.tsx:14"
       ],
       "current_interface": "generic scoped invocation",
@@ -5171,11 +7002,55 @@
       ]
     },
     {
+      "operation": "listSandboxSessions",
+      "method": "GET",
+      "path": "/applications/{id}/services/{service}/sessions",
+      "dashboard_calls": [],
+      "current_interface": "dedicated workflow",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "dedicated",
+        "permissions": [
+          "sessions:read"
+        ],
+        "review": "none",
+        "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listScopedPrivateEgressBindings",
+      "method": "GET",
+      "path": "/private-egress-bindings",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listSecretProviders",
       "method": "GET",
       "path": "/secret-providers",
       "dashboard_calls": [
-        "web/src/components/secret-providers.tsx:26"
+        "web/src/components/secret-providers.tsx:22"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5208,7 +7083,7 @@
       "method": "GET",
       "path": "/applications/{id}/service-moves",
       "dashboard_calls": [
-        "web/src/components/move-service-dialog.tsx:271"
+        "web/src/components/move-service-dialog.tsx:298"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5232,8 +7107,8 @@
       "method": "GET",
       "path": "/integrations/slack/channels",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:789",
-        "web/src/components/slack-settings.tsx:814"
+        "web/src/components/slack-settings.tsx:712",
+        "web/src/components/slack-settings.tsx:738"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5258,7 +7133,7 @@
       "method": "GET",
       "path": "/integrations/slack/deliveries",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:70"
+        "web/src/components/slack-settings.tsx:82"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5283,7 +7158,7 @@
       "method": "GET",
       "path": "/builds/{id}/runs",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:73"
+        "web/src/routes/builds.$buildId.tsx:68"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5307,7 +7182,7 @@
       "method": "GET",
       "path": "/builds",
       "dashboard_calls": [
-        "web/src/routes/builds.tsx:25"
+        "web/src/routes/builds.tsx:38"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5356,7 +7231,7 @@
       "method": "GET",
       "path": "/teams/{id}/members",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:82"
+        "web/src/components/team-settings.tsx:91"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5389,7 +7264,8 @@
       "method": "GET",
       "path": "/teams",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:52"
+        "web/src/components/agent-policy-editor.tsx:65",
+        "web/src/components/team-settings.tsx:61"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5422,8 +7298,8 @@
       "method": "GET",
       "path": "/templates",
       "dashboard_calls": [
-        "web/src/routes/templates.tsx:46",
-        "web/src/routes/templates.$templateId.tsx:26"
+        "web/src/routes/templates.tsx:42",
+        "web/src/routes/templates.$templateId.tsx:28"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5447,7 +7323,7 @@
       "method": "GET",
       "path": "/audit/history",
       "dashboard_calls": [
-        "web/src/components/audit-history.tsx:30"
+        "web/src/components/audit-history.tsx:31"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5472,9 +7348,11 @@
       "method": "GET",
       "path": "/users",
       "dashboard_calls": [
-        "web/src/components/audit-history.tsx:23",
-        "web/src/components/team-settings.tsx:932",
-        "web/src/routes/settings.host-access.tsx:30"
+        "web/src/components/agent-policy-editor.tsx:75",
+        "web/src/components/audit-history.tsx:24",
+        "web/src/components/team-settings.tsx:959",
+        "web/src/routes/settings.tsx:848",
+        "web/src/routes/settings.host-access.tsx:31"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5507,7 +7385,7 @@
       "method": "GET",
       "path": "/virtual-networks/{name}/candidates",
       "dashboard_calls": [
-        "web/src/components/virtual-network-connect.tsx:50"
+        "web/src/components/virtual-network-connect.tsx:74"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5531,7 +7409,7 @@
       "method": "GET",
       "path": "/virtual-networks",
       "dashboard_calls": [
-        "web/src/routes/networks.tsx:26",
+        "web/src/routes/networks.tsx:34",
         "web/src/routes/networks.new.tsx:18"
       ],
       "current_interface": "generic scoped invocation",
@@ -5556,7 +7434,7 @@
       "method": "GET",
       "path": "/applications/{id}/volume-resizes",
       "dashboard_calls": [
-        "web/src/components/volume-resize.tsx:46"
+        "web/src/components/volume-resize.tsx:47"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5580,9 +7458,9 @@
       "method": "GET",
       "path": "/secrets",
       "dashboard_calls": [
-        "web/src/components/service-secrets.tsx:34",
-        "web/src/components/application-secrets.tsx:33",
-        "web/src/components/template-form.tsx:96",
+        "web/src/components/service-secrets.tsx:35",
+        "web/src/components/application-secrets.tsx:34",
+        "web/src/components/template-form.tsx:98",
         "web/src/routes/databases.$databaseId.connect.tsx:92"
       ],
       "current_interface": "generic scoped invocation",
@@ -5695,7 +7573,7 @@
       "method": "GET",
       "path": "/builds/{id}/runs/{run}",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:555"
+        "web/src/components/build-run.tsx:107"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5741,11 +7619,37 @@
       ]
     },
     {
+      "operation": "planApplicationDraft",
+      "method": "POST",
+      "path": "/applications/{id}/draft/plan",
+      "dashboard_calls": [
+        "web/src/components/draft-review.tsx:48"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "planBackupRestore",
       "method": "POST",
       "path": "/backup-artifacts/{id}/restore-plan",
       "dashboard_calls": [
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:275"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:360"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5771,18 +7675,45 @@
       ]
     },
     {
+      "operation": "planDatabaseCapacity",
+      "method": "POST",
+      "path": "/database-capacity-plan",
+      "dashboard_calls": [
+        "web/src/components/database-form.tsx:124",
+        "web/src/components/database-create.tsx:123"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "planDeployment",
       "method": "POST",
       "path": "/plan",
       "dashboard_calls": [
         "web/src/components/backend-certificate-form.tsx:96",
-        "web/src/components/delete-service-dialog.tsx:56",
-        "web/src/components/service-environment-form.tsx:104",
-        "web/src/components/deploy-dialog.tsx:249",
-        "web/src/components/deploy-dialog.tsx:287",
-        "web/src/components/virtual-network-connect.tsx:108",
-        "web/src/components/managed-actions-form.tsx:438",
-        "web/src/routes/applications.$applicationId.domains.tsx:140"
+        "web/src/components/delete-service-dialog.tsx:57",
+        "web/src/components/service-environment-form.tsx:113",
+        "web/src/components/deploy-dialog.tsx:331",
+        "web/src/components/deploy-dialog.tsx:380",
+        "web/src/components/virtual-network-connect.tsx:151",
+        "web/src/components/managed-actions-form.tsx:513",
+        "web/src/routes/applications.$applicationId.domains.tsx:142"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -5804,11 +7735,123 @@
       ]
     },
     {
+      "operation": "planModel",
+      "method": "POST",
+      "path": "/models/plan",
+      "dashboard_calls": [
+        "web/src/components/model-deploy.tsx:96"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "planModelChange",
+      "method": "POST",
+      "path": "/models/{id}/plan",
+      "dashboard_calls": [
+        "web/src/components/model-change.tsx:75"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "planModelConnection",
+      "method": "POST",
+      "path": "/models/{id}/connection-plan",
+      "dashboard_calls": [
+        "web/src/components/model-connect.tsx:146"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "references": {
+          "application_id": "applications"
+        },
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "planModelGateway",
+      "method": "POST",
+      "path": "/model-gateway/plan",
+      "dashboard_calls": [
+        "web/src/components/model-gateway.tsx:85"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "planServiceMove",
       "method": "POST",
       "path": "/applications/{id}/services/{service}/move-plan",
       "dashboard_calls": [
-        "web/src/components/move-service-dialog.tsx:71"
+        "web/src/components/move-service-dialog.tsx:72"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5863,7 +7906,7 @@
       "method": "POST",
       "path": "/builds/{id}/runs/{run}/plan",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:727"
+        "web/src/components/build-run.tsx:149"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -5917,8 +7960,8 @@
       "method": "POST",
       "path": "/templates/{id}/plan",
       "dashboard_calls": [
-        "web/src/components/template-form.tsx:118",
-        "web/src/components/template-form.tsx:142"
+        "web/src/components/template-form.tsx:120",
+        "web/src/components/template-form.tsx:144"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5947,7 +7990,7 @@
       "method": "POST",
       "path": "/virtual-networks/plan",
       "dashboard_calls": [
-        "web/src/components/virtual-network-form.tsx:60"
+        "web/src/components/virtual-network-form.tsx:86"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5976,7 +8019,7 @@
       "method": "POST",
       "path": "/applications/{id}/volume-resizes/plan",
       "dashboard_calls": [
-        "web/src/components/volume-resize.tsx:198"
+        "web/src/components/volume-resize.tsx:199"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6065,12 +8108,37 @@
       ]
     },
     {
+      "operation": "previewAgentPolicy",
+      "method": "POST",
+      "path": "/agent-policies/preview",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:121"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "previewBuildWorkflow",
       "method": "POST",
       "path": "/builds/{id}/preview",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:90",
-        "web/src/routes/builds.$buildId.tsx:290"
+        "web/src/routes/builds.$buildId.tsx:81"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6092,11 +8160,88 @@
       ]
     },
     {
+      "operation": "provisionDatabaseApplication",
+      "method": "POST",
+      "path": "/databases/{id}/application-provision",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "proxyDatabaseExplorer",
+      "method": "POST",
+      "path": "/database-explorer/http",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:read",
+          "databases:query"
+        ],
+        "prerequisite": "Use the authenticated database explorer. Database writes require its browser approval.",
+        "review": "canonical",
+        "sensitive_fields": [
+          "body"
+        ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "publishAgentPolicy",
+      "method": "POST",
+      "path": "/agent-policies/{id}/publish",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:101"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "publishDatabasePublicEndpoint",
       "method": "POST",
       "path": "/databases/{id}/public-endpoints",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.public-endpoints.tsx:243"
+        "web/src/routes/databases.$databaseId.public-endpoints.tsx:244"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6105,6 +8250,33 @@
         "exposure": "generic",
         "permissions": [
           "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "putActionsCapacity",
+      "method": "PUT",
+      "path": "/settings/actions-capacity",
+      "dashboard_calls": [
+        "web/src/components/actions-capacity-settings.tsx:169"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
         ],
         "prerequisite": "",
         "review": "canonical",
@@ -6122,7 +8294,7 @@
       "method": "PUT",
       "path": "/alarm-settings",
       "dashboard_calls": [
-        "web/src/routes/alarms.settings.tsx:154"
+        "web/src/routes/alarms.settings.tsx:155"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6144,11 +8316,63 @@
       ]
     },
     {
+      "operation": "putAppLogSettings",
+      "method": "PUT",
+      "path": "/settings/app-logs",
+      "dashboard_calls": [
+        "web/src/components/app-log-settings.tsx:72"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "putCustomHostnameSettings",
+      "method": "PUT",
+      "path": "/settings/custom-hostnames",
+      "dashboard_calls": [],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "putDNSProvider",
       "method": "PUT",
       "path": "/dns-providers/{name}",
       "dashboard_calls": [
-        "web/src/components/dns-provider-credential-fields.tsx:374"
+        "web/src/components/dns-provider-credential-fields.tsx:360"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6179,11 +8403,38 @@
       ]
     },
     {
+      "operation": "putInstallationAccess",
+      "method": "PUT",
+      "path": "/installation/access",
+      "dashboard_calls": [
+        "web/src/lib/access-policy.ts:37"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "An installation owner changes network access from a browser session in Settings.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "putInstallationLoginProvider",
       "method": "PUT",
       "path": "/installation/login-providers/{provider}",
       "dashboard_calls": [
-        "web/src/components/login-provider-settings.tsx:193"
+        "web/src/components/login-provider-settings.tsx:215"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6215,7 +8466,7 @@
       "method": "PUT",
       "path": "/installation/smtp",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:152"
+        "web/src/components/smtp-settings.tsx:190"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6233,6 +8484,68 @@
           "clear_password",
           "client_secret",
           "clear_secret"
+        ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "putKubernetesPatchSettings",
+      "method": "PUT",
+      "path": "/settings/kubernetes-patches",
+      "dashboard_calls": [
+        "web/src/components/kubernetes-patch-settings.tsx:50"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "putPrivateEgressBinding",
+      "method": "PUT",
+      "path": "/admin/private-egress-bindings/{name}",
+      "dashboard_calls": [
+        "web/src/components/private-destinations.tsx:186"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": [
+          "credentials",
+          "password",
+          "token",
+          "api_key",
+          "private_key",
+          "client_secret",
+          "secret"
         ]
       },
       "request_media": [
@@ -6278,6 +8591,59 @@
       ]
     },
     {
+      "operation": "putSecurityPolicy",
+      "method": "PUT",
+      "path": "/applications/{id}/security/policy",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:64"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "putSecuritySettings",
+      "method": "PUT",
+      "path": "/security/settings",
+      "dashboard_calls": [
+        "web/src/lib/security.ts:76"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "putTemplateSecret",
       "method": "PUT",
       "path": "/templates/{id}/secrets/{name}",
@@ -6308,7 +8674,7 @@
       "method": "PUT",
       "path": "/secrets/{name}",
       "dashboard_calls": [
-        "web/src/components/application-secrets.tsx:210",
+        "web/src/components/application-secrets.tsx:224",
         "web/src/lib/save-environment.ts:35"
       ],
       "current_interface": "generic scoped invocation",
@@ -6335,7 +8701,7 @@
       "method": "POST",
       "path": "/installation/logs/query",
       "dashboard_calls": [
-        "web/src/components/logs.tsx:83"
+        "web/src/components/logs.tsx:148"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6363,7 +8729,8 @@
       "method": "POST",
       "path": "/applications/{id}/logs/query",
       "dashboard_calls": [
-        "web/src/components/logs.tsx:89"
+        "web/src/components/logs.tsx:154",
+        "web/src/components/logs.tsx:649"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6389,7 +8756,7 @@
       "method": "POST",
       "path": "/databases/{id}/query",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.query.tsx:116"
+        "web/src/routes/databases.$databaseId.query.tsx:117"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -6424,6 +8791,30 @@
         "scope_requirement": "project_credential",
         "prerequisite": "",
         "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "recoverDatabaseMigrationLock",
+      "method": "POST",
+      "path": "/databases/{id}/migration-lock-recover",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "",
         "sensitive_fields": []
       },
       "request_media": [
@@ -6486,7 +8877,7 @@
       "method": "DELETE",
       "path": "/license",
       "dashboard_calls": [
-        "web/src/components/license-settings.tsx:223"
+        "web/src/components/license-settings.tsx:229"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6548,7 +8939,7 @@
       "method": "PUT",
       "path": "/applications/{id}/name",
       "dashboard_calls": [
-        "web/src/components/rename-resource.tsx:174"
+        "web/src/components/rename-resource.tsx:176"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6577,7 +8968,7 @@
       "method": "PUT",
       "path": "/projects/{id}/name",
       "dashboard_calls": [
-        "web/src/components/rename-resource.tsx:183"
+        "web/src/components/rename-resource.tsx:185"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6612,7 +9003,7 @@
       "method": "PUT",
       "path": "/applications/{id}/services/{service}/name",
       "dashboard_calls": [
-        "web/src/components/rename-resource.tsx:167"
+        "web/src/components/rename-resource.tsx:169"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6689,7 +9080,7 @@
       "method": "GET",
       "path": "/applications/{id}/services/{service}/requests/routing",
       "dashboard_calls": [
-        "web/src/components/requests.tsx:450"
+        "web/src/components/requests.tsx:462"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6735,7 +9126,8 @@
       "method": "POST",
       "path": "/databases/{id}/resize",
       "dashboard_calls": [
-        "web/src/components/database-form.tsx:130"
+        "web/src/components/database-clickhouse-access.tsx:70",
+        "web/src/components/database-form.tsx:145"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6761,7 +9153,7 @@
       "method": "POST",
       "path": "/applications/{id}/services/{service}/restart",
       "dashboard_calls": [
-        "web/src/components/service-detail.tsx:1160"
+        "web/src/components/service-detail.tsx:1206"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6787,8 +9179,8 @@
       "method": "POST",
       "path": "/backup-artifacts/{id}/restore",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.recover.tsx:104",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:256"
+        "web/src/routes/databases.$databaseId.recover.tsx:118",
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:338"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6802,6 +9194,32 @@
         "references": {},
         "review": "canonical",
         "scope_requirement": "project_credential",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "resumeDeployment",
+      "method": "POST",
+      "path": "/deployments/{id}/resume",
+      "dashboard_calls": [
+        "web/src/routes/deployments.$deploymentId.tsx:251"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "",
         "sensitive_fields": []
       },
       "request_media": [
@@ -6886,11 +9304,39 @@
       ]
     },
     {
+      "operation": "retryModel",
+      "method": "POST",
+      "path": "/models/{id}/retry",
+      "dashboard_calls": [
+        "web/src/components/model-detail.tsx:302"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "deploy",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "resource": "models",
+        "resource_parameter": "id",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "retryOracleDatabaseSwitchover",
       "method": "POST",
       "path": "/databases/{id}/switchover-retry",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.switchover.tsx:79"
+        "web/src/routes/databases.$databaseId.switchover.tsx:80"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6916,7 +9362,7 @@
       "method": "POST",
       "path": "/deployments/{id}/volume-cleanup",
       "dashboard_calls": [
-        "web/src/routes/deployments.$deploymentId.tsx:259"
+        "web/src/routes/deployments.$deploymentId.tsx:308"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6942,7 +9388,7 @@
       "method": "POST",
       "path": "/databases/{id}/credentials",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.tsx:429"
+        "web/src/routes/databases.$databaseId.tsx:437"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6956,6 +9402,30 @@
         ],
         "prerequisite": "",
         "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "reviewDatabaseApplicationProvisioning",
+      "method": "POST",
+      "path": "/databases/{id}/application-provisioning-plan",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "none",
+        "prerequisite": "",
         "sensitive_fields": []
       },
       "request_media": [
@@ -7023,11 +9493,35 @@
       ]
     },
     {
+      "operation": "reviewDatabaseMigrationLockRecovery",
+      "method": "POST",
+      "path": "/databases/{id}/migration-lock-recovery-plan",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "none",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "reviewDatabasePublicEndpoint",
       "method": "POST",
       "path": "/databases/{id}/public-endpoint-plan",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.public-endpoints.tsx:196"
+        "web/src/routes/databases.$databaseId.public-endpoints.tsx:197"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7053,7 +9547,8 @@
       "method": "POST",
       "path": "/databases/{id}/resize-plan",
       "dashboard_calls": [
-        "web/src/components/database-form.tsx:118"
+        "web/src/components/database-clickhouse-access.tsx:56",
+        "web/src/components/database-form.tsx:133"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7108,8 +9603,8 @@
       "method": "POST",
       "path": "/databases/{id}/restore-plan",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.recover.tsx:94",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:265"
+        "web/src/routes/databases.$databaseId.recover.tsx:105",
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:347"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7162,7 +9657,7 @@
       "path": "/managed-platforms/reviews",
       "dashboard_calls": [
         "web/src/routes/platforms.new.tsx:334",
-        "web/src/routes/platforms.$platformId.delete.tsx:13"
+        "web/src/routes/platforms.$platformId.delete.tsx:45"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7188,7 +9683,7 @@
       "method": "POST",
       "path": "/managed-platform-recovery/reviews",
       "dashboard_calls": [
-        "web/src/components/platform-recovery.tsx:180"
+        "web/src/components/platform-recovery.tsx:182"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7214,7 +9709,7 @@
       "method": "POST",
       "path": "/databases/{id}/switchover-plan",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.switchover.tsx:72"
+        "web/src/routes/databases.$databaseId.switchover.tsx:73"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7236,11 +9731,35 @@
       ]
     },
     {
+      "operation": "reviewServerCleanup",
+      "method": "POST",
+      "path": "/installation/cleanup/review",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the self-hosted installation owner cleanup review.",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "revokeDatabasePublicEndpoint",
       "method": "DELETE",
       "path": "/databases/{id}/public-endpoints/{endpoint}",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.public-endpoints.tsx:280"
+        "web/src/routes/databases.$databaseId.public-endpoints.tsx:281"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7266,7 +9785,7 @@
       "method": "DELETE",
       "path": "/host-access/{user}/{node}",
       "dashboard_calls": [
-        "web/src/routes/settings.host-access.tsx:237"
+        "web/src/routes/settings.host-access.tsx:239"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7292,7 +9811,7 @@
       "method": "DELETE",
       "path": "/auth/sessions/{id}",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:293"
+        "web/src/components/account-settings.tsx:314"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -7310,11 +9829,36 @@
       ]
     },
     {
+      "operation": "revokeInstallationVPNPeer",
+      "method": "DELETE",
+      "path": "/installation/access/vpn-peers/{id}",
+      "dashboard_calls": [
+        "web/src/components/vpn-settings.tsx:223"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "An installation administrator revokes VPN profiles from a browser session in Settings.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "revokeKey",
       "method": "DELETE",
       "path": "/keys/{id}",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:381"
+        "web/src/routes/settings.tsx:458"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7339,7 +9883,7 @@
       "method": "DELETE",
       "path": "/nodes/enrollments/{id}",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:321"
+        "web/src/components/node-controls.tsx:325"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7364,7 +9908,7 @@
       "method": "POST",
       "path": "/applications/{id}/rollback",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.tsx:760"
+        "web/src/components/application-workspace.tsx:202"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -7416,7 +9960,7 @@
       "method": "POST",
       "path": "/keys/{id}/rotate",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:499"
+        "web/src/routes/settings.tsx:599"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7445,7 +9989,7 @@
       "method": "POST",
       "path": "/builds/{id}/run",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:491"
+        "web/src/routes/builds.$buildId.tsx:655"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7456,6 +10000,32 @@
           "deployments:write"
         ],
         "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "saveAgentPolicyDraft",
+      "method": "PUT",
+      "path": "/agent-policies/{id}/draft",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:92"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
         "review": "canonical",
         "sensitive_fields": []
       },
@@ -7524,12 +10094,40 @@
       ]
     },
     {
+      "operation": "setPlatformMigrationVariables",
+      "method": "PUT",
+      "path": "/migrations/{id}/variables",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:469"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+        "sensitive_fields": [
+          "values"
+        ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "setProjectMember",
       "method": "PUT",
       "path": "/projects/{project}/members",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:309",
-        "web/src/components/team-settings.tsx:347"
+        "web/src/components/team-settings.tsx:338",
+        "web/src/components/team-settings.tsx:374"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7599,7 +10197,7 @@
       "method": "PUT",
       "path": "/integrations/slack/channel",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:957"
+        "web/src/components/slack-settings.tsx:881"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7626,7 +10224,7 @@
       "method": "PUT",
       "path": "/integrations/slack/events",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:944"
+        "web/src/components/slack-settings.tsx:868"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7682,7 +10280,7 @@
       "method": "PUT",
       "path": "/teams/{id}/members/{user}",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:211"
+        "web/src/components/team-settings.tsx:261"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7717,7 +10315,7 @@
       "method": "PUT",
       "path": "/teams/{id}/members/{user}/username",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:441"
+        "web/src/components/team-settings.tsx:454"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7760,6 +10358,58 @@
         "permissions": [],
         "prerequisite": "Complete the dedicated identity or protocol flow.",
         "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "simulateAgentPolicy",
+      "method": "POST",
+      "path": "/agent-policies/simulate",
+      "dashboard_calls": [
+        "web/src/lib/agent-policies.ts:125"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin"
+        ],
+        "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "stageApplicationDraft",
+      "method": "PUT",
+      "path": "/applications/{id}/draft",
+      "dashboard_calls": [
+        "web/src/components/deploy-dialog.tsx:414"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
         "sensitive_fields": []
       },
       "request_media": [
@@ -7840,6 +10490,30 @@
       ]
     },
     {
+      "operation": "startPlatformMigration",
+      "method": "POST",
+      "path": "/migrations/{id}/start",
+      "dashboard_calls": [
+        "web/src/routes/applications.migrate.tsx:557"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "startProviderLogin",
       "method": "GET",
       "path": "/auth/oauth/{provider}/start",
@@ -7864,7 +10538,7 @@
       "method": "POST",
       "path": "/applications/{id}/services/{service}/move",
       "dashboard_calls": [
-        "web/src/components/move-service-dialog.tsx:80"
+        "web/src/components/move-service-dialog.tsx:81"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7893,7 +10567,7 @@
       "method": "POST",
       "path": "/applications/{id}/volume-resizes",
       "dashboard_calls": [
-        "web/src/components/volume-resize.tsx:202"
+        "web/src/components/volume-resize.tsx:203"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7986,7 +10660,10 @@
       "operation": "streamLogs",
       "method": "GET",
       "path": "/applications/{id}/logs",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/service-inspector.tsx:396",
+        "web/src/components/application-workspace.tsx:95"
+      ],
       "current_interface": "dedicated workflow",
       "policy": {
         "boundary": "project",
@@ -8008,7 +10685,7 @@
       "method": "POST",
       "path": "/databases/{id}/switchover",
       "dashboard_calls": [
-        "web/src/routes/databases.$databaseId.switchover.tsx:80"
+        "web/src/routes/databases.$databaseId.switchover.tsx:81"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8034,7 +10711,7 @@
       "method": "POST",
       "path": "/registries/{name}/sync",
       "dashboard_calls": [
-        "web/src/components/registry-settings.tsx:105"
+        "web/src/components/registry-settings.tsx:112"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8103,11 +10780,38 @@
       ]
     },
     {
+      "operation": "testActionsCapacity",
+      "method": "POST",
+      "path": "/settings/actions-capacity/{name}/test",
+      "dashboard_calls": [
+        "web/src/components/actions-capacity-settings.tsx:402"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "testBackupDestination",
       "method": "POST",
       "path": "/backup-destinations/{id}/test",
       "dashboard_calls": [
-        "web/src/routes/backups.tsx:431"
+        "web/src/routes/backups.tsx:535"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8135,7 +10839,7 @@
       "method": "POST",
       "path": "/applications/{id}/notifications/{target}/test",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.notifications.tsx:181"
+        "web/src/routes/applications.$applicationId.notifications.tsx:183"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -8159,7 +10863,7 @@
       "method": "POST",
       "path": "/installation/smtp/test",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:90"
+        "web/src/components/smtp-settings.tsx:94"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8182,11 +10886,37 @@
       ]
     },
     {
+      "operation": "testServiceBinding",
+      "method": "POST",
+      "path": "/applications/{id}/services/{service}/bindings/{variable}/test",
+      "dashboard_calls": [
+        "web/src/components/binding-connection-test.tsx:95"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "review": "canonical",
+        "prerequisite": "",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "testSlack",
       "method": "POST",
       "path": "/integrations/slack/test",
       "dashboard_calls": [
-        "web/src/components/slack-settings.tsx:322"
+        "web/src/components/slack-settings.tsx:303"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8213,7 +10943,7 @@
       "method": "PUT",
       "path": "/backup-destinations/{id}",
       "dashboard_calls": [
-        "web/src/components/backup-destination-form.tsx:134"
+        "web/src/components/backup-destination-form.tsx:111"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8242,7 +10972,7 @@
       "method": "PUT",
       "path": "/backup-schedules/{id}",
       "dashboard_calls": [
-        "web/src/components/backup-schedule-form.tsx:76"
+        "web/src/components/backup-schedule-form.tsx:107"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8273,7 +11003,7 @@
       "method": "PUT",
       "path": "/roles/{role}",
       "dashboard_calls": [
-        "web/src/components/pro-access.tsx:190"
+        "web/src/components/pro-access.tsx:192"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8308,7 +11038,7 @@
       "method": "PUT",
       "path": "/applications/{id}/notifications/{target}",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.notifications.tsx:156"
+        "web/src/routes/applications.$applicationId.notifications.tsx:158"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -8332,7 +11062,7 @@
       "method": "PUT",
       "path": "/git/connections/{id}",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:397"
+        "web/src/components/git-connections.tsx:432"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8366,7 +11096,7 @@
       "method": "PUT",
       "path": "/organization/security",
       "dashboard_calls": [
-        "web/src/components/pro-access.tsx:366"
+        "web/src/components/pro-access.tsx:378"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8425,7 +11155,7 @@
       "method": "PUT",
       "path": "/registries/{name}",
       "dashboard_calls": [
-        "web/src/components/registry-settings.tsx:254"
+        "web/src/components/registry-settings.tsx:261"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8451,7 +11181,7 @@
       "method": "PUT",
       "path": "/builds/{id}",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:429"
+        "web/src/components/build-form.tsx:444"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8480,7 +11210,7 @@
       "method": "PATCH",
       "path": "/users/{id}",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:1054"
+        "web/src/components/team-settings.tsx:1108"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8515,7 +11245,7 @@
       "method": "PUT",
       "path": "/virtual-networks/{name}",
       "dashboard_calls": [
-        "web/src/components/virtual-network-form.tsx:165"
+        "web/src/components/virtual-network-form.tsx:206"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8618,7 +11348,7 @@
       "method": "POST",
       "path": "/applications/{id}/domains/{hostname}/verify",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:430"
+        "web/src/routes/applications.$applicationId.domains.tsx:481"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8666,7 +11396,7 @@
       "method": "POST",
       "path": "/auth/mfa/verify",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:83"
+        "web/src/components/account-settings.tsx:104"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -8690,7 +11420,7 @@
       "method": "POST",
       "path": "/applications/{id}/volume-resizes/{resize}/{action}",
       "dashboard_calls": [
-        "web/src/components/volume-resize.tsx:232"
+        "web/src/components/volume-resize.tsx:233"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {

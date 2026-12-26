@@ -106,8 +106,12 @@ func (s *Store) CheckFactorRemovalTx(ctx context.Context, tx pgx.Tx, p Principal
 // A previously enabled security restriction survives expiry. A downgrade must
 // never silently weaken authentication. Administrators can disable it explicitly.
 func (s *Store) MFARequired(ctx context.Context) (bool, error) {
+	return mfaRequired(ctx, s.Pool)
+}
+
+func mfaRequired(ctx context.Context, q rowQuerier) (bool, error) {
 	var required bool
-	err := s.Pool.QueryRow(ctx, "SELECT require_mfa FROM organization_security WHERE singleton").Scan(&required)
+	err := q.QueryRow(ctx, "SELECT require_mfa FROM organization_security WHERE singleton").Scan(&required)
 	return required, err
 }
 

@@ -17378,6 +17378,1204 @@
         "summary": "Close the MCP session."
       }
     },
+    "/models/catalog": {
+      "get": {
+        "operationId": "listModelCatalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "List catalog models with a fit check for this installation."
+      }
+    },
+    "/models": {
+      "get": {
+        "operationId": "listModels",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Model"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "List model deployments."
+      },
+      "post": {
+        "operationId": "deployModel",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request": {
+                    "$ref": "#/components/schemas/ModelRequest"
+                  },
+                  "plan_digest": {
+                    "type": "string"
+                  },
+                  "acknowledge_unknown_fit": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "request",
+                  "plan_digest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "deploy",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Deploy a reviewed catalog model."
+      }
+    },
+    "/models/plan": {
+      "post": {
+        "operationId": "planModel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRequest"
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Review a model deployment and its fit check."
+      }
+    },
+    "/models/{id}": {
+      "get": {
+        "operationId": "getModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Read a model deployment and its status."
+      },
+      "delete": {
+        "operationId": "deleteModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm_name": {
+                    "type": "string"
+                  },
+                  "weights": {
+                    "type": "string",
+                    "enum": [
+                      "keep",
+                      "delete"
+                    ]
+                  }
+                },
+                "required": [
+                  "confirm_name",
+                  "weights"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Stop a model and keep or delete its weights."
+      }
+    },
+    "/models/{id}/plan": {
+      "post": {
+        "operationId": "planModelChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "context": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Review a changed or restarted model deployment."
+      }
+    },
+    "/models/{id}/deploy": {
+      "post": {
+        "operationId": "deployModelChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "context": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "plan_digest": {
+                    "type": "string"
+                  },
+                  "acknowledge_unknown_fit": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "plan_digest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "deploy",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Deploy a reviewed model change."
+      }
+    },
+    "/models/{id}/retry": {
+      "post": {
+        "operationId": "retryModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accept_digest": {
+                    "type": "string",
+                    "description": "Approve this changed upstream manifest digest before retrying."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "deploy",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Retry a failed model deployment."
+      }
+    },
+    "/models/{id}/connections": {
+      "get": {
+        "operationId": "listModelConnections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ModelConnection"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "List applications connected to a model."
+      }
+    },
+    "/models/{id}/connection-plan": {
+      "post": {
+        "operationId": "planModelConnection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnectionPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelConnectionRequest"
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "references": {
+            "application_id": "applications"
+          },
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Review connecting or disconnecting an application."
+      }
+    },
+    "/models/{id}/connect": {
+      "post": {
+        "operationId": "connectModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "$ref": "#/components/schemas/ModelConnectionRequest"
+                  },
+                  "plan_digest": {
+                    "type": "string"
+                  },
+                  "confirm_application": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "plan_digest",
+                  "confirm_application"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "deploy",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "references": {
+            "application_id": "applications"
+          },
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Apply a reviewed model connection."
+      }
+    },
+    "/models/{id}/keys": {
+      "get": {
+        "operationId": "listModelKeys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ModelKey"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "List access keys for a model."
+      },
+      "post": {
+        "operationId": "createModelKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelKeyCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "requests_per_minute": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "credentials",
+          "credential_required": true,
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write",
+            "agent:credentials"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Create a model access key."
+      }
+    },
+    "/models/{id}/keys/{key_id}": {
+      "delete": {
+        "operationId": "deleteModelKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "resource": "models",
+          "resource_parameter": "id",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Revoke a model access key."
+      }
+    },
+    "/model-gateway": {
+      "get": {
+        "operationId": "getModelGateway",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelGateway"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Read the model gateway."
+      }
+    },
+    "/model-gateway/plan": {
+      "post": {
+        "operationId": "planModelGateway",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelGatewayPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "public": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "public"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "installation",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Review model gateway settings."
+      }
+    },
+    "/model-gateway/deploy": {
+      "post": {
+        "operationId": "deployModelGateway",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelGateway"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "public": {
+                    "type": "boolean"
+                  },
+                  "plan_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "public",
+                  "plan_digest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "installation",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Deploy reviewed model gateway settings."
+      }
+    },
     "/applications/{id}/logs/query": {
       "post": {
         "operationId": "queryLogs",
@@ -27941,6 +29139,17 @@
             "maximum": 3600,
             "description": "Seconds the ingress waits for this service to answer or send more data before closing the request, instead of the installation default of 30. For streaming and slow APIs. Requires public with a port; serverless services use serverless.request_timeout_seconds."
           },
+          "public_paths": {
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^/[A-Za-z0-9._~/-]*$"
+            },
+            "description": "Exact paths the ingress routes to this service, on every public hostname. Other paths are not routed. Omit it to route every path. Requires public."
+          },
           "readiness": {
             "$ref": "#/components/schemas/Readiness"
           },
@@ -37204,11 +38413,23 @@
           },
           "external_database_revision": {
             "type": "integer"
+          },
+          "model_gateway": {
+            "type": "string",
+            "enum": [
+              "url",
+              "key"
+            ],
+            "description": "Resolve this variable to the model gateway address or to this application's gateway key."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gateway model names this key may call. Used with model_gateway = \"key\"."
           }
         },
-        "required": [
-          "protocol"
-        ],
         "additionalProperties": false
       },
       "HTTPEndpoint": {
@@ -41745,6 +42966,1034 @@
           "commit_sha",
           "provider",
           "repository"
+        ],
+        "additionalProperties": false
+      },
+      "ModelFit": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "fits",
+              "does_not_fit",
+              "unknown"
+            ]
+          },
+          "accelerator": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "gpu"
+            ]
+          },
+          "node": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_memory_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available_memory_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "required_vram_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available_vram_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "required_disk_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available_disk_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gpu_product": {
+            "type": "string"
+          },
+          "weights_cached": {
+            "type": "boolean"
+          },
+          "performance": {
+            "type": "object",
+            "properties": {
+              "class": {
+                "type": "string",
+                "enum": [
+                  "cpu",
+                  "gpu",
+                  "unknown"
+                ]
+              },
+              "low_tokens_per_second": {
+                "type": "integer"
+              },
+              "high_tokens_per_second": {
+                "type": "integer"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "class",
+              "low_tokens_per_second",
+              "high_tokens_per_second",
+              "note"
+            ],
+            "additionalProperties": false
+          },
+          "suggestion": {
+            "type": "object",
+            "properties": {
+              "catalog_id": {
+                "type": "string"
+              },
+              "quant": {
+                "type": "string"
+              },
+              "context": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "accelerator": {
+                "type": "string",
+                "enum": [
+                  "cpu",
+                  "gpu"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "verdict",
+          "accelerator",
+          "node",
+          "reasons",
+          "warnings",
+          "required_memory_bytes",
+          "available_memory_bytes",
+          "required_vram_bytes",
+          "available_vram_bytes",
+          "required_disk_bytes",
+          "available_disk_bytes",
+          "weights_cached",
+          "performance"
+        ],
+        "additionalProperties": false
+      },
+      "ModelCatalogQuant": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "download_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "minimum_ram_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "minimum_vram_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fit": {
+            "$ref": "#/components/schemas/ModelFit"
+          }
+        },
+        "required": [
+          "name",
+          "reference",
+          "digest",
+          "download_bytes",
+          "minimum_ram_bytes",
+          "minimum_vram_bytes"
+        ],
+        "additionalProperties": false
+      },
+      "ModelCatalogEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "embedding"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "license_url": {
+            "type": "string"
+          },
+          "context_length": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "default_context": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "gpu_recommended": {
+            "type": "boolean"
+          },
+          "default_quant": {
+            "type": "string"
+          },
+          "quants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCatalogQuant"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "family",
+          "kind",
+          "description",
+          "parameters",
+          "license",
+          "license_url",
+          "context_length",
+          "default_context",
+          "contexts",
+          "gpu_recommended",
+          "default_quant",
+          "quants"
+        ],
+        "additionalProperties": false
+      },
+      "ModelCatalog": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCatalogEntry"
+            }
+          },
+          "gateway_status": {
+            "type": "string",
+            "enum": [
+              "absent",
+              "deploying",
+              "ready",
+              "error"
+            ]
+          },
+          "inventory_available": {
+            "type": "boolean",
+            "description": "False when Kubernetes could not be read; entries then carry no fit."
+          }
+        },
+        "required": [
+          "version",
+          "items",
+          "gateway_status",
+          "inventory_available"
+        ],
+        "additionalProperties": false
+      },
+      "ModelSelection": {
+        "type": "object",
+        "properties": {
+          "catalog_id": {
+            "type": "string"
+          },
+          "quant": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "embedding"
+            ]
+          },
+          "context": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accelerator": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "gpu"
+            ]
+          },
+          "node": {
+            "type": "string"
+          },
+          "volume_gib": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memory_mib": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cpu_request": {
+            "type": "string"
+          },
+          "cpu_limit": {
+            "type": "string"
+          },
+          "download_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size of the approved download."
+          }
+        },
+        "required": [
+          "catalog_id",
+          "quant",
+          "reference",
+          "digest",
+          "kind",
+          "context",
+          "accelerator",
+          "node",
+          "volume_gib",
+          "memory_mib",
+          "cpu_request",
+          "cpu_limit"
+        ],
+        "additionalProperties": false
+      },
+      "ModelProgress": {
+        "type": "object",
+        "properties": {
+          "completed_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "completed_bytes",
+          "total_bytes"
+        ],
+        "additionalProperties": false
+      },
+      "Model": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "application_id": {
+            "type": "string"
+          },
+          "application": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "desired": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped",
+              "deleted"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "deploying",
+              "downloading",
+              "loading",
+              "publishing",
+              "ready",
+              "error",
+              "stopping",
+              "stopped",
+              "deleting",
+              "deleted"
+            ]
+          },
+          "error_code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "upstream_digest": {
+            "type": "string",
+            "description": "The manifest digest the registry has now. Set only while error_code is upstream_changed."
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ModelProgress"
+          },
+          "weights_cached": {
+            "type": "boolean"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "internal_url": {
+            "type": "string",
+            "description": "OpenAI-compatible base URL for applications in this installation."
+          },
+          "public_url": {
+            "type": "string",
+            "description": "OpenAI-compatible base URL on the internet, when an administrator enabled it."
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "environment",
+          "name",
+          "application_id",
+          "application",
+          "engine",
+          "selection",
+          "desired",
+          "revision",
+          "status",
+          "progress",
+          "weights_cached",
+          "published",
+          "attempts",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ModelRequest": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$"
+          },
+          "catalog_id": {
+            "type": "string"
+          },
+          "quant": {
+            "type": "string"
+          },
+          "context": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accelerator": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "cpu",
+              "gpu"
+            ]
+          },
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "name",
+          "catalog_id",
+          "quant"
+        ],
+        "additionalProperties": false
+      },
+      "ModelEffect": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "workload",
+              "volume",
+              "gateway",
+              "route",
+              "domain",
+              "key",
+              "environment"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "keep",
+              "delete"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "action",
+          "name",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "ModelPlan": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/Spec"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "last_release_failed": {
+            "type": "boolean",
+            "description": "The latest release of this application failed. A plan without changes then still retries it when deployed."
+          },
+          "resource_profiles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "CPURequest": {
+                  "type": "string"
+                },
+                "CPULimit": {
+                  "type": "string"
+                },
+                "MemoryRequest": {
+                  "type": "string"
+                },
+                "MemoryLimit": {
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "draft_revision": {
+            "type": "integer"
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceBuild"
+            },
+            "maxProperties": 20,
+            "description": "Per-service CI source assertions, atomically retained with the release. Requires exact digest-pinned images. Not independently verified attestations."
+          },
+          "request": {
+            "$ref": "#/components/schemas/ModelRequest"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "fit": {
+            "$ref": "#/components/schemas/ModelFit"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelEffect"
+            }
+          },
+          "plan_digest": {
+            "type": "string",
+            "description": "Send this back unchanged. Deployment is refused if the plan would now differ."
+          }
+        },
+        "required": [
+          "application_id",
+          "expected_revision",
+          "spec",
+          "changes",
+          "warnings",
+          "request",
+          "selection",
+          "fit",
+          "effects",
+          "plan_digest"
+        ],
+        "additionalProperties": false
+      },
+      "ModelConnectionRequest": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "disconnect": {
+            "type": "boolean"
+          },
+          "url_variable": {
+            "type": "string"
+          },
+          "key_variable": {
+            "type": "string"
+          },
+          "model_variable": {
+            "type": "string",
+            "description": "Optional plain variable that receives the model name."
+          }
+        },
+        "required": [
+          "application_id",
+          "service"
+        ],
+        "additionalProperties": false
+      },
+      "ModelConnectionPlan": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "application_id": {
+            "type": "string"
+          },
+          "application_name": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "service": {
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/Spec"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelEffect"
+            }
+          },
+          "plan_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "model_name",
+          "application_id",
+          "application_name",
+          "expected_revision",
+          "service",
+          "spec",
+          "changes",
+          "warnings",
+          "effects",
+          "plan_digest"
+        ],
+        "additionalProperties": false
+      },
+      "ModelConnection": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string"
+          },
+          "application_name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "application_id",
+          "application_name",
+          "project",
+          "environment",
+          "service",
+          "variables"
+        ],
+        "additionalProperties": false
+      },
+      "ModelKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "application",
+              "access"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "application_id": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requests_per_minute": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "models",
+          "requests_per_minute",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "ModelKeyCreated": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ModelKey"
+          },
+          "value": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Shown once."
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "ModelGateway": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "absent",
+              "deploying",
+              "ready",
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "internal_url": {
+            "type": "string"
+          },
+          "public_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "public",
+          "status",
+          "version",
+          "internal_url"
+        ],
+        "additionalProperties": false
+      },
+      "ModelGatewayPlan": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/Spec"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "last_release_failed": {
+            "type": "boolean",
+            "description": "The latest release of this application failed. A plan without changes then still retries it when deployed."
+          },
+          "resource_profiles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "CPURequest": {
+                  "type": "string"
+                },
+                "CPULimit": {
+                  "type": "string"
+                },
+                "MemoryRequest": {
+                  "type": "string"
+                },
+                "MemoryLimit": {
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "draft_revision": {
+            "type": "integer"
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceBuild"
+            },
+            "maxProperties": 20,
+            "description": "Per-service CI source assertions, atomically retained with the release. Requires exact digest-pinned images. Not independently verified attestations."
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelEffect"
+            }
+          },
+          "plan_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "expected_revision",
+          "spec",
+          "changes",
+          "warnings",
+          "public",
+          "effects",
+          "plan_digest"
         ],
         "additionalProperties": false
       },

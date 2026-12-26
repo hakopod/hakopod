@@ -24,6 +24,8 @@ export const allowed = [
   /^external-databases(?:\/[a-f0-9]{32}(?:\/(?:connections|trust|connection-plan|connect))?)?$/,
   /^external-database-operations\/[a-f0-9]{32}$/,
   /^databases(?:\/[a-f0-9]{32}(?:\/(?:operations|connections|trust|metrics|failures|query|query-capabilities|credentials|resize-plan|resize-retry-plan|resize-retry|resize|restore-plan|connection-plan|connect|inspect|switchover-plan|switchover|switchover-retry|application-provisioning-plan|application-provision|migration-lock-recovery-plan|migration-lock-recover|public-endpoint-capabilities|public-endpoint-plan|public-endpoints(?:\/[a-f0-9]{32})?))?)?$/,
+  /^models(?:\/(?:catalog|plan|[a-f0-9]{32}(?:\/(?:plan|deploy|retry|connections|connection-plan|connect|keys(?:\/[a-f0-9]{32})?))?))?$/,
+  /^model-gateway(?:\/(?:plan|deploy))?$/,
   /^database-operations\/[a-f0-9]{32}$/,
   /^database-(?:application-provisioning|migration-lock-recovery)-operations\/[a-f0-9]{32}$/,
   /^databases\/[a-f0-9]{32}\/private-access$/,

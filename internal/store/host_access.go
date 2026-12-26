@@ -53,8 +53,8 @@ func (p Principal) CanHostTerminal(node string) bool {
 	}
 	return false
 }
-func (s *Store) hostPermissions(ctx context.Context, id string) ([]HostPermission, error) {
-	rows, err := s.Pool.Query(ctx, "SELECT node,permission FROM host_access WHERE identity_id=$1 AND expires_at>now() ORDER BY node LIMIT 100", id)
+func hostPermissions(ctx context.Context, q rowQuerier, id string) ([]HostPermission, error) {
+	rows, err := q.Query(ctx, "SELECT node,permission FROM host_access WHERE identity_id=$1 AND expires_at>now() ORDER BY node LIMIT 100", id)
 	if err != nil {
 		return nil, err
 	}

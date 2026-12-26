@@ -64,6 +64,8 @@ type Store struct {
 	// Read-only runtime checks run for every acceptance path, including source
 	// sync and rollback. Reconciliation repeats checks before changing workloads.
 	ValidateDeployment func(context.Context, Application, spec.Application) error
+	// ModelKeySecret seals gateway keys; set once at startup.
+	ModelKeySecret []byte
 	// Trusted embedding/test configuration; never supplied by a request.
 	LicenseVerifier *license.Verifier
 }
@@ -380,25 +382,34 @@ func (s *Store) Bootstrap(ctx context.Context, name string) (string, error) {
 	}
 	return raw, nil
 }
-func (s *Store) principal(ctx context.Context, keyID string) (Principal, []byte, error) {
+
+// rowQuerier is the pool or a transaction. A caller that holds a transaction
+// passes it, because waiting for a second connection can block forever when
+// every connection is held that way.
+type rowQuerier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func (s *Store) principal(ctx context.Context, q rowQuerier, keyID string) (Principal, []byte, error) {
 	var p Principal
 	var digest []byte
-	err := s.Pool.QueryRow(ctx, `SELECT i.id,i.name,i.admin,k.id,k.project,k.environment,k.application,k.permissions,i.project,i.environment,i.permissions,k.digest,COALESCE(i.email,''),i.owner,k.kind,i.avatar_style,i.avatar_seed,i.profile_revision,(k.mfa_verified AND (i.totp_secret IS NOT NULL OR EXISTS(SELECT 1 FROM passkeys WHERE identity_id=i.id))) FROM api_keys k JOIN identities i ON i.id=k.identity_id WHERE k.id=$1 AND k.revoked_at IS NULL AND (k.expires_at>now() OR (k.never_expires AND k.kind='machine' AND (k.admin_never_expires OR EXISTS(SELECT 1 FROM automation_key_scopes s WHERE s.key_id=k.id)))) AND NOT i.disabled`, keyID).Scan(&p.ID, &p.Name, &p.Admin, &p.KeyID, &p.Project, &p.Environment, &p.Application, &p.Permissions, &p.IdentityProject, &p.IdentityEnvironment, &p.IdentityPermissions, &digest, &p.Email, &p.Owner, &p.CredentialType, &p.AvatarStyle, &p.AvatarSeed, &p.ProfileRevision, &p.MFAVerified)
+	err := q.QueryRow(ctx, `SELECT i.id,i.name,i.admin,k.id,k.project,k.environment,k.application,k.permissions,i.project,i.environment,i.permissions,k.digest,COALESCE(i.email,''),i.owner,k.kind,i.avatar_style,i.avatar_seed,i.profile_revision,(k.mfa_verified AND (i.totp_secret IS NOT NULL OR EXISTS(SELECT 1 FROM passkeys WHERE identity_id=i.id))) FROM api_keys k JOIN identities i ON i.id=k.identity_id WHERE k.id=$1 AND k.revoked_at IS NULL AND (k.expires_at>now() OR (k.never_expires AND k.kind='machine' AND (k.admin_never_expires OR EXISTS(SELECT 1 FROM automation_key_scopes s WHERE s.key_id=k.id)))) AND NOT i.disabled`, keyID).Scan(&p.ID, &p.Name, &p.Admin, &p.KeyID, &p.Project, &p.Environment, &p.Application, &p.Permissions, &p.IdentityProject, &p.IdentityEnvironment, &p.IdentityPermissions, &digest, &p.Email, &p.Owner, &p.CredentialType, &p.AvatarStyle, &p.AvatarSeed, &p.ProfileRevision, &p.MFAVerified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, nil, ErrUnauthorized
 	}
 	if err == nil && p.Email != "" {
-		p.ProjectRoles, err = s.projectRoles(ctx, p.ID)
+		p.ProjectRoles, err = s.projectRoles(ctx, q, p.ID)
 	}
 	if err == nil && p.IsHuman() {
 		p.AvatarURL = AvatarURL(p.AvatarStyle, p.AvatarSeed, p.ID)
 	}
 	if err == nil && p.Email != "" && (p.CredentialType == "browser" || p.CredentialType == "cli" || p.CredentialType == "machine") {
-		p.HostPermissions, err = s.hostPermissions(ctx, p.ID)
+		p.HostPermissions, err = hostPermissions(ctx, q, p.ID)
 	}
 	if err == nil && p.IsHuman() {
 		var required bool
-		required, err = s.MFARequired(ctx)
+		required, err = mfaRequired(ctx, q)
 		p.MFARequired = required && !p.MFAVerified
 	}
 	return p, digest, err
@@ -408,7 +419,7 @@ func (s *Store) Authenticate(ctx context.Context, raw string) (Principal, error)
 	if len(parts) != 3 || (parts[0] != "hp" && parts[0] != "hs") || len(parts[1]) != 32 || len(parts[2]) != 64 {
 		return Principal{}, ErrUnauthorized
 	}
-	p, digest, err := s.principal(ctx, parts[1])
+	p, digest, err := s.principal(ctx, s.Pool, parts[1])
 	if err != nil {
 		return p, err
 	}
@@ -426,7 +437,7 @@ func (s *Store) Authenticate(ctx context.Context, raw string) (Principal, error)
 	return p, err
 }
 func (s *Store) Reauthorize(ctx context.Context, keyID, project, environment, app string) error {
-	p, _, err := s.principal(ctx, keyID)
+	p, _, err := s.principal(ctx, s.Pool, keyID)
 	if err != nil {
 		return err
 	}
@@ -436,7 +447,7 @@ func (s *Store) Reauthorize(ctx context.Context, keyID, project, environment, ap
 	return nil
 }
 func (s *Store) KeyPrincipal(ctx context.Context, keyID string) (Principal, error) {
-	p, _, err := s.principal(ctx, keyID)
+	p, _, err := s.principal(ctx, s.Pool, keyID)
 	return p, err
 }
 func (s *Store) CreateKey(ctx context.Context, p Principal, in KeyInput) (Key, string, error) {

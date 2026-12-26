@@ -112,7 +112,13 @@ func (w *Worker) Run(ctx context.Context) {
 			}
 		}
 	}()
-	for i := 0; i < n; i++ {
+	// The extra lane takes only the model gateway's short deployments. A model
+	// engine can hold every other lane for many minutes while its image downloads.
+	for i := 0; i <= n; i++ {
+		next := w.Store.Claim
+		if i == n {
+			next = w.Store.ClaimModelGateway
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -122,7 +128,7 @@ func (w *Worker) Run(ctx context.Context) {
 				if ctx.Err() != nil {
 					return
 				}
-				claim, err := w.Store.Claim(ctx)
+				claim, err := next(ctx)
 				if err != nil && ctx.Err() == nil {
 					slog.Warn("durable work temporarily unavailable")
 				}
@@ -645,7 +651,7 @@ func (w *Worker) renewCertificates(parent context.Context, runtime Runtime, a st
 			}
 		}
 		for _, b := range a.Spec.Services[name].Bindings {
-			needsMaintenance = needsMaintenance || b.ManagedDatabase != "" || b.ExternalDatabase != "" || b.Password != nil
+			needsMaintenance = needsMaintenance || b.ManagedDatabase != "" || b.ExternalDatabase != "" || b.Password != nil || b.ModelGateway != ""
 		}
 		if len(a.Spec.Services[name].PrivateEgress) > 0 {
 			needsMaintenance = true

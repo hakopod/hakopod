@@ -102,12 +102,13 @@ func (p Principal) CanManageProject(project string) bool {
 	}
 	return false
 }
-func (s *Store) projectRoles(ctx context.Context, id string) ([]ProjectRole, error) {
-	status, err := s.LicenseStatus(ctx)
+func (s *Store) projectRoles(ctx context.Context, q rowQuerier, id string) ([]ProjectRole, error) {
+	record, err := readLicense(ctx, q, "")
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT project,'admin' AS role FROM personal_workspaces WHERE identity_id=$1 UNION SELECT project,role FROM project_members WHERE identity_id=$1 AND $3 UNION SELECT pt.project,pt.role FROM project_teams pt JOIN team_members tm ON tm.team_id=pt.team_id WHERE tm.identity_id=$1 AND $2 AND $3 ORDER BY project,role LIMIT 400`, id, licenseAllows(status, "teams"), licenseAllows(status, "project_rbac"))
+	status := s.licenseStatus(record)
+	rows, err := q.Query(ctx, `SELECT project,'admin' AS role FROM personal_workspaces WHERE identity_id=$1 UNION SELECT project,role FROM project_members WHERE identity_id=$1 AND $3 UNION SELECT pt.project,pt.role FROM project_teams pt JOIN team_members tm ON tm.team_id=pt.team_id WHERE tm.identity_id=$1 AND $2 AND $3 ORDER BY project,role LIMIT 400`, id, licenseAllows(status, "teams"), licenseAllows(status, "project_rbac"))
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func (s *Store) projectRoles(ctx context.Context, id string) ([]ProjectRole, err
 	}
 	rows.Close()
 	if licenseAllows(status, "custom_roles") {
-		roles, err := s.Pool.Query(ctx, "SELECT id,name,permissions FROM custom_roles LIMIT 100")
+		roles, err := q.Query(ctx, "SELECT id,name,permissions FROM custom_roles LIMIT 100")
 		if err != nil {
 			return nil, err
 		}

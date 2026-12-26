@@ -379,7 +379,7 @@ func preflight(ctx context.Context, r RequestFunc, s Scope, o Operation, p map[s
 		}
 	}
 	if resource == "" { // Collections and named scoped resources need explicit scope on the canonical request.
-		if o.Path == "/applications" || o.Path == "/databases" || o.Path == "/external-databases" || o.Path == "/managed-platforms" || o.Path == "/builds" || o.Path == "/virtual-networks" || o.Path == "/dns-providers" || o.Path == "/registries" || o.Path == "/secrets" || o.Path == "/alarms" || o.Path == "/alarm-settings" || o.Path == "/requests" || o.Path == "/storage/retained" || o.Path == "/placement/nodes" || o.Path == "/database-placement/nodes" || o.Path == "/actions/capabilities" || o.Path == "/cloud/capabilities" || strings.HasPrefix(o.Path, "/virtual-networks/") || strings.HasPrefix(o.Path, "/registries/") || strings.HasPrefix(o.Path, "/dns-providers/") || strings.HasPrefix(o.Path, "/secrets/") {
+		if o.Path == "/applications" || o.Path == "/databases" || o.Path == "/external-databases" || o.Path == "/models" || o.Path == "/managed-platforms" || o.Path == "/builds" || o.Path == "/virtual-networks" || o.Path == "/dns-providers" || o.Path == "/registries" || o.Path == "/secrets" || o.Path == "/alarms" || o.Path == "/alarm-settings" || o.Path == "/requests" || o.Path == "/storage/retained" || o.Path == "/placement/nodes" || o.Path == "/database-placement/nodes" || o.Path == "/actions/capabilities" || o.Path == "/cloud/capabilities" || strings.HasPrefix(o.Path, "/virtual-networks/") || strings.HasPrefix(o.Path, "/registries/") || strings.HasPrefix(o.Path, "/dns-providers/") || strings.HasPrefix(o.Path, "/secrets/") {
 			q.Set("project", s.Project)
 			q.Set("environment", s.Environment)
 		}
