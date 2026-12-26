@@ -1,0 +1,169 @@
+/* Models: download progress, catalog cards and the review tables. */
+.model-progress {
+  @apply h-1.5 w-full overflow-hidden rounded-full;
+  background: var(--surface-3);
+}
+.model-progress > span {
+  @apply block h-full rounded-full;
+  background: var(--state);
+  transition: width 300ms ease-out;
+}
+/* No total yet: a still, partial fill says "working" without claiming a percentage. */
+.model-progress[data-indeterminate] > span {
+  @apply w-1/3 opacity-50;
+  animation: model-progress 1.6s ease-in-out infinite alternate;
+}
+@keyframes model-progress {
+  to {
+    transform: translateX(200%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-progress > span {
+    transition: none;
+  }
+  .model-progress[data-indeterminate] > span {
+    animation: none;
+  }
+}
+
+.model-catalog {
+  @apply m-0 grid list-none grid-cols-1 gap-3 p-0;
+  @variant lg {
+    @apply grid-cols-2;
+  }
+  @variant 2xl {
+    @apply grid-cols-3;
+  }
+}
+.model-catalog > .model-catalog-card {
+  @apply grid min-w-0 content-between gap-3;
+  border-color: var(--hairline);
+}
+html[data-edition] .model-catalog-card h2 {
+  @apply m-0;
+  font-size: var(--type-card-size);
+  line-height: var(--type-card-line);
+}
+.model-quants {
+  @apply m-0 grid list-none p-0;
+}
+.model-quants > li {
+  @apply flex min-w-0 items-center justify-between gap-3 py-2;
+  border-top: 1px solid var(--hairline);
+}
+.model-quants > li:last-child {
+  @apply pb-0;
+}
+.model-quants .button {
+  @apply shrink-0;
+}
+
+.model-fit-table th,
+.model-fit-table td {
+  @apply h-auto px-3 py-2 text-left font-normal;
+}
+.model-fit-table :is(th, td):first-child {
+  @apply pl-0;
+}
+.model-fit-table thead th {
+  background: transparent;
+}
+.model-fit-table tbody :is(th, td) {
+  @apply border-b-0;
+}
+.model-fit-table tbody tr + tr {
+  border-top: 1px solid var(--hairline);
+}
+.model-fit-table tbody tr:hover {
+  background: transparent;
+}
+
+.model-effects {
+  @apply m-0 grid list-none p-0;
+}
+.model-effects > li {
+  @apply grid min-w-0 gap-3 py-2;
+  grid-template-columns: 4rem minmax(0, 1fr);
+}
+.model-effects > li + li {
+  border-top: 1px solid var(--hairline);
+}
+.model-effects strong {
+  @apply font-normal;
+  overflow-wrap: anywhere;
+}
+.model-effects small {
+  @apply block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* The heading divider reaches the viewport edges, as on pages with a shared heading. */
+.model-workspace > .app-workspace-head {
+  @apply -mx-4 border-b border-border px-4;
+  @variant sm {
+    @apply -mx-6 px-6;
+  }
+}
+@media (max-width: 899px) {
+  /* A lone overflow menu stays beside the name instead of taking its own row. */
+  .model-workspace > .app-workspace-head:has(.app-workspace-actions > :only-child) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'scope scope'
+      'title actions'
+      'meta meta';
+    & > .app-workspace-actions {
+      margin-top: var(--space-1);
+    }
+  }
+}
+
+@media (max-width: 639px) {
+  /* The shared row leaves 44px for an icon; Disconnect is a text button. */
+  .model-connection-rows .resource-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+}
+.model-key-rows {
+  --resource-row-meta: 176px;
+}
+.model-endpoint-rows {
+  --resource-row-meta: 0px;
+}
+.model-endpoint-rows .resource-row {
+  grid-template-areas: 'identity actions';
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+.model-endpoint-rows :is(.resource-row-status, .resource-row-meta) {
+  @apply hidden;
+}
+.model-example {
+  @apply min-w-0 overflow-hidden;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+.model-example > div {
+  @apply flex items-center justify-between gap-3 py-1 pr-1 pl-3 text-xs;
+  color: var(--muted);
+}
+.model-example pre {
+  @apply m-0 overflow-x-auto px-3 pt-1 pb-3 text-xs;
+}
+
+.model-text-link {
+  @apply inline-flex items-center gap-1 underline underline-offset-2;
+}
+/* Links that are only text still offer a 24px target to a finger. */
+@media (max-width: 639px), (pointer: coarse) {
+  .model-text-link,
+  .model-workspace .app-workspace-scope a,
+  .hako-form-page .config-details > summary {
+    @apply min-h-6;
+  }
+  .model-workspace .app-workspace-scope a {
+    @apply inline-flex items-center;
+  }
+}

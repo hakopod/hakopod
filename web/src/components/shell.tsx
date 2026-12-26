@@ -1,4 +1,5 @@
 import { useDatabase } from '../lib/databases'
+import { useModel } from '../lib/models'
 import { useManagedPlatform } from '../lib/managed-platforms'
 import AccountSettings from './account-settings'
 import { Brand, brandLabel } from './brand'
@@ -219,6 +220,8 @@ function Workspace({
   const database = useDatabase(databasePath)
   const platformPath = /^\/platforms\/([a-f0-9]{32})(?:\/|$)/.exec(location.pathname)?.[1] || ''
   const platform = useManagedPlatform(platformPath)
+  const modelPath = /^\/models\/([a-f0-9]{32})(?:\/|$)/.exec(location.pathname)?.[1]
+  const model = useModel(modelPath)
   const buildPath = /^\/builds\/([^/]+)/.exec(location.pathname)?.[1]
   const buildId = buildPath && buildPath !== 'new' ? buildPath : undefined
   const build = useQuery({
@@ -355,7 +358,7 @@ function Workspace({
   try {
     routeProject = projectPath ? decodeURIComponent(projectPath[1]) : ''
   } catch {}
-  const scopedListPage = /^\/(?:databases(?:\/(?:new|import))?|platforms(?:\/new(?:\/[^/]+)?)?)$/.test(location.pathname)
+  const scopedListPage = /^\/(?:databases(?:\/(?:new|import))?|platforms(?:\/new(?:\/[^/]+)?)?|models(?:\/(?:new|catalog))?)$/.test(location.pathname)
   const routeScope = (scopedListPage || location.pathname === '/settings/keys/new')
     ? resolveProjectRouteScope(
         projects.data?.items,
@@ -365,8 +368,12 @@ function Workspace({
     : projectPath
       ? resolveProjectRouteScope(projects.data?.items, routeProject, location.search.environment)
       : undefined
-  const resourcePage = Boolean(applicationId || deploymentId || buildId || databasePath || platformPath)
-  const resourceData = platformPath
+  const resourcePage = Boolean(applicationId || deploymentId || buildId || databasePath || platformPath || modelPath)
+  const resourceData = modelPath
+    ? model.isError
+      ? undefined
+      : model.data
+    : platformPath
     ? platform.isError
       ? undefined
       : platform.data
@@ -418,6 +425,7 @@ function Workspace({
     { to: '/templates', icon: 'box', label: 'Catalog' },
     { to: '/builds', icon: 'branch', label: 'Builds' },
     { to: '/databases', search: { project, environment }, icon: 'database', label: 'Databases' },
+    { to: '/models', search: { project, environment }, icon: 'cpu', label: 'Models' },
     { to: '/networks', icon: 'network', label: 'Networks' },
     { to: '/requests', icon: 'activity', label: 'Requests' },
     { to: '/infrastructure', icon: 'server', label: 'Infrastructure' },

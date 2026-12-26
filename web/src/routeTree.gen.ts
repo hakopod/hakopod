@@ -16,6 +16,7 @@ import { Route as BackupsRouteImport } from './routes/backups'
 import { Route as BuildsRouteImport } from './routes/builds'
 import { Route as DatabasesRouteImport } from './routes/databases'
 import { Route as InfrastructureRouteImport } from './routes/infrastructure'
+import { Route as ModelsRouteImport } from './routes/models'
 import { Route as NetworksRouteImport } from './routes/networks'
 import { Route as PlatformsRouteImport } from './routes/platforms'
 import { Route as RequestsRouteImport } from './routes/requests'
@@ -47,6 +48,10 @@ import { Route as LoginOnboardingRouteImport } from './routes/login.onboarding'
 import { Route as LoginResetRouteImport } from './routes/login.reset'
 import { Route as LoginSignupRouteImport } from './routes/login.signup'
 import { Route as LoginVerifyRouteImport } from './routes/login.verify'
+import { Route as ModelsModelIdRouteImport } from './routes/models.$modelId'
+import { Route as ModelsCatalogRouteImport } from './routes/models.catalog'
+import { Route as ModelsGatewayRouteImport } from './routes/models.gateway'
+import { Route as ModelsNewRouteImport } from './routes/models.new'
 import { Route as NetworksNetworkNameRouteImport } from './routes/networks.$networkName'
 import { Route as NetworksNewRouteImport } from './routes/networks.new'
 import { Route as PlatformsPlatformIdRouteImport } from './routes/platforms.$platformId'
@@ -83,6 +88,8 @@ import { Route as DatabasesExternalExternalDatabaseIdRouteImport } from './route
 import { Route as DatabasesExternalNewRouteImport } from './routes/databases.external.new'
 import { Route as InfrastructureRegistriesNameRouteImport } from './routes/infrastructure.registries.$name'
 import { Route as InfrastructureRegistriesNewRouteImport } from './routes/infrastructure.registries.new'
+import { Route as ModelsModelIdConnectRouteImport } from './routes/models.$modelId.connect'
+import { Route as ModelsModelIdContextRouteImport } from './routes/models.$modelId.context'
 import { Route as NetworksNetworkNameConnectRouteImport } from './routes/networks.$networkName.connect'
 import { Route as PlatformsPlatformIdBackupRouteImport } from './routes/platforms.$platformId.backup'
 import { Route as PlatformsPlatformIdConfigureRouteImport } from './routes/platforms.$platformId.configure'
@@ -153,6 +160,11 @@ const DatabasesRoute = DatabasesRouteImport.update({
 const InfrastructureRoute = InfrastructureRouteImport.update({
   id: '/infrastructure',
   path: '/infrastructure',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModelsRoute = ModelsRouteImport.update({
+  id: '/models',
+  path: '/models',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NetworksRoute = NetworksRouteImport.update({
@@ -310,6 +322,26 @@ const LoginVerifyRoute = LoginVerifyRouteImport.update({
   id: '/login/verify',
   path: '/login/verify',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ModelsModelIdRoute = ModelsModelIdRouteImport.update({
+  id: '/$modelId',
+  path: '/$modelId',
+  getParentRoute: () => ModelsRoute,
+} as any)
+const ModelsCatalogRoute = ModelsCatalogRouteImport.update({
+  id: '/catalog',
+  path: '/catalog',
+  getParentRoute: () => ModelsRoute,
+} as any)
+const ModelsGatewayRoute = ModelsGatewayRouteImport.update({
+  id: '/gateway',
+  path: '/gateway',
+  getParentRoute: () => ModelsRoute,
+} as any)
+const ModelsNewRoute = ModelsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => ModelsRoute,
 } as any)
 const NetworksNetworkNameRoute = NetworksNetworkNameRouteImport.update({
   id: '/$networkName',
@@ -510,6 +542,16 @@ const InfrastructureRegistriesNewRoute =
     path: '/registries/new',
     getParentRoute: () => InfrastructureRoute,
   } as any)
+const ModelsModelIdConnectRoute = ModelsModelIdConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => ModelsModelIdRoute,
+} as any)
+const ModelsModelIdContextRoute = ModelsModelIdContextRouteImport.update({
+  id: '/context',
+  path: '/context',
+  getParentRoute: () => ModelsModelIdRoute,
+} as any)
 const NetworksNetworkNameConnectRoute =
   NetworksNetworkNameConnectRouteImport.update({
     id: '/connect',
@@ -725,6 +767,7 @@ export interface FileRoutesByFullPath {
   '/builds': typeof BuildsRouteWithChildren
   '/databases': typeof DatabasesRouteWithChildren
   '/infrastructure': typeof InfrastructureRouteWithChildren
+  '/models': typeof ModelsRouteWithChildren
   '/networks': typeof NetworksRouteWithChildren
   '/platforms': typeof PlatformsRouteWithChildren
   '/requests': typeof RequestsRoute
@@ -756,6 +799,10 @@ export interface FileRoutesByFullPath {
   '/login/reset': typeof LoginResetRoute
   '/login/signup': typeof LoginSignupRoute
   '/login/verify': typeof LoginVerifyRoute
+  '/models/$modelId': typeof ModelsModelIdRouteWithChildren
+  '/models/catalog': typeof ModelsCatalogRoute
+  '/models/gateway': typeof ModelsGatewayRoute
+  '/models/new': typeof ModelsNewRoute
   '/networks/$networkName': typeof NetworksNetworkNameRouteWithChildren
   '/networks/new': typeof NetworksNewRoute
   '/platforms/$platformId': typeof PlatformsPlatformIdRouteWithChildren
@@ -792,6 +839,8 @@ export interface FileRoutesByFullPath {
   '/databases/external/new': typeof DatabasesExternalNewRoute
   '/infrastructure/registries/$name': typeof InfrastructureRegistriesNameRoute
   '/infrastructure/registries/new': typeof InfrastructureRegistriesNewRoute
+  '/models/$modelId/connect': typeof ModelsModelIdConnectRoute
+  '/models/$modelId/context': typeof ModelsModelIdContextRoute
   '/networks/$networkName/connect': typeof NetworksNetworkNameConnectRoute
   '/platforms/$platformId/backup': typeof PlatformsPlatformIdBackupRoute
   '/platforms/$platformId/configure': typeof PlatformsPlatformIdConfigureRouteWithChildren
@@ -837,6 +886,7 @@ export interface FileRoutesByTo {
   '/builds': typeof BuildsRouteWithChildren
   '/databases': typeof DatabasesRouteWithChildren
   '/infrastructure': typeof InfrastructureRouteWithChildren
+  '/models': typeof ModelsRouteWithChildren
   '/networks': typeof NetworksRouteWithChildren
   '/platforms': typeof PlatformsRouteWithChildren
   '/requests': typeof RequestsRoute
@@ -868,6 +918,10 @@ export interface FileRoutesByTo {
   '/login/reset': typeof LoginResetRoute
   '/login/signup': typeof LoginSignupRoute
   '/login/verify': typeof LoginVerifyRoute
+  '/models/$modelId': typeof ModelsModelIdRouteWithChildren
+  '/models/catalog': typeof ModelsCatalogRoute
+  '/models/gateway': typeof ModelsGatewayRoute
+  '/models/new': typeof ModelsNewRoute
   '/networks/$networkName': typeof NetworksNetworkNameRouteWithChildren
   '/networks/new': typeof NetworksNewRoute
   '/platforms/$platformId': typeof PlatformsPlatformIdRouteWithChildren
@@ -904,6 +958,8 @@ export interface FileRoutesByTo {
   '/databases/external/new': typeof DatabasesExternalNewRoute
   '/infrastructure/registries/$name': typeof InfrastructureRegistriesNameRoute
   '/infrastructure/registries/new': typeof InfrastructureRegistriesNewRoute
+  '/models/$modelId/connect': typeof ModelsModelIdConnectRoute
+  '/models/$modelId/context': typeof ModelsModelIdContextRoute
   '/networks/$networkName/connect': typeof NetworksNetworkNameConnectRoute
   '/platforms/$platformId/backup': typeof PlatformsPlatformIdBackupRoute
   '/platforms/$platformId/configure': typeof PlatformsPlatformIdConfigureRouteWithChildren
@@ -950,6 +1006,7 @@ export interface FileRoutesById {
   '/builds': typeof BuildsRouteWithChildren
   '/databases': typeof DatabasesRouteWithChildren
   '/infrastructure': typeof InfrastructureRouteWithChildren
+  '/models': typeof ModelsRouteWithChildren
   '/networks': typeof NetworksRouteWithChildren
   '/platforms': typeof PlatformsRouteWithChildren
   '/requests': typeof RequestsRoute
@@ -981,6 +1038,10 @@ export interface FileRoutesById {
   '/login/reset': typeof LoginResetRoute
   '/login/signup': typeof LoginSignupRoute
   '/login/verify': typeof LoginVerifyRoute
+  '/models/$modelId': typeof ModelsModelIdRouteWithChildren
+  '/models/catalog': typeof ModelsCatalogRoute
+  '/models/gateway': typeof ModelsGatewayRoute
+  '/models/new': typeof ModelsNewRoute
   '/networks/$networkName': typeof NetworksNetworkNameRouteWithChildren
   '/networks/new': typeof NetworksNewRoute
   '/platforms/$platformId': typeof PlatformsPlatformIdRouteWithChildren
@@ -1017,6 +1078,8 @@ export interface FileRoutesById {
   '/databases/external/new': typeof DatabasesExternalNewRoute
   '/infrastructure/registries/$name': typeof InfrastructureRegistriesNameRoute
   '/infrastructure/registries/new': typeof InfrastructureRegistriesNewRoute
+  '/models/$modelId/connect': typeof ModelsModelIdConnectRoute
+  '/models/$modelId/context': typeof ModelsModelIdContextRoute
   '/networks/$networkName/connect': typeof NetworksNetworkNameConnectRoute
   '/platforms/$platformId/backup': typeof PlatformsPlatformIdBackupRoute
   '/platforms/$platformId/configure': typeof PlatformsPlatformIdConfigureRouteWithChildren
@@ -1064,6 +1127,7 @@ export interface FileRouteTypes {
     | '/builds'
     | '/databases'
     | '/infrastructure'
+    | '/models'
     | '/networks'
     | '/platforms'
     | '/requests'
@@ -1095,6 +1159,10 @@ export interface FileRouteTypes {
     | '/login/reset'
     | '/login/signup'
     | '/login/verify'
+    | '/models/$modelId'
+    | '/models/catalog'
+    | '/models/gateway'
+    | '/models/new'
     | '/networks/$networkName'
     | '/networks/new'
     | '/platforms/$platformId'
@@ -1131,6 +1199,8 @@ export interface FileRouteTypes {
     | '/databases/external/new'
     | '/infrastructure/registries/$name'
     | '/infrastructure/registries/new'
+    | '/models/$modelId/connect'
+    | '/models/$modelId/context'
     | '/networks/$networkName/connect'
     | '/platforms/$platformId/backup'
     | '/platforms/$platformId/configure'
@@ -1176,6 +1246,7 @@ export interface FileRouteTypes {
     | '/builds'
     | '/databases'
     | '/infrastructure'
+    | '/models'
     | '/networks'
     | '/platforms'
     | '/requests'
@@ -1207,6 +1278,10 @@ export interface FileRouteTypes {
     | '/login/reset'
     | '/login/signup'
     | '/login/verify'
+    | '/models/$modelId'
+    | '/models/catalog'
+    | '/models/gateway'
+    | '/models/new'
     | '/networks/$networkName'
     | '/networks/new'
     | '/platforms/$platformId'
@@ -1243,6 +1318,8 @@ export interface FileRouteTypes {
     | '/databases/external/new'
     | '/infrastructure/registries/$name'
     | '/infrastructure/registries/new'
+    | '/models/$modelId/connect'
+    | '/models/$modelId/context'
     | '/networks/$networkName/connect'
     | '/platforms/$platformId/backup'
     | '/platforms/$platformId/configure'
@@ -1288,6 +1365,7 @@ export interface FileRouteTypes {
     | '/builds'
     | '/databases'
     | '/infrastructure'
+    | '/models'
     | '/networks'
     | '/platforms'
     | '/requests'
@@ -1319,6 +1397,10 @@ export interface FileRouteTypes {
     | '/login/reset'
     | '/login/signup'
     | '/login/verify'
+    | '/models/$modelId'
+    | '/models/catalog'
+    | '/models/gateway'
+    | '/models/new'
     | '/networks/$networkName'
     | '/networks/new'
     | '/platforms/$platformId'
@@ -1355,6 +1437,8 @@ export interface FileRouteTypes {
     | '/databases/external/new'
     | '/infrastructure/registries/$name'
     | '/infrastructure/registries/new'
+    | '/models/$modelId/connect'
+    | '/models/$modelId/context'
     | '/networks/$networkName/connect'
     | '/platforms/$platformId/backup'
     | '/platforms/$platformId/configure'
@@ -1401,6 +1485,7 @@ export interface RootRouteChildren {
   BuildsRoute: typeof BuildsRouteWithChildren
   DatabasesRoute: typeof DatabasesRouteWithChildren
   InfrastructureRoute: typeof InfrastructureRouteWithChildren
+  ModelsRoute: typeof ModelsRouteWithChildren
   NetworksRoute: typeof NetworksRouteWithChildren
   PlatformsRoute: typeof PlatformsRouteWithChildren
   RequestsRoute: typeof RequestsRoute
@@ -1476,6 +1561,13 @@ declare module '@tanstack/react-router' {
       path: '/infrastructure'
       fullPath: '/infrastructure'
       preLoaderRoute: typeof InfrastructureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/models': {
+      id: '/models'
+      path: '/models'
+      fullPath: '/models'
+      preLoaderRoute: typeof ModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/networks': {
@@ -1694,6 +1786,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/login/verify'
       preLoaderRoute: typeof LoginVerifyRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/models/$modelId': {
+      id: '/models/$modelId'
+      path: '/$modelId'
+      fullPath: '/models/$modelId'
+      preLoaderRoute: typeof ModelsModelIdRouteImport
+      parentRoute: typeof ModelsRoute
+    }
+    '/models/catalog': {
+      id: '/models/catalog'
+      path: '/catalog'
+      fullPath: '/models/catalog'
+      preLoaderRoute: typeof ModelsCatalogRouteImport
+      parentRoute: typeof ModelsRoute
+    }
+    '/models/gateway': {
+      id: '/models/gateway'
+      path: '/gateway'
+      fullPath: '/models/gateway'
+      preLoaderRoute: typeof ModelsGatewayRouteImport
+      parentRoute: typeof ModelsRoute
+    }
+    '/models/new': {
+      id: '/models/new'
+      path: '/new'
+      fullPath: '/models/new'
+      preLoaderRoute: typeof ModelsNewRouteImport
+      parentRoute: typeof ModelsRoute
     }
     '/networks/$networkName': {
       id: '/networks/$networkName'
@@ -1946,6 +2066,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/infrastructure/registries/new'
       preLoaderRoute: typeof InfrastructureRegistriesNewRouteImport
       parentRoute: typeof InfrastructureRoute
+    }
+    '/models/$modelId/connect': {
+      id: '/models/$modelId/connect'
+      path: '/connect'
+      fullPath: '/models/$modelId/connect'
+      preLoaderRoute: typeof ModelsModelIdConnectRouteImport
+      parentRoute: typeof ModelsModelIdRoute
+    }
+    '/models/$modelId/context': {
+      id: '/models/$modelId/context'
+      path: '/context'
+      fullPath: '/models/$modelId/context'
+      preLoaderRoute: typeof ModelsModelIdContextRouteImport
+      parentRoute: typeof ModelsModelIdRoute
     }
     '/networks/$networkName/connect': {
       id: '/networks/$networkName/connect'
@@ -2352,6 +2486,37 @@ const InfrastructureRouteWithChildren = InfrastructureRoute._addFileChildren(
   InfrastructureRouteChildren,
 )
 
+interface ModelsModelIdRouteChildren {
+  ModelsModelIdConnectRoute: typeof ModelsModelIdConnectRoute
+  ModelsModelIdContextRoute: typeof ModelsModelIdContextRoute
+}
+
+const ModelsModelIdRouteChildren: ModelsModelIdRouteChildren = {
+  ModelsModelIdConnectRoute: ModelsModelIdConnectRoute,
+  ModelsModelIdContextRoute: ModelsModelIdContextRoute,
+}
+
+const ModelsModelIdRouteWithChildren = ModelsModelIdRoute._addFileChildren(
+  ModelsModelIdRouteChildren,
+)
+
+interface ModelsRouteChildren {
+  ModelsModelIdRoute: typeof ModelsModelIdRouteWithChildren
+  ModelsCatalogRoute: typeof ModelsCatalogRoute
+  ModelsGatewayRoute: typeof ModelsGatewayRoute
+  ModelsNewRoute: typeof ModelsNewRoute
+}
+
+const ModelsRouteChildren: ModelsRouteChildren = {
+  ModelsModelIdRoute: ModelsModelIdRouteWithChildren,
+  ModelsCatalogRoute: ModelsCatalogRoute,
+  ModelsGatewayRoute: ModelsGatewayRoute,
+  ModelsNewRoute: ModelsNewRoute,
+}
+
+const ModelsRouteWithChildren =
+  ModelsRoute._addFileChildren(ModelsRouteChildren)
+
 interface NetworksNetworkNameRouteChildren {
   NetworksNetworkNameConnectRoute: typeof NetworksNetworkNameConnectRoute
 }
@@ -2588,6 +2753,7 @@ const rootRouteChildren: RootRouteChildren = {
   BuildsRoute: BuildsRouteWithChildren,
   DatabasesRoute: DatabasesRouteWithChildren,
   InfrastructureRoute: InfrastructureRouteWithChildren,
+  ModelsRoute: ModelsRouteWithChildren,
   NetworksRoute: NetworksRouteWithChildren,
   PlatformsRoute: PlatformsRouteWithChildren,
   RequestsRoute: RequestsRoute,

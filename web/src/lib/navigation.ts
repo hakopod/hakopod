@@ -80,6 +80,15 @@ export function parentNavigation(
       ? { to: `/databases/${parts[1]}`, label: 'Back to database', search: databaseScope }
       : { to: '/databases', label: 'Back to databases', search: databaseScope }
   }
+  if (parts[0] === 'models' && parts[1]) {
+    const modelScope: Record<string, string> = scope?.project
+      ? { project: scope.project, environment: scope.environment }
+      : {}
+    if (parts[2]) return { to: `/models/${parts[1]}`, label: 'Back to model', search: modelScope }
+    return parts[1] === 'new'
+      ? { to: '/models/catalog', label: 'Back to model catalog', search: modelScope }
+      : { to: '/models', label: 'Back to models', search: modelScope }
+  }
   if (parts[0] === 'platforms' && parts[1]) {
     const platformScope: Record<string, string> = scope?.project
       ? { project: scope.project, environment: scope.environment }

@@ -35,21 +35,21 @@ html.light {
   --card-shadow: 0 1px 2px rgb(24 24 27 / 4%), 0 1px 3px rgb(24 24 27 / 5%);
 }
 /* Light actions: ink primary, white secondary with a hairline, as in the reference design. */
-html.light .button-primary {
+html.light .button-primary:where(:not(:disabled)) {
   background: var(--foreground);
   color: #ffffff;
 }
-html.light .button-primary:hover {
+html.light .button-primary:hover:where(:not(:disabled)) {
   background: #2e2e33;
   filter: none;
 }
-html.light .button-secondary {
+html.light .button-secondary:where(:not(:disabled)) {
   border-color: var(--hairline);
   background: var(--card);
   color: var(--foreground);
   box-shadow: 0 1px 2px rgb(24 24 27 / 4%);
 }
-html.light .button-secondary:hover {
+html.light .button-secondary:hover:where(:not(:disabled)) {
   background: var(--surface-2);
 }
 html.light

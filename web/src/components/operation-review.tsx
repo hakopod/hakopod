@@ -85,6 +85,7 @@ export function DiscardPrompt({
 /** Copy control that says which value it copied, for screen readers as well as sight. */
 export function CopyValue({ value, what }: { value: string; what: string }) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timeout.current), [])
   return (
@@ -98,18 +99,20 @@ export function CopyValue({ value, what }: { value: string; what: string }) {
           try {
             await navigator.clipboard.writeText(value)
             clearTimeout(timeout.current)
+            setFailed(false)
             setCopied(true)
             timeout.current = setTimeout(() => setCopied(false), 2400)
           } catch {
             setCopied(false)
+            setFailed(true)
           }
         }}
       >
         <Icon name={copied ? 'check' : 'copy'} size={14} />
         {copied ? 'Copied' : 'Copy'}
       </Button>
-      <span className="copy-value-status" role="status">
-        {copied ? `Copied ${what}` : ''}
+      <span className={failed ? 'copy-value-failed' : 'copy-value-status'} role="status">
+        {failed ? 'Could not copy. Select the text instead.' : copied ? `Copied ${what}` : ''}
       </span>
     </span>
   )
