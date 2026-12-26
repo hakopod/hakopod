@@ -257,6 +257,7 @@ func DatabaseObject(d database.Resource) (*unstructured.Unstructured, error) {
 			spec["TLS"] = map[string]any{"ca": "ca.crt", "cert": "tls.crt", "key": "tls.key", "secret": map[string]any{"secretName": "database-tls"}}
 		}
 		if d.Spec.Mode == "standalone" {
+			setRedisProbes(spec)
 			spec["securityContext"] = map[string]any{"runAsUser": int64(1000), "runAsNonRoot": true, "allowPrivilegeEscalation": false, "capabilities": map[string]any{"drop": []any{"ALL"}}}
 			if d.Spec.TLSRequired() {
 				spec["redisConfig"] = map[string]any{"additionalRedisConfig": "database-security"}
@@ -275,6 +276,9 @@ func DatabaseObject(d database.Resource) (*unstructured.Unstructured, error) {
 			spec["persistenceEnabled"] = true
 			spec["redisLeader"] = map[string]any{"replicas": int64(d.Spec.Shards)}
 			spec["redisFollower"] = map[string]any{"replicas": int64(d.Spec.Shards * d.Spec.Replicas)}
+			for _, role := range []string{"redisLeader", "redisFollower"} {
+				setRedisProbes(spec[role].(map[string]any)) // role-scoped, like redisConfig below
+			}
 			if d.Spec.TLSRequired() {
 				// Cluster configuration is role-scoped in the operator CRD. A
 				// top-level redisConfig is silently pruned by Kubernetes.
@@ -289,6 +293,16 @@ func DatabaseObject(d database.Resource) (*unstructured.Unstructured, error) {
 		labels[k] = v
 	}
 	return &unstructured.Unstructured{Object: map[string]any{"apiVersion": gvr.Group + "/" + gvr.Version, "kind": kind, "metadata": map[string]any{"name": "database", "namespace": DatabaseNamespace(d.ID), "labels": labels, "annotations": map[string]any{"hakopod.io/database-revision": strconv.FormatInt(d.Revision, 10)}}, "spec": spec}}, nil
+}
+
+// setRedisProbes gives a slow server time to answer. The operator adds the
+// command, which starts a shell and a TLS client, but leaves Kubernetes' one
+// second limit and three attempts. A short stall of the whole server then
+// restarts a healthy Redis, and restarting makes the stall longer. Liveness now
+// needs about a minute of failures. Readiness still stops traffic sooner.
+func setRedisProbes(spec map[string]any) {
+	spec["livenessProbe"] = map[string]any{"periodSeconds": int64(10), "timeoutSeconds": int64(5), "failureThreshold": int64(6)}
+	spec["readinessProbe"] = map[string]any{"periodSeconds": int64(10), "timeoutSeconds": int64(5), "failureThreshold": int64(3)}
 }
 
 // ApplyDatabase writes only this database's namespace, credentials and controller

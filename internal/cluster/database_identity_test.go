@@ -141,6 +141,24 @@ func TestRedisTLSControllerPolicyAndManifest(t *testing.T) {
 		if spec["TLS"] == nil {
 			t.Fatal("required security missing from controller object")
 		}
+		probed := []map[string]any{spec}
+		if mode != "standalone" {
+			probed = []map[string]any{spec["redisLeader"].(map[string]any), spec["redisFollower"].(map[string]any)}
+			if spec["livenessProbe"] != nil {
+				t.Fatal("cluster has probes the operator would drop")
+			}
+		}
+		for _, owner := range probed {
+			for name, failures := range map[string]int64{"livenessProbe": 6, "readinessProbe": 3} {
+				probe, _ := owner[name].(map[string]any)
+				if probe["timeoutSeconds"] != int64(5) || probe["periodSeconds"] != int64(10) || probe["failureThreshold"] != failures {
+					t.Fatalf("%s %s = %v", mode, name, probe)
+				}
+				if probe["exec"] != nil {
+					t.Fatal("the operator supplies the command")
+				}
+			}
+		}
 		if mode == "standalone" {
 			if spec["redisConfig"].(map[string]any)["additionalRedisConfig"] != "database-security" {
 				t.Fatal("standalone security config missing")
