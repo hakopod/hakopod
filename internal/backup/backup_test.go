@@ -13,11 +13,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"filippo.io/age"
 )
 
 func testDestination(t *testing.T) (Destination, Credentials, []byte) {
 	t.Helper()
-	id, recipient, err := NewEncryptionIdentity("")
+	return testDestinationWithKey(t, "")
+}
+
+func testDestinationWithKey(t *testing.T, identity string) (Destination, Credentials, []byte) {
+	t.Helper()
+	id, recipient, err := NewEncryptionIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,8 +203,53 @@ func (r *testRepository) MarkBackupArtifactDeleted(context.Context, string) erro
 func (r *testRepository) ClaimBackupArtifactDeletion(context.Context, string) (bool, error) {
 	return true, nil
 }
-func TestEncryptedBackupRestoreAndCorruptionBeforeMutation(t *testing.T) {
+func TestNewDestinationKeysArePostQuantumAndOldKeysStayValid(t *testing.T) {
+	identity, recipient, err := NewEncryptionIdentity("")
+	if err != nil || !strings.HasPrefix(identity, "AGE-SECRET-KEY-PQ-1") || !strings.HasPrefix(recipient, "age1pq1") {
+		t.Fatalf("generated key is not hybrid: %s %v", recipient, err)
+	}
+	if err = (DestinationInput{Name: "test", Endpoint: "https://s3.example.com", Region: "us-east-1", Bucket: "test-bucket", EncryptionIdentity: identity}).Validate(); err != nil {
+		t.Fatal("a generated key cannot be supplied again", err)
+	}
+	classic := classicIdentity(t)
+	for _, supplied := range []string{identity, classic} {
+		if got, _, err := NewEncryptionIdentity(supplied); err != nil || got != supplied {
+			t.Fatal("supplied key was not kept", err)
+		}
+	}
+	for _, bad := range []string{identity[:len(identity)-1], classic[:len(classic)-1], recipient, strings.ToLower(classic), "secret-value"} {
+		_, _, err := NewEncryptionIdentity(bad)
+		if !errors.Is(err, ErrInput) {
+			t.Fatal("invalid key accepted", err)
+		}
+		if strings.Contains(err.Error(), bad) {
+			t.Fatal("error repeats the supplied key")
+		}
+	}
 	d, _, key := testDestination(t)
+	d.EncryptionRecipient = recipient
+	if _, err = OpenCredentials(key, d); err == nil {
+		t.Fatal("another key's recipient was accepted")
+	}
+}
+
+func classicIdentity(t *testing.T) string {
+	t.Helper()
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key.String()
+}
+
+func TestEncryptedBackupRestoreAndCorruptionBeforeMutation(t *testing.T) {
+	// The header names the key type, so a backup cannot quietly use the old one.
+	t.Run("hybrid", func(t *testing.T) { testEncryptedBackupRestore(t, "", "-> mlkem768x25519 ") })
+	t.Run("x25519", func(t *testing.T) { testEncryptedBackupRestore(t, classicIdentity(t), "-> X25519 ") })
+}
+
+func testEncryptedBackupRestore(t *testing.T, identity, stanza string) {
+	d, _, key := testDestinationWithKey(t, identity)
 	runtime := &testRuntime{data: "PGDMP" + strings.Repeat("database row with binary \x00 content\n", 2000)}
 	objects := &testObjects{}
 	repo := &testRepository{destination: d}
@@ -210,6 +262,9 @@ func TestEncryptedBackupRestoreAndCorruptionBeforeMutation(t *testing.T) {
 	}
 	if bytes.Contains(objects.data, []byte("database row")) {
 		t.Fatal("backup stored without encryption")
+	}
+	if header, _, _ := bytes.Cut(objects.data, []byte("\n--- ")); bytes.Count(header, []byte("\n-> ")) != 1 || !bytes.Contains(header, []byte("\n"+stanza)) {
+		t.Fatalf("unexpected encryption header: %q", header)
 	}
 	repo.artifact = *a
 	restore := Job{Kind: "restore", DestinationID: d.ID, ArtifactID: a.ID, Target: &Target{Source: Source{Kind: "database", Engine: "postgresql", Database: "hp_restore_12345678901234567890"}}}

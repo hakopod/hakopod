@@ -37,9 +37,34 @@ the persistent authentication encryption key and a destination-specific AEAD
 context. Public responses contain a credential reference and age recipient,
 never stored secrets. A generated age **recovery key is returned once** during
 destination creation. Save it in a separate password manager or restricted file.
-An existing age X25519 identity can instead be supplied on creation. Keep the
+An existing age identity can instead be supplied on creation, either hybrid
+(`AGE-SECRET-KEY-PQ-1…`) or X25519 (`AGE-SECRET-KEY-1…`). Keep the
 original authentication encryption key and installer configuration separately,
 especially for management-database recovery.
+
+### Post-quantum encryption
+
+A backup can be copied today and kept until a quantum computer can break the key
+that protects it. New destinations therefore get a **hybrid** age key, which
+combines ML-KEM-768 with X25519. An attacker has to break both. Its public
+recipient starts with `age1pq1`.
+
+- **Destinations created before this change keep their X25519 key**, and their
+  recipient starts with `age1` but not `age1pq1`. Their backups and restores work as
+  before. The key is part of the destination, so to move to a hybrid key, create a
+  new destination and point your schedules at it. A different prefix in the same
+  bucket is enough. Keep the old destination and its recovery key for as long as
+  you need its backups. A schedule that you move counts its older backups too, so
+  they are deleted as new ones reach its retention limit.
+- **A backup that someone already copied stays at risk.** Encrypting new backups
+  with a hybrid key does not change the old ones. Delete old backups you no longer
+  need.
+- **Offline recovery needs age 1.3.0 or newer** for a hybrid key. Older versions
+  cannot read it.
+- **An older Hakopod release cannot use a destination with a hybrid key.** Keep that
+  in mind before you go back to an earlier release.
+- ClickHouse backups are written by the ClickHouse server and are not encrypted by
+  Hakopod, with either kind of key.
 
 Destination endpoints, buckets, prefixes and encryption identities are immutable
 so an edit cannot silently redirect old artifacts. Credential/name changes use
@@ -225,8 +250,8 @@ can contain work and credentials that were later cancelled or revoked.
 
 For offline recovery, download the encrypted object and its manifest using the
 provider's official client. Compare the object's SHA-256 with the manifest,
-decrypt with `age --decrypt --identity /private/recovery-key.txt` into a private
-file, and wait for age to succeed before invoking a restore tool. Use `umask 077`
+decrypt with `age --decrypt --identity /private/recovery-key.txt` (age 1.3.0 or
+newer for a key that starts with `AGE-SECRET-KEY-PQ-1`) into a private file, and wait for age to succeed before invoking a restore tool. Use `umask 077`
 and a new empty database. Keep the plaintext file protected and remove it after
 recovery. Do not pipe an unverified encrypted stream directly into a database.
 
