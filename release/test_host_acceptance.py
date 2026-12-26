@@ -76,8 +76,25 @@ class HostEvidenceTests(unittest.TestCase):
 
     def test_unrelated_failure_cannot_prove_database_rejection(self):
         result = subprocess.CompletedProcess([], 1, '', 'apt-get update failed')
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, 'apt-get update failed'):
             MODULE['require_rejection'](result, 'requires an empty public schema', False)
+
+    def test_rejection_reason_never_publishes_a_database_url(self):
+        result = subprocess.CompletedProcess([], 1, '', 'failed for postgresql://admin:hunter2@db/app')
+        with self.assertRaises(RuntimeError) as raised:
+            MODULE['require_rejection'](result, 'requires an empty public schema', False)
+        self.assertNotIn('hunter2', str(raised.exception))
+
+    def test_a_port_held_by_the_runner_is_named(self):
+        busy = 'LISTEN 0 4096 127.0.0.2:443 0.0.0.0:* users:(("outbound-proxy",pid=1808,fd=4))\n'
+        with self.assertRaisesRegex(RuntimeError, r'127\.0\.0\.2:443 by outbound-proxy.*rerun this job'):
+            MODULE['require_free_ports'](busy)
+        with self.assertRaisesRegex(RuntimeError, r'\[::\]:80 by an unknown process'):
+            MODULE['require_free_ports']('LISTEN 0 511 [::]:80 [::]:*\n')
+
+    def test_ports_hakopod_does_not_need_are_ignored(self):
+        MODULE['require_free_ports']('LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n'
+                                     'LISTEN 0 128 127.0.0.1:4430 0.0.0.0:*\n\n')
 
     def test_rejection_requires_expected_diagnostic_and_no_mutation(self):
         result = subprocess.CompletedProcess([], 1, '', 'requires an empty public schema')
