@@ -268,6 +268,21 @@ func (c *Client) databaseRedisConnection(ctx context.Context, namespace, name st
 	return database.NewRedisWire(conn), closeStream, nil
 }
 
+// redisStreamCommand names the source address. Without one, BusyBox nc binds the
+// wildcard address before it connects, and gVisor releases before 20261109.0
+// never free such a port (google/gvisor#16102). Health checks then used up every
+// port of a sandboxed pod within days, and only a new pod could recover.
+func redisStreamCommand(host, podIP string) ([]string, error) {
+	source := podIP
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		source = host
+	}
+	if net.ParseIP(source) == nil {
+		return nil, fmt.Errorf("Redis transport target has no address")
+	}
+	return []string{"nc", "-s", source, host, "6379"}, nil
+}
+
 func (c *Client) databaseRedisStream(ctx context.Context, namespace, name string, uid types.UID, host string) (net.Conn, func(), error) {
 	noop := func() {}
 	pod, err := c.kube.CoreV1().Pods(namespace).Get(ctx, name, metav1.GetOptions{})
@@ -283,12 +298,16 @@ func (c *Client) databaseRedisStream(ctx context.Context, namespace, name string
 	if container == "" || c.execConfig == nil || c.restClient() == nil {
 		return nil, noop, fmt.Errorf("Redis transport requires its pinned container")
 	}
+	command, err := redisStreamCommand(host, pod.Status.PodIP)
+	if err != nil {
+		return nil, noop, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	// A shard can be idle while another shard is copied. Command deadlines and
 	// the enclosing operation bound this stream; nc's idle timeout would close
 	// healthy connections while the other shards are still making progress.
 	u := c.restClient().Post().Resource("pods").Namespace(namespace).Name(name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{
-		Container: container, Command: []string{"nc", host, "6379"}, Stdin: true, Stdout: true, Stderr: true,
+		Container: container, Command: command, Stdin: true, Stdout: true, Stderr: true,
 	}, scheme.ParameterCodec).URL()
 	executor, err := remotecommand.NewSPDYExecutor(c.execConfig, http.MethodPost, u)
 	if err != nil {
