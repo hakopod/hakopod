@@ -30,6 +30,15 @@ func (s *Store) DomainAllowed(host string) bool {
 	}
 	return true
 }
+
+// modelGatewayHost is the one name under the installation's application domain
+// that an application may use, and only the recorded model gateway may use it.
+func (s *Store) modelGatewayHost(host string) bool {
+	if len(s.ProtectedDomains) == 0 || s.ProtectedDomains[0] == "" || host != "models."+s.ProtectedDomains[0] {
+		return false
+	}
+	return spec.ValidHostname(host) && !contains(s.ProtectedDomains[1:], host)
+}
 func (s *Store) DomainVerifications(ctx context.Context, app string) ([]DomainVerification, error) {
 	rows, err := s.Pool.Query(ctx, "SELECT hostname,service,token,verified_at FROM domain_verifications WHERE application_id=$1 ORDER BY hostname LIMIT 40", app)
 	if err != nil {
@@ -130,7 +139,13 @@ func (s *Store) reserveDomains(ctx context.Context, tx pgx.Tx, app string, next 
 		return err
 	}
 	for _, host := range hosts {
-		if !s.DomainAllowed(host) {
+		gateway := false
+		if s.modelGatewayHost(host) {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM model_gateway WHERE application_id=$1)", app).Scan(&gateway); err != nil {
+				return err
+			}
+		}
+		if !gateway && !s.DomainAllowed(host) {
 			return fmt.Errorf("%w: hostname is reserved for installation routing", ErrInput)
 		}
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,12))", host); err != nil {
@@ -140,6 +155,13 @@ func (s *Store) reserveDomains(ctx context.Context, tx pgx.Tx, app string, next 
 		err := tx.QueryRow(ctx, "SELECT application_id FROM application_domains WHERE hostname=$1", host).Scan(&owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if gateway && (owner == "" || owner == app) {
+			// The installation owns this name, so there is nothing to verify.
+			if _, err = tx.Exec(ctx, "INSERT INTO application_domains(hostname,application_id) VALUES($1,$2) ON CONFLICT DO NOTHING", host, app); err != nil {
+				return err
+			}
+			continue
 		}
 		if owner == app {
 			var count int

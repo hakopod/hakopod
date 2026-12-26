@@ -1303,6 +1303,132 @@ export const agentRoutes = [
     "boundary": "project"
   },
   {
+    "id": "listModelCatalog",
+    "method": "GET",
+    "path": "/models/catalog",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "listModels",
+    "method": "GET",
+    "path": "/models",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "deployModel",
+    "method": "POST",
+    "path": "/models",
+    "category": "deploy",
+    "boundary": "project"
+  },
+  {
+    "id": "planModel",
+    "method": "POST",
+    "path": "/models/plan",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "getModel",
+    "method": "GET",
+    "path": "/models/{id}",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "deleteModel",
+    "method": "DELETE",
+    "path": "/models/{id}",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "planModelChange",
+    "method": "POST",
+    "path": "/models/{id}/plan",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "deployModelChange",
+    "method": "POST",
+    "path": "/models/{id}/deploy",
+    "category": "deploy",
+    "boundary": "project"
+  },
+  {
+    "id": "retryModel",
+    "method": "POST",
+    "path": "/models/{id}/retry",
+    "category": "deploy",
+    "boundary": "project"
+  },
+  {
+    "id": "listModelConnections",
+    "method": "GET",
+    "path": "/models/{id}/connections",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "planModelConnection",
+    "method": "POST",
+    "path": "/models/{id}/connection-plan",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "connectModel",
+    "method": "POST",
+    "path": "/models/{id}/connect",
+    "category": "deploy",
+    "boundary": "project"
+  },
+  {
+    "id": "listModelKeys",
+    "method": "GET",
+    "path": "/models/{id}/keys",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "createModelKey",
+    "method": "POST",
+    "path": "/models/{id}/keys",
+    "category": "credentials",
+    "boundary": "project"
+  },
+  {
+    "id": "deleteModelKey",
+    "method": "DELETE",
+    "path": "/models/{id}/keys/{key_id}",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "getModelGateway",
+    "method": "GET",
+    "path": "/model-gateway",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "planModelGateway",
+    "method": "POST",
+    "path": "/model-gateway/plan",
+    "category": "admin",
+    "boundary": "installation"
+  },
+  {
+    "id": "deployModelGateway",
+    "method": "POST",
+    "path": "/model-gateway/deploy",
+    "category": "admin",
+    "boundary": "installation"
+  },
+  {
     "id": "queryLogs",
     "method": "POST",
     "path": "/applications/{id}/logs/query",

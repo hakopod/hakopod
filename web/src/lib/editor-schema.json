@@ -917,6 +917,17 @@
         "maximum": 3600,
         "description": "Seconds the ingress waits for this service to answer or send more data before closing the request, instead of the installation default of 30. For streaming and slow APIs. Requires public with a port; serverless services use serverless.request_timeout_seconds."
       },
+      "public_paths": {
+        "type": "array",
+        "maxItems": 16,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^/[A-Za-z0-9._~/-]*$"
+        },
+        "description": "Exact paths the ingress routes to this service, on every public hostname. Other paths are not routed. Omit it to route every path. Requires public."
+      },
       "readiness": {
         "$ref": "#/components/schemas/Readiness"
       },
@@ -1110,11 +1121,23 @@
       },
       "external_database_revision": {
         "type": "integer"
+      },
+      "model_gateway": {
+        "type": "string",
+        "enum": [
+          "url",
+          "key"
+        ],
+        "description": "Resolve this variable to the model gateway address or to this application's gateway key."
+      },
+      "models": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Gateway model names this key may call. Used with model_gateway = \"key\"."
       }
     },
-    "required": [
-      "protocol"
-    ],
     "additionalProperties": false
   },
   "Sidecar": {

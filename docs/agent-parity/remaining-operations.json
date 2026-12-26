@@ -15,6 +15,23 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "approveAgentApproval",
+    "method": "POST",
+    "path": "/agent-approvals/{id}/approve",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
     "operation": "approveDeviceAuthorization",
     "method": "POST",
     "path": "/auth/device/approve",
@@ -75,6 +92,23 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "callSandboxSession",
+    "method": "POST",
+    "path": "/applications/{id}/services/{service}/sessions/{session}/call",
+    "policy": {
+      "boundary": "project",
+      "category": "binary",
+      "exposure": "dedicated",
+      "permissions": [
+        "sessions:call"
+      ],
+      "review": "none",
+      "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": []
+    },
+    "reason": "Use an exact application-scoped machine key and a verified owner scope."
+  },
+  {
     "operation": "cancelDeployment",
     "method": "POST",
     "path": "/deployments/{id}/cancel",
@@ -90,6 +124,42 @@
       "sensitive_fields": []
     },
     "reason": "dedicated workflow"
+  },
+  {
+    "operation": "cancelJobInvocation",
+    "method": "POST",
+    "path": "/applications/{id}/services/{service}/invocations/{invocation}/cancel",
+    "policy": {
+      "boundary": "project",
+      "category": "write",
+      "exposure": "dedicated",
+      "permissions": [
+        "jobs:cancel"
+      ],
+      "review": "none",
+      "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": [
+        "inputs"
+      ]
+    },
+    "reason": "Use an application-scoped machine key and a verified owner scope."
+  },
+  {
+    "operation": "cancelPlatformMigration",
+    "method": "POST",
+    "path": "/migrations/{id}/cancel",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:write"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+      "sensitive_fields": []
+    },
+    "reason": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle."
   },
   {
     "operation": "closeHostTerminal",
@@ -214,6 +284,24 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "confirmInstallationAccess",
+    "method": "POST",
+    "path": "/installation/access/confirm",
+    "policy": {
+      "boundary": "installation",
+      "category": "admin",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin",
+        "agent:admin"
+      ],
+      "prerequisite": "An installation owner confirms network access from a browser session in Settings.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation owner confirms network access from a browser session in Settings."
+  },
+  {
     "operation": "confirmTOTP",
     "method": "POST",
     "path": "/auth/mfa/totp/confirm",
@@ -242,6 +330,23 @@
       "sensitive_fields": []
     },
     "reason": "Complete the provider authorization flow with the exact actor session and provider state. Generic invocation cannot supply this proof."
+  },
+  {
+    "operation": "createAgentPolicy",
+    "method": "POST",
+    "path": "/agent-policies",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
   },
   {
     "operation": "createDeployment",
@@ -276,6 +381,79 @@
     "reason": "dedicated workflow"
   },
   {
+    "operation": "createInstallationVPNPeer",
+    "method": "POST",
+    "path": "/installation/access/vpn-peers",
+    "policy": {
+      "boundary": "installation",
+      "category": "admin",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin",
+        "agent:admin"
+      ],
+      "prerequisite": "An installation administrator creates VPN profiles from a browser session in Settings.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator creates VPN profiles from a browser session in Settings."
+  },
+  {
+    "operation": "createJobInvocation",
+    "method": "POST",
+    "path": "/applications/{id}/services/{service}/invocations",
+    "policy": {
+      "boundary": "project",
+      "category": "write",
+      "exposure": "dedicated",
+      "permissions": [
+        "jobs:invoke"
+      ],
+      "review": "none",
+      "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": [
+        "inputs"
+      ]
+    },
+    "reason": "Use an application-scoped machine key and a verified owner scope."
+  },
+  {
+    "operation": "createPlatformMigration",
+    "method": "POST",
+    "path": "/migrations",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:write"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+      "sensitive_fields": [
+        "token"
+      ]
+    },
+    "reason": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle."
+  },
+  {
+    "operation": "createSandboxSession",
+    "method": "POST",
+    "path": "/applications/{id}/services/{service}/sessions",
+    "policy": {
+      "boundary": "project",
+      "category": "write",
+      "exposure": "dedicated",
+      "permissions": [
+        "sessions:create"
+      ],
+      "review": "none",
+      "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": []
+    },
+    "reason": "Use an exact application-scoped machine key and a verified owner scope."
+  },
+  {
     "operation": "createTerminal",
     "method": "POST",
     "path": "/applications/{id}/services/{service}/terminal",
@@ -292,6 +470,23 @@
       "sensitive_fields": []
     },
     "reason": "dedicated workflow"
+  },
+  {
+    "operation": "deleteAgentPolicy",
+    "method": "DELETE",
+    "path": "/agent-policies/{id}",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
   },
   {
     "operation": "deleteDeploymentNotification",
@@ -324,6 +519,23 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "deleteSandboxSession",
+    "method": "DELETE",
+    "path": "/applications/{id}/services/{service}/sessions/{session}",
+    "policy": {
+      "boundary": "project",
+      "category": "write",
+      "exposure": "dedicated",
+      "permissions": [
+        "sessions:delete"
+      ],
+      "review": "none",
+      "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": []
+    },
+    "reason": "Use an exact application-scoped machine key and a verified owner scope."
+  },
+  {
     "operation": "deleteTerminal",
     "method": "DELETE",
     "path": "/applications/{id}/services/{service}/terminal/{session}",
@@ -340,6 +552,23 @@
       "sensitive_fields": []
     },
     "reason": "dedicated workflow"
+  },
+  {
+    "operation": "denyAgentApproval",
+    "method": "POST",
+    "path": "/agent-approvals/{id}/deny",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
   },
   {
     "operation": "deploySource",
@@ -450,6 +679,23 @@
     "reason": "dedicated workflow"
   },
   {
+    "operation": "executeServerCleanup",
+    "method": "POST",
+    "path": "/installation/cleanup/execute",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the self-hosted installation owner cleanup review.",
+      "sensitive_fields": []
+    },
+    "reason": "Use the self-hosted installation owner cleanup review."
+  },
+  {
     "operation": "exportUserAuditHistory",
     "method": "GET",
     "path": "/audit/export",
@@ -528,6 +774,38 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "getAgentApproval",
+    "method": "GET",
+    "path": "/agent-approvals/{id}",
+    "policy": {
+      "boundary": "identity",
+      "category": "read",
+      "exposure": "dedicated",
+      "permissions": [],
+      "prerequisite": "Use approval_status with the approval id from an approval_required error.",
+      "review": "none",
+      "sensitive_fields": []
+    },
+    "reason": "Use approval_status with the approval id from an approval_required error."
+  },
+  {
+    "operation": "getAgentPolicy",
+    "method": "GET",
+    "path": "/agent-policies/{id}",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
     "operation": "getAuthStatus",
     "method": "GET",
     "path": "/auth/status",
@@ -590,6 +868,44 @@
     "reason": "dedicated workflow"
   },
   {
+    "operation": "getJobInvocation",
+    "method": "GET",
+    "path": "/applications/{id}/services/{service}/invocations/{invocation}",
+    "policy": {
+      "boundary": "project",
+      "category": "read",
+      "exposure": "dedicated",
+      "permissions": [
+        "jobs:read"
+      ],
+      "review": "none",
+      "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": [
+        "inputs"
+      ]
+    },
+    "reason": "Use an application-scoped machine key and a verified owner scope."
+  },
+  {
+    "operation": "getJobInvocationLogs",
+    "method": "GET",
+    "path": "/applications/{id}/services/{service}/invocations/{invocation}/logs",
+    "policy": {
+      "boundary": "project",
+      "category": "read",
+      "exposure": "dedicated",
+      "permissions": [
+        "jobs:logs"
+      ],
+      "review": "none",
+      "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": [
+        "inputs"
+      ]
+    },
+    "reason": "Use an application-scoped machine key and a verified owner scope."
+  },
+  {
     "operation": "getOnboarding",
     "method": "GET",
     "path": "/auth/onboarding",
@@ -618,6 +934,40 @@
       "sensitive_fields": []
     },
     "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "getSandboxSession",
+    "method": "GET",
+    "path": "/applications/{id}/services/{service}/sessions/{session}",
+    "policy": {
+      "boundary": "project",
+      "category": "read",
+      "exposure": "dedicated",
+      "permissions": [
+        "sessions:read"
+      ],
+      "review": "none",
+      "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": []
+    },
+    "reason": "Use an exact application-scoped machine key and a verified owner scope."
+  },
+  {
+    "operation": "getServerCleanupOperation",
+    "method": "GET",
+    "path": "/installation/cleanup/operations/{id}",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the self-hosted installation owner cleanup review.",
+      "sensitive_fields": []
+    },
+    "reason": "Use the self-hosted installation owner cleanup review."
   },
   {
     "operation": "gitHubAppWebhook",
@@ -665,6 +1015,23 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "heartbeatSandboxSession",
+    "method": "POST",
+    "path": "/applications/{id}/services/{service}/sessions/{session}/heartbeat",
+    "policy": {
+      "boundary": "project",
+      "category": "write",
+      "exposure": "dedicated",
+      "permissions": [
+        "sessions:call"
+      ],
+      "review": "none",
+      "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": []
+    },
+    "reason": "Use an exact application-scoped machine key and a verified owner scope."
+  },
+  {
     "operation": "inspectInvite",
     "method": "POST",
     "path": "/auth/invites/inspect",
@@ -680,6 +1047,57 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "listAgentApprovals",
+    "method": "GET",
+    "path": "/agent-approvals",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
+    "operation": "listAgentPolicies",
+    "method": "GET",
+    "path": "/agent-policies",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
+    "operation": "listAgentPolicyVersions",
+    "method": "GET",
+    "path": "/agent-policies/{id}/versions",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
     "operation": "listHumanSessions",
     "method": "GET",
     "path": "/auth/sessions",
@@ -693,6 +1111,79 @@
       "sensitive_fields": []
     },
     "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "listInstallationVPNPeers",
+    "method": "GET",
+    "path": "/installation/access/vpn-peers",
+    "policy": {
+      "boundary": "installation",
+      "category": "admin",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin",
+        "agent:admin"
+      ],
+      "prerequisite": "An installation administrator lists VPN profiles from a browser session in Settings.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator lists VPN profiles from a browser session in Settings."
+  },
+  {
+    "operation": "listJobInvocations",
+    "method": "GET",
+    "path": "/applications/{id}/services/{service}/invocations",
+    "policy": {
+      "boundary": "project",
+      "category": "read",
+      "exposure": "dedicated",
+      "permissions": [
+        "jobs:read"
+      ],
+      "review": "none",
+      "prerequisite": "Use an application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": [
+        "inputs"
+      ]
+    },
+    "reason": "Use an application-scoped machine key and a verified owner scope."
+  },
+  {
+    "operation": "listMigrationSourceProjects",
+    "method": "POST",
+    "path": "/migrations/projects",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:write"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+      "sensitive_fields": [
+        "token"
+      ]
+    },
+    "reason": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle."
+  },
+  {
+    "operation": "listSandboxSessions",
+    "method": "GET",
+    "path": "/applications/{id}/services/{service}/sessions",
+    "policy": {
+      "boundary": "project",
+      "category": "read",
+      "exposure": "dedicated",
+      "permissions": [
+        "sessions:read"
+      ],
+      "review": "none",
+      "prerequisite": "Use an exact application-scoped machine key and a verified owner scope.",
+      "sensitive_fields": []
+    },
+    "reason": "Use an exact application-scoped machine key and a verified owner scope."
   },
   {
     "operation": "loginWithPassword",
@@ -854,6 +1345,78 @@
     "reason": "Use the bounded terminal tools with separate terminal opt-in."
   },
   {
+    "operation": "previewAgentPolicy",
+    "method": "POST",
+    "path": "/agent-policies/preview",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
+    "operation": "proxyDatabaseExplorer",
+    "method": "POST",
+    "path": "/database-explorer/http",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:read",
+        "databases:query"
+      ],
+      "prerequisite": "Use the authenticated database explorer. Database writes require its browser approval.",
+      "review": "canonical",
+      "sensitive_fields": [
+        "body"
+      ]
+    },
+    "reason": "Use the authenticated database explorer. Database writes require its browser approval."
+  },
+  {
+    "operation": "publishAgentPolicy",
+    "method": "POST",
+    "path": "/agent-policies/{id}/publish",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
+    "operation": "putInstallationAccess",
+    "method": "PUT",
+    "path": "/installation/access",
+    "policy": {
+      "boundary": "installation",
+      "category": "admin",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin",
+        "agent:admin"
+      ],
+      "prerequisite": "An installation owner changes network access from a browser session in Settings.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation owner changes network access from a browser session in Settings."
+  },
+  {
     "operation": "queryManagedDatabase",
     "method": "POST",
     "path": "/databases/{id}/query",
@@ -929,6 +1492,23 @@
     "reason": "Complete the provider authorization flow with the exact actor session and provider state. Generic invocation cannot supply this proof."
   },
   {
+    "operation": "reviewServerCleanup",
+    "method": "POST",
+    "path": "/installation/cleanup/review",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the self-hosted installation owner cleanup review.",
+      "sensitive_fields": []
+    },
+    "reason": "Use the self-hosted installation owner cleanup review."
+  },
+  {
     "operation": "revokeHumanSession",
     "method": "DELETE",
     "path": "/auth/sessions/{id}",
@@ -942,6 +1522,24 @@
       "sensitive_fields": []
     },
     "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "revokeInstallationVPNPeer",
+    "method": "DELETE",
+    "path": "/installation/access/vpn-peers/{id}",
+    "policy": {
+      "boundary": "installation",
+      "category": "admin",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin",
+        "agent:admin"
+      ],
+      "prerequisite": "An installation administrator revokes VPN profiles from a browser session in Settings.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator revokes VPN profiles from a browser session in Settings."
   },
   {
     "operation": "rollbackApplication",
@@ -961,6 +1559,42 @@
     "reason": "dedicated workflow"
   },
   {
+    "operation": "saveAgentPolicyDraft",
+    "method": "PUT",
+    "path": "/agent-policies/{id}/draft",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
+  },
+  {
+    "operation": "setPlatformMigrationVariables",
+    "method": "PUT",
+    "path": "/migrations/{id}/variables",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:write"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+      "sensitive_fields": [
+        "values"
+      ]
+    },
+    "reason": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle."
+  },
+  {
     "operation": "setupInstallerOwner",
     "method": "POST",
     "path": "/auth/setup",
@@ -974,6 +1608,23 @@
       "sensitive_fields": []
     },
     "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "simulateAgentPolicy",
+    "method": "POST",
+    "path": "/agent-policies/simulate",
+    "policy": {
+      "boundary": "installation",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin"
+      ],
+      "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator manages agent policies and approvals from a browser session."
   },
   {
     "operation": "startDeviceAuthorization",
@@ -1019,6 +1670,23 @@
       "sensitive_fields": []
     },
     "reason": "Complete the provider authorization flow with the exact actor session and provider state. Generic invocation cannot supply this proof."
+  },
+  {
+    "operation": "startPlatformMigration",
+    "method": "POST",
+    "path": "/migrations/{id}/start",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:write"
+      ],
+      "review": "canonical",
+      "prerequisite": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.",
+      "sensitive_fields": []
+    },
+    "reason": "Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle."
   },
   {
     "operation": "startProviderLogin",

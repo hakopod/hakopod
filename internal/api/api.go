@@ -77,6 +77,10 @@ type Server struct {
 	actionsNativeConfigured        bool
 	databaseResizeRetryTestRuntime databaseResizeRetryRuntime
 	migrationTestRuntime           migrationRuntime
+	modelTestRuntime               modelRuntime
+	modelTestEngine                modelEngine
+	// modelDomain is the installation's application domain; see ConfigureModels.
+	modelDomain string
 	// migrationSourceURLs points the Railway and Vercel readers at fakes.
 	migrationSourceURLs map[string]string
 	// Native provider configuration is trusted in-process input and remains nil
@@ -153,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerManagedPlatformRoutes(routes)
 	s.registerNativeProbeRoutes(routes)
 	s.registerExternalDatabaseRoutes(routes)
+	s.registerModelRoutes(routes)
 	s.registerAlarmRoutes(routes)
 	s.registerSecurityRoutes(routes)
 	s.registerNotificationRoutes(routes)

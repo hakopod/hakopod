@@ -34,6 +34,21 @@ func (s *Store) AcceptRollback(ctx context.Context, p Principal, project, env st
 }
 
 func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env string, next spec.Application, expected int64, idem string, initialSource *InitialSource, initialShowcase *Showcase, initialPreview *InitialPreview, transfer *ServiceTransfer, provenance map[string]SourceBuild, deleteServices []string, rollback bool, seedResolved ...spec.Application) (Deployment, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return Deployment{}, err
+	}
+	defer tx.Rollback(ctx)
+	d, err := s.acceptTx(ctx, tx, p, project, env, next, expected, idem, initialSource, initialShowcase, initialPreview, transfer, provenance, deleteServices, rollback, seedResolved...)
+	if err != nil {
+		return Deployment{}, err
+	}
+	return d, tx.Commit(ctx)
+}
+
+// acceptTx is the whole acceptance without its commit, so that Models can save
+// its own records and more than one application in the same transaction.
+func (s *Store) acceptTx(ctx context.Context, tx pgx.Tx, p Principal, project, env string, next spec.Application, expected int64, idem string, initialSource *InitialSource, initialShowcase *Showcase, initialPreview *InitialPreview, transfer *ServiceTransfer, provenance map[string]SourceBuild, deleteServices []string, rollback bool, seedResolved ...spec.Application) (Deployment, error) {
 	if err := ValidateProvenance(next, provenance); err != nil {
 		return Deployment{}, err
 	}
@@ -84,13 +99,16 @@ func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env str
 		DeleteServiceVolumes     []string               `json:",omitempty"`
 		DatabaseConnectionReview string                 `json:",omitempty"`
 	}{project, env, next, expected, seed, rollback, initialSource, initialPreview, showcaseID, transfer, provenance, deleteServices, databaseConnectionReviewID(ctx)}))
-	tx, err := s.Pool.Begin(ctx)
+	err := s.requireActionsTx(ctx, tx, project, env, next)
 	if err != nil {
 		return Deployment{}, err
 	}
-	defer tx.Rollback(ctx)
-	if err = s.requireActionsTx(ctx, tx, project, env, next); err != nil {
-		return Deployment{}, err
+	modelBindings := usesModelGateway(next) || seed != nil && usesModelGateway(*seed)
+	if modelBindings {
+		// Taken before every other lock, in the same order as model changes.
+		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,116))", project); err != nil {
+			return Deployment{}, err
+		}
 	}
 	if initialShowcase != nil {
 		if err = s.lockShowcaseAcceptance(ctx, tx, p, project, env, next, *initialShowcase); err != nil {
@@ -114,9 +132,6 @@ func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env str
 		}
 		if initialShowcase != nil {
 			if e = s.recordShowcaseAcceptance(ctx, tx, showcaseID, d.ApplicationID, d.ID); e != nil {
-				return Deployment{}, e
-			}
-			if e = tx.Commit(ctx); e != nil {
 				return Deployment{}, e
 			}
 		}
@@ -200,6 +215,9 @@ func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env str
 	} else if err != nil {
 		return Deployment{}, err
 	}
+	if err = refuseModelManaged(ctx, tx, a.ID); err != nil {
+		return Deployment{}, err
+	}
 	if err = validatePreviewAcceptance(ctx, tx, a, next, initialPreview); err != nil {
 		return Deployment{}, err
 	}
@@ -228,6 +246,11 @@ func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env str
 	}
 	if err = validateDatabaseBindingsTx(ctx, tx, p, a, bindingSpecs...); err != nil {
 		return Deployment{}, err
+	}
+	if modelBindings {
+		if err = validateModelBindingsTx(ctx, tx, p, a, bindingSpecs...); err != nil {
+			return Deployment{}, err
+		}
 	}
 	if err = consumeDatabaseConnectionReview(ctx, tx, p, a, next); err != nil {
 		return Deployment{}, err
@@ -330,6 +353,9 @@ func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env str
 	if _, err = tx.Exec(ctx, "UPDATE applications SET revision=$2,spec=$3,observed='{}'::jsonb,updated_at=now(),status='queued' WHERE id=$1", a.ID, revision, JSON(next)); err != nil {
 		return Deployment{}, err
 	}
+	if err = s.acceptModelKey(ctx, tx, a, modelBindings); err != nil {
+		return Deployment{}, err
+	}
 	if initialPreview != nil {
 		_, err = tx.Exec(ctx, "INSERT INTO previews(id,parent_id,application_id,project,environment,name,branch,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()+make_interval(hours=>$8))", initialPreview.ID, initialPreview.ParentID, a.ID, a.Project, a.Environment, initialPreview.Name, initialPreview.Branch, initialPreview.TTLHours)
 		if err != nil {
@@ -362,10 +388,7 @@ func (s *Store) acceptGuarded(ctx context.Context, p Principal, project, env str
 			return Deployment{}, err
 		}
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return Deployment{}, err
-	}
-	return s.Deployment(ctx, id)
+	return scanDep(tx.QueryRow(ctx, "SELECT "+depCols+" FROM deployments WHERE id=$1", id))
 }
 
 // Claim holds a session advisory lock until Finish/Release. Process loss closes
@@ -381,7 +404,17 @@ type Claim struct {
 var ErrClaimLost = errors.New("durable application claim is no longer held")
 
 func (s *Store) Claim(ctx context.Context) (*Claim, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT d.id,d.application_id FROM deployments d WHERE d.status IN ('queued','running') AND NOT EXISTS(SELECT 1 FROM volume_resizes vr WHERE vr.id=d.id) AND NOT EXISTS(SELECT 1 FROM previews p WHERE p.application_id=d.application_id AND (p.state<>'active' OR p.expires_at<=now())) AND NOT EXISTS (SELECT 1 FROM deployments older WHERE older.application_id=d.application_id AND older.revision<d.revision AND older.status IN ('queued','running')) ORDER BY d.created_at LIMIT 16`)
+	return s.claimDeployment(ctx, false)
+}
+
+// ClaimModelGateway claims only the model gateway's deployments. A deleted key
+// works until the gateway is replaced, so that never waits for other work.
+func (s *Store) ClaimModelGateway(ctx context.Context) (*Claim, error) {
+	return s.claimDeployment(ctx, true)
+}
+
+func (s *Store) claimDeployment(ctx context.Context, gatewayOnly bool) (*Claim, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT d.id,d.application_id FROM deployments d WHERE (NOT $1 OR d.application_id=(SELECT application_id FROM model_gateway)) AND d.status IN ('queued','running') AND NOT EXISTS(SELECT 1 FROM volume_resizes vr WHERE vr.id=d.id) AND NOT EXISTS(SELECT 1 FROM previews p WHERE p.application_id=d.application_id AND (p.state<>'active' OR p.expires_at<=now())) AND NOT EXISTS (SELECT 1 FROM deployments older WHERE older.application_id=d.application_id AND older.revision<d.revision AND older.status IN ('queued','running')) ORDER BY d.created_at LIMIT 16`, gatewayOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -584,7 +617,8 @@ func finishTransaction(ctx context.Context, tx pgx.Tx, d Deployment, status, mes
 	if _, err = tx.Exec(ctx, "UPDATE applications SET observed=CASE WHEN revision=$3 AND $5 THEN $2 ELSE observed END,status=CASE WHEN revision=$3 THEN $4 ELSE 'queued' END,updated_at=now() WHERE id=$1", d.ApplicationID, JSON(result), d.Revision, appStatus, storableObservation(result)); err != nil {
 		return err
 	}
-	return nil
+	_, err = refreshModelKey(ctx, tx, d.ApplicationID)
+	return err
 }
 
 type slackAcceptedEvent struct {
@@ -679,7 +713,7 @@ func slackEventForServiceField(field string, before, after spec.Service) (string
 		return "service.scale.updated", "Service scale change accepted"
 	case "restart_nonce":
 		return "service.restart.requested", "Service restart requested"
-	case "network_access", "networks", "private_egress", "http", "port", "ports", "public_tcp", "public", "tls", "backend_http2", "ingress_timeout_seconds", "custom_hostnames", "kubernetes":
+	case "network_access", "networks", "private_egress", "http", "port", "ports", "public_tcp", "public", "public_paths", "tls", "backend_http2", "ingress_timeout_seconds", "custom_hostnames", "kubernetes":
 		return "service.network.updated", "Service network change accepted"
 	case "volume", "mounts", "temporary_mounts", "certificate_mounts", "files":
 		return "service.storage.updated", "Service storage change accepted"

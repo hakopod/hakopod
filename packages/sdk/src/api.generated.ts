@@ -3959,6 +3959,264 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/models/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List catalog models with a fit check for this installation. */
+        get: operations["listModelCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List model deployments. */
+        get: operations["listModels"];
+        put?: never;
+        /** Deploy a reviewed catalog model. */
+        post: operations["deployModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a model deployment and its fit check. */
+        post: operations["planModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a model deployment and its status. */
+        get: operations["getModel"];
+        put?: never;
+        post?: never;
+        /** Stop a model and keep or delete its weights. */
+        delete: operations["deleteModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a changed or restarted model deployment. */
+        post: operations["planModelChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy a reviewed model change. */
+        post: operations["deployModelChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a failed model deployment. */
+        post: operations["retryModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List applications connected to a model. */
+        get: operations["listModelConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/connection-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review connecting or disconnecting an application. */
+        post: operations["planModelConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a reviewed model connection. */
+        post: operations["connectModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List access keys for a model. */
+        get: operations["listModelKeys"];
+        put?: never;
+        /** Create a model access key. */
+        post: operations["createModelKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{id}/keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a model access key. */
+        delete: operations["deleteModelKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-gateway": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the model gateway. */
+        get: operations["getModelGateway"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-gateway/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review model gateway settings. */
+        post: operations["planModelGateway"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-gateway/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy reviewed model gateway settings. */
+        post: operations["deployModelGateway"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/applications/{id}/logs/query": {
         parameters: {
             query?: never;
@@ -6143,6 +6401,8 @@ export interface components {
             backend_http2?: boolean;
             /** @description Seconds the ingress waits for this service to answer or send more data before closing the request, instead of the installation default of 30. For streaming and slow APIs. Requires public with a port; serverless services use serverless.request_timeout_seconds. */
             ingress_timeout_seconds?: number;
+            /** @description Exact paths the ingress routes to this service, on every public hostname. Other paths are not routed. Omit it to route every path. Requires public. */
+            public_paths?: string[];
             readiness?: components["schemas"]["Readiness"];
             /** @enum {string} */
             update_strategy?: "rolling" | "recreate";
@@ -8543,7 +8803,7 @@ export interface components {
         ServiceBinding: {
             service?: string;
             /** @enum {string} */
-            protocol: "http" | "postgres" | "mysql" | "redis" | "amqp" | "mongodb" | "clickhouse" | "oracle";
+            protocol?: "http" | "postgres" | "mysql" | "redis" | "amqp" | "mongodb" | "clickhouse" | "oracle";
             database?: string;
             username?: string;
             password?: components["schemas"]["SecretRef"];
@@ -8558,6 +8818,13 @@ export interface components {
             ssl_mode?: "" | "disable" | "require" | "verify-ca" | "verify-full";
             external_database?: string;
             external_database_revision?: number;
+            /**
+             * @description Resolve this variable to the model gateway address or to this application's gateway key.
+             * @enum {string}
+             */
+            model_gateway?: "url" | "key";
+            /** @description Gateway model names this key may call. Used with model_gateway = "key". */
+            models?: string[];
         };
         HTTPEndpoint: {
             port: number;
@@ -9733,6 +10000,290 @@ export interface components {
             repository: string;
             branch?: string;
             run_url?: string;
+        };
+        ModelFit: {
+            /** @enum {string} */
+            verdict: "fits" | "does_not_fit" | "unknown";
+            /** @enum {string} */
+            accelerator: "cpu" | "gpu";
+            node: string;
+            reasons: string[];
+            warnings: string[];
+            /** Format: int64 */
+            required_memory_bytes: number;
+            /** Format: int64 */
+            available_memory_bytes: number;
+            /** Format: int64 */
+            required_vram_bytes: number;
+            /** Format: int64 */
+            available_vram_bytes: number;
+            /** Format: int64 */
+            required_disk_bytes: number;
+            /** Format: int64 */
+            available_disk_bytes: number;
+            gpu_product?: string;
+            weights_cached: boolean;
+            performance: {
+                /** @enum {string} */
+                class: "cpu" | "gpu" | "unknown";
+                low_tokens_per_second: number;
+                high_tokens_per_second: number;
+                note: string;
+            };
+            suggestion?: {
+                catalog_id?: string;
+                quant?: string;
+                /** Format: int64 */
+                context?: number;
+                /** @enum {string} */
+                accelerator?: "cpu" | "gpu";
+                message: string;
+            };
+        };
+        ModelCatalogQuant: {
+            name: string;
+            reference: string;
+            digest: string;
+            /** Format: int64 */
+            download_bytes: number;
+            /** Format: int64 */
+            minimum_ram_bytes: number;
+            /** Format: int64 */
+            minimum_vram_bytes: number;
+            fit?: components["schemas"]["ModelFit"];
+        };
+        ModelCatalogEntry: {
+            id: string;
+            name: string;
+            family: string;
+            /** @enum {string} */
+            kind: "chat" | "embedding";
+            description: string;
+            parameters: string;
+            license: string;
+            license_url: string;
+            /** Format: int64 */
+            context_length: number;
+            /** Format: int64 */
+            default_context: number;
+            contexts: number[];
+            gpu_recommended: boolean;
+            default_quant: string;
+            quants: components["schemas"]["ModelCatalogQuant"][];
+        };
+        ModelCatalog: {
+            version: string;
+            items: components["schemas"]["ModelCatalogEntry"][];
+            /** @enum {string} */
+            gateway_status: "absent" | "deploying" | "ready" | "error";
+            /** @description False when Kubernetes could not be read; entries then carry no fit. */
+            inventory_available: boolean;
+        };
+        ModelSelection: {
+            catalog_id: string;
+            quant: string;
+            reference: string;
+            digest: string;
+            /** @enum {string} */
+            kind: "chat" | "embedding";
+            /** Format: int64 */
+            context: number;
+            /** @enum {string} */
+            accelerator: "cpu" | "gpu";
+            node: string;
+            /** Format: int64 */
+            volume_gib: number;
+            /** Format: int64 */
+            memory_mib: number;
+            cpu_request: string;
+            cpu_limit: string;
+            /**
+             * Format: int64
+             * @description Size of the approved download.
+             */
+            download_bytes?: number;
+        };
+        ModelProgress: {
+            /** Format: int64 */
+            completed_bytes: number;
+            /** Format: int64 */
+            total_bytes: number;
+        };
+        Model: {
+            id: string;
+            project: string;
+            environment: string;
+            name: string;
+            application_id: string;
+            application: string;
+            engine: string;
+            selection: components["schemas"]["ModelSelection"];
+            /** @enum {string} */
+            desired: "running" | "stopped" | "deleted";
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            status: "deploying" | "downloading" | "loading" | "publishing" | "ready" | "error" | "stopping" | "stopped" | "deleting" | "deleted";
+            error_code?: string;
+            message?: string;
+            next_step?: string;
+            /** @description The manifest digest the registry has now. Set only while error_code is upstream_changed. */
+            upstream_digest?: string;
+            progress: components["schemas"]["ModelProgress"];
+            weights_cached: boolean;
+            published: boolean;
+            attempts: number;
+            /** Format: date-time */
+            next_attempt_at?: string;
+            /** Format: date-time */
+            observed_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description OpenAI-compatible base URL for applications in this installation. */
+            internal_url?: string;
+            /** @description OpenAI-compatible base URL on the internet, when an administrator enabled it. */
+            public_url?: string;
+        };
+        ModelRequest: {
+            project: string;
+            environment: string;
+            name: string;
+            catalog_id: string;
+            quant: string;
+            /** Format: int64 */
+            context?: number;
+            /** @enum {string} */
+            accelerator?: "auto" | "cpu" | "gpu";
+            node?: string;
+        };
+        ModelEffect: {
+            /** @enum {string} */
+            kind: "workload" | "volume" | "gateway" | "route" | "domain" | "key" | "environment";
+            /** @enum {string} */
+            action: "create" | "update" | "keep" | "delete";
+            name: string;
+            detail: string;
+        };
+        ModelPlan: {
+            application_id: string;
+            expected_revision: number;
+            spec: components["schemas"]["Spec"];
+            changes: components["schemas"]["Change"][];
+            warnings: string[];
+            required_secrets?: string[];
+            missing_secrets?: string[];
+            /** @description The latest release of this application failed. A plan without changes then still retries it when deployed. */
+            last_release_failed?: boolean;
+            resource_profiles?: {
+                [key: string]: {
+                    CPURequest?: string;
+                    CPULimit?: string;
+                    MemoryRequest?: string;
+                    MemoryLimit?: string;
+                };
+            };
+            draft_revision?: number;
+            /** @description Per-service CI source assertions, atomically retained with the release. Requires exact digest-pinned images. Not independently verified attestations. */
+            provenance?: {
+                [key: string]: components["schemas"]["SourceBuild"];
+            };
+            request: components["schemas"]["ModelRequest"];
+            selection: components["schemas"]["ModelSelection"];
+            fit: components["schemas"]["ModelFit"];
+            effects: components["schemas"]["ModelEffect"][];
+            /** @description Send this back unchanged. Deployment is refused if the plan would now differ. */
+            plan_digest: string;
+        };
+        ModelConnectionRequest: {
+            application_id: string;
+            service: string;
+            disconnect?: boolean;
+            url_variable?: string;
+            key_variable?: string;
+            /** @description Optional plain variable that receives the model name. */
+            model_variable?: string;
+        };
+        ModelConnectionPlan: {
+            model_id: string;
+            model_name: string;
+            application_id: string;
+            application_name: string;
+            /** Format: int64 */
+            expected_revision: number;
+            service: string;
+            spec: components["schemas"]["Spec"];
+            changes: components["schemas"]["Change"][];
+            warnings: string[];
+            effects: components["schemas"]["ModelEffect"][];
+            plan_digest: string;
+        };
+        ModelConnection: {
+            application_id: string;
+            application_name: string;
+            project: string;
+            environment: string;
+            service: string;
+            variables: string[];
+        };
+        ModelKey: {
+            id: string;
+            /** @enum {string} */
+            kind: "application" | "access";
+            name: string;
+            application_id?: string;
+            model_id?: string;
+            models: string[];
+            /** Format: int64 */
+            requests_per_minute: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ModelKeyCreated: {
+            key: components["schemas"]["ModelKey"];
+            /** @description Shown once. */
+            readonly value: string;
+        };
+        ModelGateway: {
+            application_id?: string;
+            public: boolean;
+            /** @enum {string} */
+            status: "absent" | "deploying" | "ready" | "error";
+            message?: string;
+            /** Format: date-time */
+            observed_at?: string;
+            version: string;
+            hostname?: string;
+            internal_url: string;
+            public_url?: string;
+        };
+        ModelGatewayPlan: {
+            application_id: string;
+            expected_revision: number;
+            spec: components["schemas"]["Spec"];
+            changes: components["schemas"]["Change"][];
+            warnings: string[];
+            required_secrets?: string[];
+            missing_secrets?: string[];
+            /** @description The latest release of this application failed. A plan without changes then still retries it when deployed. */
+            last_release_failed?: boolean;
+            resource_profiles?: {
+                [key: string]: {
+                    CPURequest?: string;
+                    CPULimit?: string;
+                    MemoryRequest?: string;
+                    MemoryLimit?: string;
+                };
+            };
+            draft_revision?: number;
+            /** @description Per-service CI source assertions, atomically retained with the release. Requires exact digest-pinned images. Not independently verified attestations. */
+            provenance?: {
+                [key: string]: components["schemas"]["SourceBuild"];
+            };
+            public: boolean;
+            effects: components["schemas"]["ModelEffect"][];
+            plan_digest: string;
         };
         LogHistory: {
             available: boolean;
@@ -20772,6 +21323,648 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listModelCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listModels: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Model"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deployModel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    request: components["schemas"]["ModelRequest"];
+                    plan_digest: string;
+                    acknowledge_unknown_fit?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    planModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteModel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confirm_name: string;
+                    /** @enum {string} */
+                    weights: "keep" | "delete";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    planModelChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    context?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deployModelChange: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    context?: number;
+                    plan_digest: string;
+                    acknowledge_unknown_fit?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Approve this changed upstream manifest digest before retrying. */
+                    accept_digest?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listModelConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ModelConnection"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    planModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelConnectionPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    connectModel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    connection: components["schemas"]["ModelConnectionRequest"];
+                    plan_digest: string;
+                    confirm_application: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listModelKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ModelKey"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createModelKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: int64 */
+                    requests_per_minute?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelKeyCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteModelKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getModelGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelGateway"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    planModelGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    public: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelGatewayPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deployModelGateway: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    public: boolean;
+                    plan_digest: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelGateway"];
+                };
             };
             /** @description Error */
             default: {

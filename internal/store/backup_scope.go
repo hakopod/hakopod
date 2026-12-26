@@ -156,7 +156,7 @@ func (s *Store) backupWorkerPrincipal(ctx context.Context, id, key string, a *ba
 		p.Admin = false
 	}
 	p.Owner = false
-	roles, err := s.projectRoles(ctx, id)
+	roles, err := s.projectRoles(ctx, s.Pool, id)
 	if err != nil {
 		return p, err
 	}

@@ -86,6 +86,9 @@ func (t *ServiceTransfer) check(ctx context.Context, tx pgx.Tx, p Principal, pro
 		if a.Project != project || a.Environment != environment || !p.Allows("deployments:write", project, environment, a.Name) {
 			return ErrForbidden
 		}
+		if err = refuseModelManaged(ctx, tx, id); err != nil {
+			return err
+		}
 		locks = append(locks, project+":"+environment+":"+a.Name)
 	}
 	sort.Strings(locks)

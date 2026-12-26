@@ -130,6 +130,9 @@ func validatePreviewAcceptance(ctx context.Context, tx pgx.Tx, a Application, ne
 		if nested {
 			return fmt.Errorf("%w: previews cannot have previews", ErrInput)
 		}
+		if err = refuseModelManaged(ctx, tx, parent.ID); err != nil {
+			return err
+		}
 		// Serialize preview capacity across different names in the same project.
 		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,44))", a.Project); err != nil {
 			return err

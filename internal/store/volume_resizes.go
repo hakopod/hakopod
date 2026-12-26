@@ -142,6 +142,9 @@ func (s *Store) StartVolumeResize(ctx context.Context, p Principal, app, claim s
 	if a.Revision != revision {
 		return VolumeResize{}, ErrConflict
 	}
+	if err = refuseModelManaged(ctx, tx, app); err != nil {
+		return VolumeResize{}, err
+	}
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(793044231)"); err != nil {
 		return VolumeResize{}, err
 	}

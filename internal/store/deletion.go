@@ -22,18 +22,29 @@ func (s *Store) DeleteEmptyApplication(ctx context.Context, p Principal, id stri
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,2))", a.Project+":"+a.Environment+":"+a.Name); err != nil {
+	if err = deleteEmptyApplicationTx(ctx, tx, p, a, expected, confirmation, len(deleteData) > 0 && deleteData[0]); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func deleteEmptyApplicationTx(ctx context.Context, tx pgx.Tx, p Principal, a Application, expected int64, confirmation string, deleteData bool) error {
+	id := a.ID
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,2))", a.Project+":"+a.Environment+":"+a.Name); err != nil {
 		return err
 	}
 	var locked bool
-	if err = tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,3))", id).Scan(&locked); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,3))", id).Scan(&locked); err != nil {
 		return err
 	}
 	if !locked {
 		return fmt.Errorf("%w: application has active runtime work; wait and try again", ErrConflict)
 	}
-	a, err = scanApp(tx.QueryRow(ctx, "SELECT "+appCols+" FROM applications WHERE id=$1 FOR UPDATE", id))
+	a, err := scanApp(tx.QueryRow(ctx, "SELECT "+appCols+" FROM applications WHERE id=$1 FOR UPDATE", id))
 	if err != nil {
+		return err
+	}
+	if err = refuseModelManaged(ctx, tx, id); err != nil {
 		return err
 	}
 	if a.Name != confirmation || a.Revision != expected {
@@ -98,7 +109,7 @@ func (s *Store) DeleteEmptyApplication(ctx context.Context, p Principal, id stri
 	if err = deleteApplicationMetadata(ctx, tx, a); err != nil {
 		return err
 	}
-	if len(deleteData) > 0 && deleteData[0] {
+	if deleteData {
 		if _, err = tx.Exec(ctx, "UPDATE retained_application_data SET status='deleting',requested_key_id=$2,requested_at=now() WHERE application_id=$1", id, p.KeyID); err != nil {
 			return err
 		}
@@ -106,7 +117,7 @@ func (s *Store) DeleteEmptyApplication(ctx context.Context, p Principal, id stri
 	if _, err = tx.Exec(ctx, `INSERT INTO audit_events(identity_id,key_id,action,resource,metadata) VALUES($1,$2,'application.delete',$3,$4)`, p.ID, p.KeyID, id, JSON(map[string]any{"project": a.Project, "environment": a.Environment, "name": a.Name, "revision": expected})); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 func (s *Store) DeleteEmptyProject(ctx context.Context, p Principal, name, confirmation string) error {
@@ -277,6 +288,17 @@ func emptyScope(ctx context.Context, tx pgx.Tx, project, environment string) err
 	}
 	if personal && environment == "" {
 		return fmt.Errorf("%w: personal workspace scopes cannot be deleted", ErrConflict)
+	}
+	var gateway, model bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM model_gateway g JOIN applications a ON a.id=g.application_id WHERE a.project=$1 AND ($2='' OR a.environment=$2)),
+ EXISTS(SELECT 1 FROM models WHERE project=$1 AND ($2='' OR environment=$2) AND deleted_at IS NULL)`, project, environment).Scan(&gateway, &model); err != nil {
+		return err
+	}
+	if gateway {
+		return fmt.Errorf("%w: the model gateway runs in this scope and serves every model in this installation", ErrConflict)
+	}
+	if model {
+		return fmt.Errorf("%w: delete the models in this scope from Models, including their weights, before deleting it", ErrConflict)
 	}
 	var used bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM applications WHERE project=$1 AND ($2='' OR environment=$2))

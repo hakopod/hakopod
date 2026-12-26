@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { proxy, proxyTimeoutMilliseconds } from './api-proxy.ts'
+import { allowed, proxy, proxyTimeoutMilliseconds } from './api-proxy.ts'
 import { callbackSessionCookie, sealSession, sessionCookie } from './session.ts'
 
 const origin = 'http://127.0.0.1:4173'
@@ -931,4 +931,47 @@ test('database archive proxy streams raw bytes with session, origin and size bou
     413,
   )
   assert.equal(calls, 1)
+})
+
+test('model routes are allowed exactly, with ids that cannot escape their path', () => {
+  const id = 'a'.repeat(32)
+  const accepted = (path: string) => allowed.some((pattern) => pattern.test(path))
+  for (const path of [
+    'models',
+    'models/catalog',
+    'models/plan',
+    `models/${id}`,
+    ...['plan', 'deploy', 'retry', 'connections', 'connection-plan', 'connect', 'keys'].map(
+      (action) => `models/${id}/${action}`,
+    ),
+    `models/${id}/keys/${id}`,
+    'model-gateway',
+    'model-gateway/plan',
+    'model-gateway/deploy',
+  ])
+    assert.equal(accepted(path), true, path)
+  for (const path of [
+    'models/',
+    'models/other',
+    'models/catalog/extra',
+    `models/${id}/keys/not-a-key`,
+    `models/${id}/keys/${id}/value`,
+    `models/${id}/logs`,
+    `models/../${id}`,
+    'model-gateway/config',
+  ])
+    assert.equal(accepted(path), false, path)
+})
+
+test('creating a model key keeps the one-time value out of every cache', async (t) => {
+  const path = `models/${'a'.repeat(32)}/keys`
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ value: 'fixture-key-value' }, { status: 201 }),
+  )
+  const response = await proxy({
+    request: request(path, 'POST', { name: 'fixture' }),
+    params: { _splat: path },
+  })
+  assert.equal(response.status, 201)
+  assert.match(response.headers.get('Cache-Control') || '', /no-store/)
 })

@@ -204,6 +204,13 @@ export const policyOperations = [
     "summary": "Confirm a pending management access policy from an allowed network."
   },
   {
+    "id": "connectModel",
+    "method": "POST",
+    "path": "/models/{id}/connect",
+    "category": "deploy",
+    "summary": "Apply a reviewed model connection."
+  },
+  {
     "id": "connectSlack",
     "method": "POST",
     "path": "/integrations/slack/connect",
@@ -328,6 +335,13 @@ export const policyOperations = [
     "path": "/databases",
     "category": "write",
     "summary": "Request creation of a managed database."
+  },
+  {
+    "id": "createModelKey",
+    "method": "POST",
+    "path": "/models/{id}/keys",
+    "category": "credentials",
+    "summary": "Create a model access key."
   },
   {
     "id": "createNodeEnrollment",
@@ -512,6 +526,20 @@ export const policyOperations = [
     "summary": "Request deletion of the managed database."
   },
   {
+    "id": "deleteModel",
+    "method": "DELETE",
+    "path": "/models/{id}",
+    "category": "write",
+    "summary": "Stop a model and keep or delete its weights."
+  },
+  {
+    "id": "deleteModelKey",
+    "method": "DELETE",
+    "path": "/models/{id}/keys/{key_id}",
+    "category": "write",
+    "summary": "Revoke a model access key."
+  },
+  {
     "id": "deletePreview",
     "method": "DELETE",
     "path": "/previews/{preview}",
@@ -587,6 +615,27 @@ export const policyOperations = [
     "path": "/applications/{id}/draft/deploy",
     "category": "deploy",
     "summary": "Deploy the application's staged changes together."
+  },
+  {
+    "id": "deployModel",
+    "method": "POST",
+    "path": "/models",
+    "category": "deploy",
+    "summary": "Deploy a reviewed catalog model."
+  },
+  {
+    "id": "deployModelChange",
+    "method": "POST",
+    "path": "/models/{id}/deploy",
+    "category": "deploy",
+    "summary": "Deploy a reviewed model change."
+  },
+  {
+    "id": "deployModelGateway",
+    "method": "POST",
+    "path": "/model-gateway/deploy",
+    "category": "admin",
+    "summary": "Deploy reviewed model gateway settings."
   },
   {
     "id": "deploySource",
@@ -1065,6 +1114,20 @@ export const policyOperations = [
     "summary": "Read the state of the recovery operation for a managed platform."
   },
   {
+    "id": "getModel",
+    "method": "GET",
+    "path": "/models/{id}",
+    "category": "read",
+    "summary": "Read a model deployment and its status."
+  },
+  {
+    "id": "getModelGateway",
+    "method": "GET",
+    "path": "/model-gateway",
+    "category": "read",
+    "summary": "Read the model gateway."
+  },
+  {
     "id": "getOrganizationSecurity",
     "method": "GET",
     "path": "/organization/security",
@@ -1485,6 +1548,34 @@ export const policyOperations = [
     "summary": "List managed platforms."
   },
   {
+    "id": "listModelCatalog",
+    "method": "GET",
+    "path": "/models/catalog",
+    "category": "read",
+    "summary": "List catalog models with a fit check for this installation."
+  },
+  {
+    "id": "listModelConnections",
+    "method": "GET",
+    "path": "/models/{id}/connections",
+    "category": "read",
+    "summary": "List applications connected to a model."
+  },
+  {
+    "id": "listModelKeys",
+    "method": "GET",
+    "path": "/models/{id}/keys",
+    "category": "read",
+    "summary": "List access keys for a model."
+  },
+  {
+    "id": "listModels",
+    "method": "GET",
+    "path": "/models",
+    "category": "read",
+    "summary": "List model deployments."
+  },
+  {
     "id": "listNodeEnrollments",
     "method": "GET",
     "path": "/nodes/enrollments",
@@ -1735,6 +1826,34 @@ export const policyOperations = [
     "path": "/plan",
     "category": "deploy",
     "summary": "Prepare a deployment plan for the application."
+  },
+  {
+    "id": "planModel",
+    "method": "POST",
+    "path": "/models/plan",
+    "category": "write",
+    "summary": "Review a model deployment and its fit check."
+  },
+  {
+    "id": "planModelChange",
+    "method": "POST",
+    "path": "/models/{id}/plan",
+    "category": "write",
+    "summary": "Review a changed or restarted model deployment."
+  },
+  {
+    "id": "planModelConnection",
+    "method": "POST",
+    "path": "/models/{id}/connection-plan",
+    "category": "write",
+    "summary": "Review connecting or disconnecting an application."
+  },
+  {
+    "id": "planModelGateway",
+    "method": "POST",
+    "path": "/model-gateway/plan",
+    "category": "admin",
+    "summary": "Review model gateway settings."
   },
   {
     "id": "planServiceMove",
@@ -2064,6 +2183,13 @@ export const policyOperations = [
     "path": "/databases/{id}/resize-retry",
     "category": "write",
     "summary": "Request a reviewed retry of a managed database resize."
+  },
+  {
+    "id": "retryModel",
+    "method": "POST",
+    "path": "/models/{id}/retry",
+    "category": "deploy",
+    "summary": "Retry a failed model deployment."
   },
   {
     "id": "retryOracleDatabaseSwitchover",
