@@ -1,48 +1,444 @@
 {
   "bootstrap": {
-    "commit": "1c3deb0fe6777e56774ec94c89dba74121d1f8ca",
-    "reviewed_release": "v0.1.0-alpha.95",
-    "tag": "v0.1.0-alpha.94",
+    "commit": "af9c1b7aff6de63302c658ffa1843764d8de22e5",
+    "reviewed_release": "v0.1.0-alpha.96",
+    "tag": "v0.1.0-alpha.95",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py"
     ]
   },
-  "control_plane_commit": "1c3deb0fe6777e56774ec94c89dba74121d1f8ca",
+  "control_plane_commit": "af9c1b7aff6de63302c658ffa1843764d8de22e5",
   "delta": {
-    "baseline_sha256": "5459c790aacecc121753284c2815c80cb20bb169db7acc84ce0af58c5ecc4ea4",
+    "baseline_sha256": "6ab0ac6e95c0b8e551753d3ef67b2a8c3a9ccb7fe53237fea32d848b7ae3a95e",
     "changes": [
       {
-        "after": "24814874bc7e95435e9bc24705f4a8c9eb7f6e9ff55e1fe0f3eeb1f916611695",
-        "before": "78ccb2a5467b7102315b51d61f02e3cbdc6dac3a1e26512dfdf3f04e1eba3ec0",
-        "path": "internal/cluster/database_public_certificate.go",
-        "reason": "Control plane: the public certificate PgBouncer refuses postgres, streaming_replica and the CloudNativePG system roles, then admits every other password role to the logical database only. No managed runtime image or binary."
+        "after": "23231a007f2e73eb14bd92a65e597723affb1dfdfdb91c436efe7cc1e4985a14",
+        "before": "e86f2d2578433d396f224291c9b7bd694f671327cc4fc0aa78cf003cf4f22dd4",
+        "path": "api/contracts/agent_policy.py",
+        "reason": "Control plane: agent permission rules for the new Models operations; no existing operation changes and no managed runtime reads this file."
       },
       {
-        "after": "271114316444e6dcdb1a5796f92590fb565df5a67f400563ac23a86c890d6e68",
-        "before": "cec055d8d46af68f3efd9241bc9987d3c407b1dcba5d50e02dd8c5c501eb692f",
-        "path": "internal/cluster/database_public_certificate_test.go",
-        "reason": "Test code only: assert the exact order of the public certificate PgBouncer access rules; ships nothing."
+        "after": "a5a2251494e45bc69bcbf1e951bd042aaa3c658ab71c2973c0a5d84d63bd0b76",
+        "before": "88d6ddb57a8a5e494a0a601b27b9af9dce9fc03c5218eaeda10daaa0a36539b3",
+        "path": "api/contracts/lifecycle.py",
+        "reason": "Control plane: the Service schema gains the optional public_paths list; managed runtime schemas are unchanged."
       },
       {
-        "after": "e49cff158958c7d0acb933c02e5339e3ac8948ff65ec81248ac5ffc6886b5481",
-        "before": "c3bd4e51161b666d8bc75aabdfaefed1ec4b824077a6d98f127f918dc1faecc1",
-        "path": "internal/database/public_endpoint.go",
-        "reason": "Control plane: the public certificate plan warning says which roles the endpoint admits; route selection and fingerprints are unchanged."
+        "after": "de6a5afb35969095913c172ee72db271ff10a427d20997991df67fb9458e0d08",
+        "before": null,
+        "path": "api/contracts/models.py",
+        "reason": "Control plane: new API contract for open-source AI models: catalog, plans, access keys and connections. No managed database runtime."
       },
       {
-        "after": "3db5c6e201ba013802b6b51afc8296c1a91127b8366382b9d9fa4f61c9f04eab",
-        "before": "aebdfb8b51c96665a8701d0363384e9d789086d0de39a92f27486ba81315842c",
+        "after": "b5e9dee9d6233b6c758a3054fd765cd4a9c4728f78ff671966ce677abd098edc",
+        "before": "c87c439ef5c27e9a7fad4193c00bf70b28137d2651c91855cbb1ac7fd014f55b",
+        "path": "api/openapi.json",
+        "reason": "Generated API description: adds the Models operations, public_paths and model gateway bindings from the contracts; no managed runtime image or binary."
+      },
+      {
+        "after": "7b437fc66279c252e4fa9565b332bfd7410889f01ff00f25fce7a7ab05b1ad01",
+        "before": "b15cd5979e2166c6f8285f3be2cf9e678487eb3043ed92129db29990671f3b49",
+        "path": "api/operation-summaries.json",
+        "reason": "Generated operation index used by the CLI: adds the Models operations. No managed runtime image or binary."
+      },
+      {
+        "after": "9cdc5c2d23560b01046387ab8010d6afc4786601e0a638f4b819844cb0c172c1",
+        "before": "04d2ff5d408e14bbcad5829d082ebc585c8635fb7ee2bb67b171f6b8bc135d64",
+        "path": "internal/agent/agent.go",
+        "reason": "Control plane: the MCP server lists the model tools and ties each saved plan to the tool that created it. No managed runtime."
+      },
+      {
+        "after": "aedc8ead6ea7ed6c6992203dac41e355a62b233d395334106b23458fc5724076",
+        "before": null,
+        "path": "internal/agent/models.go",
+        "reason": "Control plane: new MCP tools to list, plan, deploy and connect open-source AI models. No managed runtime."
+      },
+      {
+        "after": "9fe43004d3e2cd8458fd51cffe29a31bd5508268fca70ba6601178993e0b2fb0",
+        "before": null,
+        "path": "internal/agent/models_test.go",
+        "reason": "Test code only: the MCP model tools, their plans and permissions; ships nothing."
+      },
+      {
+        "after": "df142bf068a704d5c945aefd2099c3f6125a86773bdeacee2f711f0aa3612c1d",
+        "before": "172635e25ad69354515c7c26cbe09644507f67a33dde66f93624437517c6b78a",
+        "path": "internal/api/api.go",
+        "reason": "Control plane: registers the Models routes and holds their settings; managed database routes are unchanged."
+      },
+      {
+        "after": "13ba8bcbafca368baf9a9c1e900c7660c079861cf88dfdb185d1f88fd8624653",
+        "before": null,
+        "path": "internal/api/models.go",
+        "reason": "Control plane: new Models API: catalog, fit check, deploy, stop, delete and access keys. No managed database runtime."
+      },
+      {
+        "after": "ea960a6d65985941a70294bca4a0c999c3afe140e93785e6bfaae109e2268268",
+        "before": null,
+        "path": "internal/api/models_connections.go",
+        "reason": "Control plane: new API that connects a model to an application, or removes the connection, through a reviewed plan. No managed database runtime."
+      },
+      {
+        "after": "cdd007527ddb6362b037f8fd2dd3308f84dd1b504efde8fcd6f950c7e7991237",
+        "before": null,
+        "path": "internal/api/models_fixture_test.go",
+        "reason": "Test code only: shared fixtures for the Models API tests; ships nothing."
+      },
+      {
+        "after": "7a1c0e401d9dbeadf62f55ded4207a7a3375e5880b0a658bc820b45e66a89522",
+        "before": null,
+        "path": "internal/api/models_gateway.go",
+        "reason": "Control plane: new code that writes and deploys the model gateway application and its configuration. No managed database runtime."
+      },
+      {
+        "after": "3904bc060d3cd8207b11e52a7b38d4a59f3825f9326746a244f5f1e21d99ef8f",
+        "before": null,
+        "path": "internal/api/models_reconciler.go",
+        "reason": "Control plane: new background loop that downloads, loads and checks model engines and records failures. No managed database runtime."
+      },
+      {
+        "after": "e644d1bb243ffea7d48f0c2d188bd0f3b98e62b7823c71d138917e9f5246ebec",
+        "before": null,
+        "path": "internal/api/models_reconciler_test.go",
+        "reason": "Test code only: model download, load, crash and gateway recovery; ships nothing."
+      },
+      {
+        "after": "a973cc68617122acd805a2d14955d5e8d3e11561e002896cd666359350aa2fa8",
+        "before": null,
+        "path": "internal/api/models_test.go",
+        "reason": "Test code only: the Models API, permissions and access keys; ships nothing."
+      },
+      {
+        "after": "189f1aaf0209e2e8f1b5054e517e16d8a10bca4e9ec8ef6eeec5f0621c0dc4ec",
+        "before": "6aa5f791542ee73d4d96c49149944c60534fdd70cf8571923e25014351a9ee42",
+        "path": "internal/cluster/binding_probe.go",
+        "reason": "Control plane: database connection tests refuse model gateway bindings with a clear message; probes of managed databases are unchanged."
+      },
+      {
+        "after": "9152046204ea6271d1f24b94493a436c3e1dee678673d28225e4d109bcaf1ace",
+        "before": "bee6960a6e34b8de901c697e0c439b5ee37634fcf950117c0966a2f9ae233b11",
+        "path": "internal/cluster/database_binding_refresh.go",
+        "reason": "Control plane: a binding refresh also updates model gateway values, and its messages say binding values; database values are read as before."
+      },
+      {
+        "after": "47ee499304b7a20b79d965d7b95e427cb7169ccf45ddcb77bdcbc3018189477c",
+        "before": "6abba5de8ef318d4dd83cb8d31d06808a24f8cf9bba43a3c63fcd647768aa9c2",
+        "path": "internal/cluster/deploy.go",
+        "reason": "Control plane: deployments read model gateway values, label model namespaces, set the GPU runtime for model engines and publish only public_paths when set."
+      },
+      {
+        "after": "82f1d79ecc707ba1abeccf7a7dc011e66040c6e0cbd03af4f14b7708a2e850c3",
+        "before": "e460b580633dde4f92d6e032e7a6cee06e10637e3bdfed4bb4cf47f0f77b673a",
+        "path": "internal/cluster/external_database_policy.go",
+        "reason": "Control plane: an external database egress refresh first reads model gateway values, so it keeps the rule that lets the application reach the gateway."
+      },
+      {
+        "after": "726bd4c13bdc6f846fde1d2f5d3fa933a0c4fe5e5c98ffa4df14e8b6a98f7763",
+        "before": "c950dc183d10cb2b07d08f80974e6ef9ed0467288983adbd9ebeb8670d191449",
+        "path": "internal/cluster/invocations.go",
+        "reason": "Control plane: a manual or scheduled run reads model gateway values when its service uses them; other runs are unchanged."
+      },
+      {
+        "after": "8668c82a89bb5bbf2b3a092ffdfe6d0773001001c0998e0c126f4b1152684c40",
+        "before": "531755824c62804c2bbd483887febcc23caa5f23ddfafa046dc1201a0fff10be",
+        "path": "internal/cluster/kubernetes_patches.go",
+        "reason": "Control plane: rendered manifests show the NVIDIA RuntimeClass for model engines; no gateway key is read for them."
+      },
+      {
+        "after": "723565b218a33a7014ce834ded3daf99661ed03080ff6c0b82159a2c4291f8c5",
+        "before": null,
+        "path": "internal/cluster/model_dial.go",
+        "reason": "Control plane: new connection from the control plane to a model engine through the Kubernetes API. No managed database runtime."
+      },
+      {
+        "after": "c08a9e11630544884c89f5fcb55e08b2cf49c411074284c981fa5e84c4790882",
+        "before": null,
+        "path": "internal/cluster/model_dial_test.go",
+        "reason": "Test code only: control plane connections to model engines; ships nothing."
+      },
+      {
+        "after": "a1a4c7c4ef78f699882ae2a46c0e0bb4b1c78c4403a73741aa95dc6f62b0a85c",
+        "before": null,
+        "path": "internal/cluster/models.go",
+        "reason": "Control plane: new cluster code for model roles, namespace labels, network rules and server capacity. No managed database runtime."
+      },
+      {
+        "after": "623d544045ca427040fdae7580bb648d9b058d574896409f4b3942ae3db5de4d",
+        "before": null,
+        "path": "internal/cluster/models_test.go",
+        "reason": "Test code only: model network isolation, secrets, labels and capacity; ships nothing."
+      },
+      {
+        "after": "473a2622f3bcd5d080894f3df144375b149bca6eb0f7a3deecab59b96b269b54",
+        "before": "818d13e2f78f9de108a235daf6ef5dafc77792fb98e74fddfb563d60a1193b19",
+        "path": "internal/cluster/policies.go",
+        "reason": "Control plane: network rules let bound applications reach only the model gateway and close model engines to everything else; rules for other services are unchanged."
+      },
+      {
+        "after": "be0b74e0dbc83274311d2f11026b0d22e2cc5a6562a7818d1788d4695e2d77be",
+        "before": "9e6e6a8538dfd7edfb7f40e7d8c4365c04fed0797ef8a2e3b8349b0337d68c5b",
+        "path": "internal/cluster/preflight.go",
+        "reason": "Control plane: a replacement of the model gateway is not held up by low capacity, and the disk reading moves to a function Models also uses."
+      },
+      {
+        "after": "9519a2ed0653e1ece57e54a102a07b32ba990ce04701d4ce71acfcbf98fde2e2",
+        "before": "ca799135f7d109b5ab566b007e90ca400169fc059a4c0b6a6f0e750758e48cc9",
+        "path": "internal/cluster/types.go",
+        "reason": "Control plane: cluster options and deployment targets carry the model runtime and GPU runtime class; database connection fields only change alignment."
+      },
+      {
+        "after": "225e8ad680218be9a05e62384839ccf16d6cb095fa9a7c2a87488746d757d026",
+        "before": "239acd648fe703938143821cb500bac3d22e1ef75629e280610d52caa20792fa",
+        "path": "internal/cluster/workload_secrets.go",
+        "reason": "Control plane: model gateway addresses and keys are written to the workload Secret; database binding values are written as before."
+      },
+      {
+        "after": "42406cda454d8860e0dee97cd45c50996f81f60d487cbd846b80244b7f2b3ab1",
+        "before": "d4ee0f9a67b1a1a5adbda860ec06fb5741d16d287eda27de1592ba56501f0c6c",
+        "path": "internal/cluster/workloads.go",
+        "reason": "Control plane: looks up the NVIDIA RuntimeClass and sets it only on model engines that request a GPU. No managed runtime uses it."
+      },
+      {
+        "after": "20e8f5f36fceb555979cfc878760de8f7d38e501a42e5a6ef47796010415db18",
+        "before": "9425cb6e04570af7ab246c35774aebe8783c6b79d08b4bdbedfb4449738d3732",
+        "path": "internal/management/runtime.go",
+        "reason": "Control plane: management startup configures Models and runs its background loop beside the existing ones."
+      },
+      {
+        "after": "50793a09b4aeaab5852c8f0666d35224a022795b8aa8b8f79e20b3c888e6d85d",
+        "before": null,
+        "path": "internal/models/catalog.go",
+        "reason": "Control plane: new loader and validator for the model catalog that ships with Hakopod. No managed database runtime."
+      },
+      {
+        "after": "66e10835bcbade592ae21d4a872eb08f215bc66fa3f3342dad47267a4fbb6510",
+        "before": null,
+        "path": "internal/models/catalog.json",
+        "reason": "New data file: the curated open-source models, their sizes, digests and licences. No managed database runtime."
+      },
+      {
+        "after": "bceaf72b9a675af382c000b2e6124567b132bce9422d5a290483cb07c37ec546",
+        "before": null,
+        "path": "internal/models/catalog_test.go",
+        "reason": "Test code only: model catalog validation; ships nothing."
+      },
+      {
+        "after": "af24727573858cc7ef91a4b140716fad520993acd3d47d1ab04ae5a1110f2d5b",
+        "before": null,
+        "path": "internal/models/explain.go",
+        "reason": "Control plane: new plain-language explanations of model failure codes. No managed database runtime."
+      },
+      {
+        "after": "73adf19bd0a4b26baf095af713ca642fbb12e708151ab8fc674f6d43e12fe6ce",
+        "before": null,
+        "path": "internal/models/fit.go",
+        "reason": "Control plane: new check of whether a model fits a server's memory, disk and GPU. No managed database runtime."
+      },
+      {
+        "after": "df65134bfbdbf63868e096b61bdf0d4c2e5185244a47ac2f505c7773552502b1",
+        "before": null,
+        "path": "internal/models/fit_test.go",
+        "reason": "Test code only: the model fit check; ships nothing."
+      },
+      {
+        "after": "1563d405d5e4936b68572383a690bfa05068643abac7ce0db0092658274e3ded",
+        "before": null,
+        "path": "internal/models/gateway.go",
+        "reason": "Control plane: new generator for the agentgateway configuration and application specification. No managed database runtime."
+      },
+      {
+        "after": "4cf889c38f3405bbf4224e86ad91ee23e59877478112acf9bb0bc975f74637c1",
+        "before": null,
+        "path": "internal/models/gateway_test.go",
+        "reason": "Test code only: the generated model gateway configuration; ships nothing."
+      },
+      {
+        "after": "b84eab58ade090276599bedb1d77fd7ffe5db7b783bd9ed518a266100e87e772",
+        "before": null,
+        "path": "internal/models/keys.go",
+        "reason": "Control plane: new code that creates, seals and hashes model access keys. No managed database runtime."
+      },
+      {
+        "after": "908df2c0e53f22faa1cd96c30b33f5d2ec4bb988af6d70c35d0a30157955daac",
+        "before": null,
+        "path": "internal/models/live_docker_test.go",
+        "reason": "Test code only: the pinned Ollama and gateway images, run in Docker; ships nothing."
+      },
+      {
+        "after": "6dbdacc8c74efa64ef55f295bd80af7f90598e3336fb4a0c6c9338ddba9d3670",
+        "before": null,
+        "path": "internal/models/ollama.go",
+        "reason": "Control plane: new client for the pinned Ollama engine: download, load and observe a model. No managed database runtime."
+      },
+      {
+        "after": "db4dc0f18eedf1327de7fcda3349d9f650a6dd911f6aaeed6c522b559bcff290",
+        "before": null,
+        "path": "internal/models/ollama_test.go",
+        "reason": "Test code only: the Ollama client; ships nothing."
+      },
+      {
+        "after": "124ec2469f65b520c8020a8b926c5d686736775825dfdf58b1f8afdcf84900a9",
+        "before": null,
+        "path": "internal/models/types.go",
+        "reason": "Control plane: new Models types, names, ports and pinned engine and gateway images. No managed database runtime."
+      },
+      {
+        "after": "651feb0b97334abb36018085d2bc5ae741267dd4d749a3b5d29fe46776e7ea83",
+        "before": "221d2c73e27f1f354370b82922d5e797e1f675eec11d881fa1b9f729bc57d954",
+        "path": "internal/operations/catalog.go",
+        "reason": "Control plane: the CLI operation preflight treats model deployment like other create operations."
+      },
+      {
+        "after": "a7ca295a0bbc467d9d7bc7c62453f7a68a4844d12e232739795f49f50f5f410d",
+        "before": "913aeab2159b233e862b856dc600a2063e58929332534ebf522d03a5d7ba5b67",
+        "path": "internal/spec/bindings.go",
+        "reason": "Control plane: service bindings gain model_gateway and models; validation of managed and external database bindings is unchanged."
+      },
+      {
+        "after": "7517930b6706a18072a0bc434d9ac55819903c13a633e77ee1b9e80ed54884bb",
+        "before": null,
+        "path": "internal/spec/model_bindings.go",
+        "reason": "Control plane: new validation for model gateway bindings. No managed database runtime."
+      },
+      {
+        "after": "b56f403cbfc25cc524ae2436320e35796cd29894911856fa4c125be70daa6529",
+        "before": null,
+        "path": "internal/spec/model_bindings_test.go",
+        "reason": "Test code only: model gateway binding and public_paths validation; ships nothing."
+      },
+      {
+        "after": "4ad16f18caa0317009d22aafd7a18849b359513a513a6702d9af2ed60ac3ffba",
+        "before": null,
+        "path": "internal/spec/public_paths.go",
+        "reason": "Control plane: new validation for public_paths, the exact HTTP paths a service publishes. No managed database runtime."
+      },
+      {
+        "after": "c9be56a985f46b38c0660dc591b64adc751b9afe831fa258cef6977f0c66cc52",
+        "before": "6c35b1560c18945d961e90dd86b51a52ce44658e639e8a5deb0dcb4c84fb3660",
+        "path": "internal/spec/sandbox_sessions.go",
+        "reason": "Control plane: a sandbox egress proxy may not hold a model gateway binding, as already ruled for database bindings."
+      },
+      {
+        "after": "e6c109aaf0470ffafa1879c6251de93fc72df71610d356ac78c5de89f9bb775e",
+        "before": "8da6e329f6b30821544a20e4917d0b26281b22f29e29379380ea2ec3dcc2d8d5",
+        "path": "internal/spec/spec.go",
+        "reason": "Control plane: the service specification gains public_paths, with validation and plan differences."
+      },
+      {
+        "after": "3c7ba9e3bf6d7a1a60431e9c30adf25a8f692bf94bf1d71091554e2e04a40da6",
+        "before": null,
+        "path": "internal/store/116_models.sql",
+        "reason": "Control plane migration 116: new tables for models, the model gateway and access keys. No managed database runtime is changed."
+      },
+      {
+        "after": "99bc908abe374e2cc074163c3eb3747c53dd6c6a55242f7c87939d16b61c9fdc",
+        "before": "0938b054a11c4d9453779706cb362636a91902277e04391248da43e6bc0d1767",
+        "path": "internal/store/backup_scope.go",
+        "reason": "Control plane: the project role lookup names the connection it uses; the backup worker's permissions are unchanged."
+      },
+      {
+        "after": "64f178fd2b4f3fe2c83caedf702cc2f3cfab46816715c26a213628b60fe43fcf",
+        "before": "41ca4653f96461b35db293df8aa211bf61a8e75acd79a9c047177f175fdc9dc9",
+        "path": "internal/store/deletion.go",
+        "reason": "Control plane: application deletion can run inside a larger transaction, and applications or scopes that Models owns are refused."
+      },
+      {
+        "after": "3a5adf8420290729802dde972c0157d875cd2e20a173555840d0da8ad2e53dfe",
+        "before": "a9b3fdcbf581bd082a29d342ecaea480ae74bd4afc58ed4d5dea5ee25ab44807",
+        "path": "internal/store/domains.go",
+        "reason": "Control plane: only the recorded model gateway may use the models name under the installation domain; other domain rules are unchanged."
+      },
+      {
+        "after": "0099ea0e4bee03a4bf010e9283443951ca110d40426f37512f3c5e925cb3f4a0",
+        "before": "095c3d61480ac489a422d9849e2d3538b41fb9c6f7b4be2baade35ea54b70ba8",
+        "path": "internal/store/host_access.go",
+        "reason": "Control plane: the host permission lookup can run on an open transaction; its query and result are unchanged."
+      },
+      {
+        "after": "28c2e98b81e7234cc2ad5ec88284a230a19a8c700d74f37597ee908e74ac0fdf",
+        "before": "a99d60479cdf068e847a8ec1ec96485098f3de0b3849ed1e5b39d1d0b88db434",
+        "path": "internal/store/humans.go",
+        "reason": "Control plane: the project role lookup and its licence check can run on an open transaction; the resulting roles are unchanged."
+      },
+      {
+        "after": "4d54a8942502450aa00df23ce660acb4908f5495d3466d18f4f26717b27396de",
+        "before": null,
+        "path": "internal/store/models.go",
+        "reason": "Control plane: new storage for models, leases, access keys and gateway revisions. No managed database runtime."
+      },
+      {
+        "after": "c8e127441509d0009fec6fc5a3b45ffd7aefaf53f9c850a4d38b8ff95df7a588",
+        "before": null,
+        "path": "internal/store/models_test.go",
+        "reason": "Test code only: Models storage, leases, keys and refusals; ships nothing."
+      },
+      {
+        "after": "8185a37e632f93d25d2bdc1b07daaec6cb8d01641adf5012717a7540dac178e6",
+        "before": "aea14ff4aec9a2789a2741bf20756ec7ffb6fa623a93e979eb27d10ff3bfc6b9",
+        "path": "internal/store/operations.go",
+        "reason": "Control plane: deployment acceptance can run inside a larger transaction, validates model bindings and refuses direct changes to applications Models owns."
+      },
+      {
+        "after": "686c751fbc5ed2c62a476fe268dda308c4f9ec5f9797b0fc5e609b8cc488af66",
+        "before": "dcc948beb8eb7e60005dafc7dc20716cf4c240db5d28c07bc8f5f729a9267301",
+        "path": "internal/store/organization_security.go",
+        "reason": "Control plane: the required two-factor lookup can run on an open transaction; the rule is unchanged."
+      },
+      {
+        "after": "337e4a648b5e9cd592379e67a58faf18ff5fb4b43bfc53ad0dd5fc5b965df3f5",
+        "before": "673863e5cf6ccd6292507ed85a7b6d727c4580bec55d9f768e98bfff2dfe13e9",
+        "path": "internal/store/previews.go",
+        "reason": "Control plane: previews of applications that Models owns are refused; other previews are unchanged."
+      },
+      {
+        "after": "5c796bee1a5278e33e0636cd2686ed1baf196cd0f633857470f9f64f7a46fcd1",
+        "before": "9e0894568d16632cb472c692cc0c0ea436487634b66d3a37128bc21aed384c62",
+        "path": "internal/store/service_transfers.go",
+        "reason": "Control plane: service transfers into or out of applications that Models owns are refused; other transfers are unchanged."
+      },
+      {
+        "after": "d45704dfa30c23486a1b39cf9c35420df0079a27f1c4ae7b992489e7ea9c9ae5",
+        "before": "c10a5466da2825714878cccf2857f93479e344b3fb8e342bff68043aa33d6fc4",
+        "path": "internal/store/source.go",
+        "reason": "Control plane: source deployment grants for applications that Models owns are refused; other grants are unchanged."
+      },
+      {
+        "after": "a62961f414a4bf174e69bd3e1bed2247c401147ef9e8ebf632fd9cc5d74551b1",
+        "before": "ed546ea5adc0ae147eb88a541c3326c06db5915a0a9dad6a56fcad4a76f9706e",
+        "path": "internal/store/store.go",
+        "reason": "Control plane: permission lookups can run on an open transaction, and the store holds the secret that seals model keys."
+      },
+      {
+        "after": "c41c26e5f05a2bbae459d1353c3f6355ac3279bfaa0e77e0d2935853a5d92313",
+        "before": "f3c1720e628ced01cd94a84bf2642a793f0f1858e2cdf7c30dbcda5c42dec079",
+        "path": "internal/store/volume_resizes.go",
+        "reason": "Control plane: volume resizes of applications that Models owns are refused; other resizes are unchanged."
+      },
+      {
+        "after": "7b0579e0e3b9b41ef245e0cf190ac624197c0595e27ab8792b9f16289428b3b1",
+        "before": null,
+        "path": "internal/worker/models_test.go",
+        "reason": "Test code only: the deployment lane for the model gateway; ships nothing."
+      },
+      {
+        "after": "df1f9cbbef77f4cd2b561fbe36b66e2dcbb63a850a835308825246011545c2f6",
+        "before": "d64f44277096d39b72355a09e09ee3719d8d5401fd6c2d6802698c6654b8f348",
+        "path": "internal/worker/worker.go",
+        "reason": "Control plane: one extra deployment lane serves only the model gateway, and maintenance refreshes model gateway bindings; existing lanes are unchanged."
+      },
+      {
+        "after": "8af63a855831e3016284aefb5f0f91a0baa125373f908ffabfb3b4503b234128",
+        "before": "3db5c6e201ba013802b6b51afc8296c1a91127b8366382b9d9fa4f61c9f04eab",
         "path": "release/runtime-source-compatibility.py",
-        "reason": "Chain trust root: anchor the alpha.95 review on the published alpha.94 reviews (source-compatibility-alpha94.json)."
+        "reason": "Chain trust root: anchor the alpha.96 review on the published alpha.95 reviews (source-compatibility-alpha95.json)."
       }
     ],
-    "current_sha256": "6ab0ac6e95c0b8e551753d3ef67b2a8c3a9ccb7fe53237fea32d848b7ae3a95e"
+    "current_sha256": "e9e2ffe5dfbd9b6aaec11d18a13336b732949398d21b43b2375da7ff06e8d49b"
   },
   "predecessor": {
-    "commit": "1c3deb0fe6777e56774ec94c89dba74121d1f8ca",
-    "review_sha256": "f1ffe1c8ef76515b1d1437a2732a90c4d6ce4d48635b6df03aab887aff90817b",
-    "tag": "v0.1.0-alpha.94"
+    "commit": "af9c1b7aff6de63302c658ffa1843764d8de22e5",
+    "review_sha256": "c97fd5ac705972976e4168dc610112fa9e5a6e606d7523e41b3c6e542ee30936",
+    "tag": "v0.1.0-alpha.95"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -51,15 +447,24 @@
   },
   "regression_evidence": {
     "tests": [
+      "TestModelBindingMustResolveBeforeAnyChange",
+      "TestModelRuntimeIgnoredWithoutBinding",
+      "TestModelValuesStayInTheWorkloadSecret",
+      "TestModelNamespaceLabelsFollowTheTrustedRole",
+      "TestModelNetworkIsolation",
+      "TestPublicPathsPublishOnlyThosePaths",
+      "TestGPURuntimeClass",
+      "TestPreflightNeverHoldsUpAGatewayReplacement",
+      "TestManagedModelApplicationsRefuseGenericChanges",
+      "TestModelDeletionNeedsOneConnection",
+      "TestModelGatewayHasItsOwnLane",
+      "TestModelsAreRefusedInManagedCloud",
       "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
-      "TestDatabasePublicCertificateRefusesStagingIssuerAndForeignObjects",
-      "TestDatabasePublicCertificateBlocksPublicationUntilIssuedAndLoaded",
-      "TestDatabasePublicCertificateRequiresRuntimeSupport",
       "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/47331509258"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/51920848046"
   },
-  "reviewed_release": "v0.1.0-alpha.95",
+  "reviewed_release": "v0.1.0-alpha.96",
   "runtime": "myduck",
   "schema_version": 2
 }
