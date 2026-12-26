@@ -10035,6 +10035,12 @@ export interface components {
                 quant?: string;
                 /** Format: int64 */
                 context?: number;
+                /**
+                 * Format: int64
+                 * @description Set when the request asked for more than one request at once.
+                 * @enum {integer}
+                 */
+                parallel_requests?: 1 | 2 | 4;
                 /** @enum {string} */
                 accelerator?: "cpu" | "gpu";
                 message: string;
@@ -10088,6 +10094,12 @@ export interface components {
             kind: "chat" | "embedding";
             /** Format: int64 */
             context: number;
+            /**
+             * Format: int64
+             * @description Requests the model answers at once. Missing means one.
+             * @enum {integer}
+             */
+            parallel_requests?: 1 | 2 | 4;
             /** @enum {string} */
             accelerator: "cpu" | "gpu";
             node: string;
@@ -10154,6 +10166,12 @@ export interface components {
             quant: string;
             /** Format: int64 */
             context?: number;
+            /**
+             * Format: int64
+             * @description Requests a chat model answers at once. Each one reserves memory for a whole context. Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one.
+             * @enum {integer}
+             */
+            parallel_requests?: 1 | 2 | 4;
             /** @enum {string} */
             accelerator?: "auto" | "cpu" | "gpu";
             node?: string;
@@ -21556,6 +21574,12 @@ export interface operations {
                 "application/json": {
                     /** Format: int64 */
                     context?: number;
+                    /**
+                     * Format: int64
+                     * @description Requests a chat model answers at once. Each one reserves memory for a whole context. Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one.
+                     * @enum {integer}
+                     */
+                    parallel_requests?: 1 | 2 | 4;
                 };
             };
         };
@@ -21596,6 +21620,12 @@ export interface operations {
                 "application/json": {
                     /** Format: int64 */
                     context?: number;
+                    /**
+                     * Format: int64
+                     * @description Requests a chat model answers at once. Each one reserves memory for a whole context. Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one.
+                     * @enum {integer}
+                     */
+                    parallel_requests?: 1 | 2 | 4;
                     plan_digest: string;
                     acknowledge_unknown_fit?: boolean;
                 };

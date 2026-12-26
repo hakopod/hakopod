@@ -12,6 +12,9 @@ import {
   formatTokens,
   gatewayProject,
   modelNamePattern,
+  parallelChoice,
+  parallelChoices,
+  parallelLabel,
   planBlocker,
   quantFit,
   useModelCatalog,
@@ -99,7 +102,8 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
         client.POST('/models', {
           params: { header: { 'Idempotency-Key': key } },
           body: {
-            request: input,
+            // The automatic number depends on free memory, so name the reviewed one.
+            request: { ...input, parallel_requests: plan.selection.parallel_requests },
             plan_digest: plan.plan_digest,
             acknowledge_unknown_fit: acknowledged,
           },
@@ -141,6 +145,7 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
       catalog_id: id,
       quant: next?.default_quant || '',
       context: next?.default_context,
+      parallel_requests: undefined,
       name:
         !request.name || request.name === defaultModelName(request.catalog_id)
           ? defaultModelName(id)
@@ -331,6 +336,30 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
                     How much text one request can hold. A longer context reserves more memory.
                   </span>
                 </label>
+                {entry?.kind !== 'embedding' && (
+                  <label>
+                    Requests at once
+                    <SelectField
+                      label="Requests at once"
+                      value={String(request.parallel_requests || '')}
+                      disabled={flow.busy || !entry}
+                      onValueChange={(value) =>
+                        change({ parallel_requests: parallelChoice(value) })
+                      }
+                      options={[
+                        { value: '', label: 'Automatic' },
+                        ...parallelChoices.map((requests) => ({
+                          value: String(requests),
+                          label: parallelLabel(requests),
+                        })),
+                      ]}
+                    />
+                    <span className="field-help">
+                      More requests wait less for each other, and each one reserves memory for its
+                      own context. Automatic uses spare memory.
+                    </span>
+                  </label>
+                )}
                 <label>
                   Accelerator
                   <SelectField

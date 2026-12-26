@@ -83,7 +83,7 @@ func (Ollama) Service(s Selection) spec.Service {
 			"HOME":                     "/models",
 			"OLLAMA_MODELS":            "/models/store",
 			"OLLAMA_CONTEXT_LENGTH":    strconv.FormatInt(s.Context, 10),
-			"OLLAMA_NUM_PARALLEL":      "1",
+			"OLLAMA_NUM_PARALLEL":      strconv.FormatInt(s.Parallel(), 10),
 			"OLLAMA_MAX_LOADED_MODELS": "1",
 			"OLLAMA_KEEP_ALIVE":        "-1",
 			"OLLAMA_LOAD_TIMEOUT":      "30m",

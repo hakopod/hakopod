@@ -21,10 +21,16 @@ A model has to fit in memory, together with the text it is working on. Hakopod
 works out what it needs like this:
 
 ```text
-needed = (weights + context tokens × memory per token + 512 MiB) × 1.10
+needed = (weights + requests at once × context tokens × memory per token + 512 MiB) × 1.10
 ```
 
-It compares that with what the server really has free. Hakopod takes the server's
+A chat model can answer 1, 2 or 4 requests at once. More requests mean less waiting
+for each other, and each one reserves memory for its own context. When you leave the
+choice to Hakopod, it takes the largest number that fits and, on a CPU server, uses
+at most half of the memory that would otherwise stay free. The plan shows the number.
+Embedding models answer one request at a time.
+
+It compares the need with what the server really has free. Hakopod takes the server's
 memory and subtracts the larger of these two:
 
 - what other workloads reserved;
@@ -37,7 +43,8 @@ report how much memory is in use, the fit is `unknown`.
 The disk needs room for the rest of the download plus 5 GiB. The first model on a
 server also needs 8.2 GiB for the Ollama image, which later models share.
 
-These are the needs of each catalog model at its default quant and context. The
+These are the needs of each catalog model at its default quant and context, for one
+request at a time. The
 memory column is for the model alone, so the server needs more than that in total.
 
 | Catalog ID | Download | Memory needed | Estimated tokens per second on a CPU |
@@ -137,8 +144,8 @@ has to be unique in the installation.
 ### In the dashboard
 
 1. Open **Models** and choose a model from the catalog.
-2. Choose the quantization, name, project and environment. The context length and
-   accelerator already have sensible values.
+2. Choose the quantization, name, project and environment. The context length,
+   requests at once and accelerator already have sensible values.
 3. Review the plan. It starts with the fit, then lists what will be created.
 4. Deploy, and follow the progress on the model's page until it says it is ready.
 
@@ -174,10 +181,10 @@ The commands from here on use the project and environment that `hakopod login`
 saved. If you did not set them there, add `--project` and `--environment`.
 
 `show`, `retry`, `delete`, `connect` and `key` accept a model's name or ID. To
-change the context of a model, or to start a stopped one, plan and deploy its ID:
+change the context or requests at once of a model, or to start a stopped one, plan and deploy its ID:
 
 ```sh
-hakopod model plan MODEL_ID --context 16384
+hakopod model plan MODEL_ID --context 16384 --parallel-requests 2
 ```
 
 Every command takes `--json`. A plan that does not fit exits with code 4, and
@@ -381,7 +388,7 @@ before it stops in `error`. Then it waits for you. After fixing the cause, choos
 | `download_failed` | The download from the Ollama registry failed or was interrupted | Check that the server can reach `registry.ollama.ai` over HTTPS, then retry. What was downloaded is kept |
 | `upstream_changed` | The model in the registry is no longer the one that was approved | Compare the digests. Approve the new one with `retry --accept-digest`, or update Hakopod for a newer catalog. Hakopod reads the size of the new version first, and refuses it when the model's volume, the disk or the memory is too small |
 | `disk_low` | The disk has too little space | Free enough for the rest of the download plus 5 GiB, then retry |
-| `out_of_memory` | The model used more memory than it was given | Use a shorter context or a smaller version |
+| `out_of_memory` | The model used more memory than it was given | Use a shorter context, fewer requests at once or a smaller version |
 | `engine_crashed` | Ollama stopped unexpectedly | Read the application's logs. Kubernetes restarts it; retry if it does not recover |
 | `gpu_not_used` | The model did not load fully into GPU memory | Check the NVIDIA runtime and device plugin, or deploy on the CPU |
 | `load_failed` | The weights are there, but Ollama could not load them | Read the application's logs, then retry |

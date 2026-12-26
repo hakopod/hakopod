@@ -71,7 +71,7 @@ func TestFitEveryModel(t *testing.T) {
 					for _, accelerator := range []string{"auto", "cpu", "gpu"} {
 						name := fmt.Sprintf("%s/%s/%s/%d/%s", shape, entry.ID, quant.Name, context, accelerator)
 						r := fitRequest(entry.ID, quant.Name)
-						r.Context, r.Accelerator = context, accelerator
+						r.Context, r.Accelerator, r.ParallelRequests = context, accelerator, 1
 						s, fit := fitResolve(t, r, node)
 
 						need := int64(math.Ceil(float64(quant.DownloadBytes+context*entry.BytesPerToken+512*mib) * 1.1))
@@ -156,6 +156,75 @@ func fitCheckResult(t *testing.T, name string, s Selection, fit FitResult, node 
 	}
 	if p := fit.Performance; !strings.HasPrefix(p.Note, "Estimate") || p.Low > p.High || p.Class != fit.Accelerator || (s.Kind == kindEmbedding) != (p.High == 0) {
 		t.Fatalf("%s: performance %+v", name, p)
+	}
+}
+
+// TestFitParallelRequests checks the automatic number of requests on every model
+// and several servers: it never changes whether or where a model fits, it leaves
+// half of the spare memory on a CPU server, and naming it gives the same plan.
+func TestFitParallelRequests(t *testing.T) {
+	widened := map[int64]int{}
+	for _, node := range []Node{fitServer("a", 4, 2), fitServer("a", 8, 4), fitServer("a", 16, 8), fitServer("a", 64, 16), fitGPU("a", 32, 12), fitGPU("a", 64, 24),
+		fitGPU("a", 32, 0), fitWith(fitServer("a", 16, 8), func(n *Node) { n.MemoryUsed = -1 })} {
+		for _, entry := range Default().Items {
+			for _, context := range entry.Contexts {
+				r := fitRequest(entry.ID, entry.DefaultQuant)
+				r.Context = context
+				auto, fit := fitResolve(t, r, node)
+				r.ParallelRequests = 1
+				_, one := fitResolve(t, r, node)
+				name := fmt.Sprintf("%s/%d on %d GiB, %d requests", entry.ID, context, node.MemoryBytes/gib, auto.ParallelRequests)
+				widened[auto.ParallelRequests]++
+				if fit.Verdict != one.Verdict || fit.Node != one.Node || fit.Accelerator != one.Accelerator {
+					t.Fatalf("%s: %+v, with one request: %+v", name, fit, one)
+				}
+				if auto.ParallelRequests > 1 && (entry.Kind == kindEmbedding || fit.Verdict != Fits || fit.RequiredMemory-one.RequiredMemory > (one.AvailableMemory-one.RequiredMemory)/2) {
+					t.Fatalf("%s takes %d instead of %d, %d available", name, fit.RequiredMemory, one.RequiredMemory, one.AvailableMemory)
+				}
+				r.ParallelRequests = auto.ParallelRequests
+				named, again := fitResolve(t, r, node)
+				if named != auto || again.RequiredMemory != fit.RequiredMemory || again.Verdict != fit.Verdict {
+					t.Fatalf("%s: %+v, when named %+v", name, auto, named)
+				}
+			}
+		}
+	}
+	if widened[1] == 0 || widened[2] == 0 || widened[4] == 0 {
+		t.Fatalf("not every number was chosen: %v", widened)
+	}
+}
+
+func TestFitParallelRequestsAreReservedAndKept(t *testing.T) {
+	r := fitRequest("llama3.2-3b", "Q4_K_M")
+	r.ParallelRequests = 1
+	one, single := fitResolve(t, r, fitServer("a", 16, 8))
+	r.ParallelRequests = 4
+	four, fit := fitResolve(t, r, fitServer("a", 16, 8))
+	context := one.Context * 114688 * 3
+	if extra := fit.RequiredMemory - single.RequiredMemory; extra < context || extra > context*12/10 {
+		t.Fatalf("three more contexts of %d bytes reserve %d", context, extra)
+	}
+	if got := (Ollama{}).Service(four).Env["OLLAMA_NUM_PARALLEL"]; got != "4" {
+		t.Fatalf("engine gets %q", got)
+	}
+	// A model saved before the setting existed keeps answering one at a time.
+	old := one
+	old.ParallelRequests = 0
+	if got := (Ollama{}).Service(old).Env["OLLAMA_NUM_PARALLEL"]; got != "1" {
+		t.Fatalf("saved model gets %q", got)
+	}
+	for _, current := range []Selection{old, four} {
+		r.ParallelRequests = 0
+		s, _, err := Default().Resolve(r, []Node{fitServer("a", 64, 16)}, &Current{Selection: current, WeightsCached: true})
+		if err != nil || s.Parallel() != current.Parallel() {
+			t.Fatalf("%d requests became %d: %v", current.Parallel(), s.Parallel(), err)
+		}
+	}
+	// Too many requests are refused with a smaller number, not reduced silently.
+	r.ParallelRequests, r.Context = 4, 32768
+	_, fit = fitResolve(t, r, fitServer("a", 16, 8))
+	if fit.Verdict != DoesNotFit || fit.Suggestion.ParallelRequests != 2 || fit.Suggestion.Context != 32768 || !strings.Contains(fit.Suggestion.Message, "2 requests at once") {
+		t.Fatalf("%s %+v", fit.Verdict, fit.Suggestion)
 	}
 }
 
@@ -371,6 +440,7 @@ func TestFitKeepsCurrentModel(t *testing.T) {
 // is far below the memory it was promised.
 func TestFitCountsMemoryPromisedToOtherModels(t *testing.T) {
 	r := fitRequest("llama3.1-8b", "Q4_K_M")
+	r.ParallelRequests = 1
 	node := fitWith(fitServer("a", 16, 8), func(n *Node) { n.MemoryUsed = 5 * gib })
 	first, fit := fitResolve(t, r, node)
 	if fit.Verdict != Fits {

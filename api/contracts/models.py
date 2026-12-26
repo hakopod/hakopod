@@ -2,6 +2,9 @@
 
 I64 = {'type': 'integer', 'format': 'int64'}
 def enum(*values): return {'type': 'string', 'enum': list(values)}
+def parallel(description): return {**I64, 'enum': [1, 2, 4], 'description': description}
+REQUESTS_AT_ONCE = ('Requests a chat model answers at once. Each one reserves memory for a whole context. '
+                    'Leave it out to let the fit check choose for a new model, or to keep the number of a deployed one.')
 
 schemas['ServiceBinding']['properties'].update({
     'model_gateway': {**enum('url', 'key'), 'description': 'Resolve this variable to the model gateway address or to this application\'s gateway key.'},
@@ -19,7 +22,9 @@ schemas['ModelFit'] = obj({
     'gpu_product': S, 'weights_cached': B,
     'performance': obj({'class': enum('cpu', 'gpu', 'unknown'), 'low_tokens_per_second': I, 'high_tokens_per_second': I, 'note': S},
                        ['class', 'low_tokens_per_second', 'high_tokens_per_second', 'note']),
-    'suggestion': obj({'catalog_id': S, 'quant': S, 'context': I64, 'accelerator': enum('cpu', 'gpu'), 'message': S}, ['message']),
+    'suggestion': obj({'catalog_id': S, 'quant': S, 'context': I64,
+                       'parallel_requests': parallel('Set when the request asked for more than one request at once.'),
+                       'accelerator': enum('cpu', 'gpu'), 'message': S}, ['message']),
 }, ['verdict', 'accelerator', 'node', 'reasons', 'warnings', 'required_memory_bytes', 'available_memory_bytes', 'required_vram_bytes', 'available_vram_bytes', 'required_disk_bytes', 'available_disk_bytes', 'weights_cached', 'performance'])
 schemas['ModelCatalogQuant'] = obj({
     'name': S, 'reference': S, 'digest': S, 'download_bytes': I64, 'minimum_ram_bytes': I64, 'minimum_vram_bytes': I64,
@@ -37,6 +42,7 @@ schemas['ModelCatalog'] = obj({
 }, ['version', 'items', 'gateway_status', 'inventory_available'])
 schemas['ModelSelection'] = obj({
     'catalog_id': S, 'quant': S, 'reference': S, 'digest': S, 'kind': enum('chat', 'embedding'), 'context': I64,
+    'parallel_requests': parallel('Requests the model answers at once. Missing means one.'),
     'accelerator': enum('cpu', 'gpu'), 'node': S, 'volume_gib': I64, 'memory_mib': I64, 'cpu_request': S, 'cpu_limit': S,
     'download_bytes': {**I64, 'description': 'Size of the approved download.'},
 }, ['catalog_id', 'quant', 'reference', 'digest', 'kind', 'context', 'accelerator', 'node', 'volume_gib', 'memory_mib', 'cpu_request', 'cpu_limit'])
@@ -54,7 +60,7 @@ schemas['Model'] = obj({
 }, ['id', 'project', 'environment', 'name', 'application_id', 'application', 'engine', 'selection', 'desired', 'revision', 'status', 'progress', 'weights_cached', 'published', 'attempts', 'created_at', 'updated_at'])
 schemas['ModelRequest'] = obj({
     'project': S, 'environment': S, 'name': {'type': 'string', 'pattern': '^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$'},
-    'catalog_id': S, 'quant': S, 'context': I64, 'accelerator': enum('auto', 'cpu', 'gpu'), 'node': S,
+    'catalog_id': S, 'quant': S, 'context': I64, 'parallel_requests': parallel(REQUESTS_AT_ONCE), 'accelerator': enum('auto', 'cpu', 'gpu'), 'node': S,
 }, ['project', 'environment', 'name', 'catalog_id', 'quant'])
 schemas['ModelEffect'] = obj({
     'kind': enum('workload', 'volume', 'gateway', 'route', 'domain', 'key', 'environment'),
@@ -100,9 +106,9 @@ route('/models/{id}', 'get', 'getModel', ref('Model'))
 route('/models/{id}', 'delete', 'deleteModel', ref('Model'), obj({
     'confirm_name': S, 'weights': enum('keep', 'delete'),
 }, ['confirm_name', 'weights']), '202', idem=True)
-route('/models/{id}/plan', 'post', 'planModelChange', ref('ModelPlan'), obj({'context': I64}))
+route('/models/{id}/plan', 'post', 'planModelChange', ref('ModelPlan'), obj({'context': I64, 'parallel_requests': parallel(REQUESTS_AT_ONCE)}))
 route('/models/{id}/deploy', 'post', 'deployModelChange', ref('Model'), obj({
-    'context': I64, 'plan_digest': S, 'acknowledge_unknown_fit': B,
+    'context': I64, 'parallel_requests': parallel(REQUESTS_AT_ONCE), 'plan_digest': S, 'acknowledge_unknown_fit': B,
 }, ['plan_digest']), '202', idem=True)
 route('/models/{id}/retry', 'post', 'retryModel', ref('Model'), obj({
     'accept_digest': {**S, 'description': 'Approve this changed upstream manifest digest before retrying.'},

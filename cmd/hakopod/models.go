@@ -22,8 +22,8 @@ import (
 )
 
 const modelUsage = `usage: hakopod model catalog | list | show MODEL
-       hakopod model plan|deploy CATALOG_ID [--name NAME] [--quant QUANT] [--context TOKENS] [--accelerator auto|cpu|gpu] [--node SERVER]
-       hakopod model plan|deploy MODEL_ID [--context TOKENS]   change a model, or start a stopped one
+       hakopod model plan|deploy CATALOG_ID [--name NAME] [--quant QUANT] [--context TOKENS] [--parallel-requests 1|2|4] [--accelerator auto|cpu|gpu] [--node SERVER]
+       hakopod model plan|deploy MODEL_ID [--context TOKENS] [--parallel-requests 1|2|4]   change a model, or start a stopped one
        hakopod model retry MODEL [--accept-digest DIGEST] [--wait]
        hakopod model delete MODEL --confirm NAME --weights keep|delete
        hakopod model connection-plan|connect|disconnect MODEL --application-id APP --service SERVICE
@@ -34,7 +34,7 @@ type modelFlags struct {
 	Quant, Accelerator, Node, Public, PlanDigest string
 	Confirm, Weights, AcceptDigest               string
 	URLVariable, KeyVariable, ModelVariable      string
-	Context, RequestsPerMinute                   int64
+	Context, ParallelRequests, RequestsPerMinute int64
 	AcceptUnknownFit, Disconnect                 bool
 	WaitTimeout                                  time.Duration
 	Name, ApplicationID, Service, IdempotencyKey string // shared flags, set by run
@@ -47,6 +47,7 @@ func addModelFlags(fs *flag.FlagSet) *modelFlags {
 	own := func(name string) string { f.names = append(f.names, name); return name }
 	fs.StringVar(&f.Quant, own("quant"), "", "model quantization from the catalog; omit for the default")
 	fs.Int64Var(&f.Context, own("context"), 0, "model context size in tokens; omit for the default")
+	fs.Int64Var(&f.ParallelRequests, own("parallel-requests"), 0, "requests the model answers at once: 1, 2 or 4; omit to let the fit check choose, or to keep a deployed model's number")
 	fs.StringVar(&f.Accelerator, own("accelerator"), "", "run the model on auto, cpu or gpu")
 	fs.StringVar(&f.Node, own("node"), "", "server that runs the model; omit to let the fit check choose")
 	fs.BoolVar(&f.AcceptUnknownFit, own("accept-unknown-fit"), false, "deploy a model although Hakopod cannot tell whether it fits")
@@ -282,7 +283,7 @@ func (m modelCLI) show(ctx context.Context, ref string) error {
 	}
 	s := v.Selection
 	fmt.Fprintf(m.out, "%s  %s/%s  %s\n", v.Name, v.Project, v.Environment, modelState(v))
-	fmt.Fprintf(m.out, "  ID           %s\n  Catalog      %s, %s, %d tokens of context\n  Runs on      %s, %s of memory reserved\n  Application  %s\n", v.ID, s.CatalogID, s.Quant, s.Context, runsOn(s.Accelerator, s.Node), modelBytes(s.MemoryMiB<<20), v.Application)
+	fmt.Fprintf(m.out, "  ID           %s\n  Catalog      %s, %s, %d tokens of context, %s\n  Runs on      %s, %s of memory reserved\n  Application  %s\n", v.ID, s.CatalogID, s.Quant, s.Context, atOnce(s), runsOn(s.Accelerator, s.Node), modelBytes(s.MemoryMiB<<20), v.Application)
 	printModelProblem(m.out, v)
 	if v.Status == models.StatusStopped {
 		fmt.Fprintf(m.out, "\nThe model is stopped and its weights are on the disk. Start it: hakopod model deploy %s\n", v.ID)
@@ -324,7 +325,7 @@ Example:
 
 // request builds a new model's request. The quant and name default from the catalog.
 func (m modelCLI) request(ctx context.Context, catalogID string) (models.Request, error) {
-	r := models.Request{Project: m.cfg.Project, Environment: m.cfg.Environment, Name: m.f.Name, CatalogID: catalogID, Quant: m.f.Quant, Context: m.f.Context, Accelerator: m.f.Accelerator, Node: m.f.Node}
+	r := models.Request{Project: m.cfg.Project, Environment: m.cfg.Environment, Name: m.f.Name, CatalogID: catalogID, Quant: m.f.Quant, Context: m.f.Context, ParallelRequests: m.f.ParallelRequests, Accelerator: m.f.Accelerator, Node: m.f.Node}
 	if _, err := m.scope(); err != nil {
 		return r, err
 	}
@@ -363,12 +364,16 @@ func (m modelCLI) deploy(ctx context.Context, ref string, deploy bool) error {
 	command := "hakopod model deploy " + ref
 	if modelIDPattern.MatchString(ref) {
 		if m.f.Quant != "" || m.f.Accelerator != "" || m.f.Node != "" || m.f.Name != "" {
-			return &exitError{2, "only --context can change on an existing model; to use another quant, accelerator or server, deploy a second model and delete this one"}
+			return &exitError{2, "only --context and --parallel-requests can change on an existing model; to use another quant, accelerator or server, deploy a second model and delete this one"}
 		}
 		change := map[string]any{}
 		if m.f.Context != 0 {
 			change["context"], body["context"] = m.f.Context, m.f.Context
 			command += fmt.Sprintf(" --context %d", m.f.Context)
+		}
+		if m.f.ParallelRequests != 0 {
+			change["parallel_requests"], body["parallel_requests"] = m.f.ParallelRequests, m.f.ParallelRequests
+			command += fmt.Sprintf(" --parallel-requests %d", m.f.ParallelRequests)
 		}
 		planPath, deployPath, in = "/models/"+ref+"/plan", "/models/"+ref+"/deploy", change
 	} else {
@@ -380,6 +385,9 @@ func (m modelCLI) deploy(ctx context.Context, ref string, deploy bool) error {
 		command += " --name " + r.Name + " --quant " + r.Quant + " --accelerator " + r.Accelerator
 		if r.Context != 0 {
 			command += fmt.Sprintf(" --context %d", r.Context)
+		}
+		if r.ParallelRequests != 0 {
+			command += fmt.Sprintf(" --parallel-requests %d", r.ParallelRequests)
 		}
 		if r.Node != "" {
 			command += " --node " + r.Node
@@ -393,6 +401,12 @@ func (m modelCLI) deploy(ctx context.Context, ref string, deploy bool) error {
 		}
 		if plan.Fit != nil && plan.Fit.Verdict == models.DoesNotFit {
 			return &exitError{4, "model_does_not_fit: " + fitProblem(*plan.Fit) + " Nothing was created."}
+		}
+		// The number depends on free memory, so deploy names the one that was reviewed.
+		if r, ok := body["request"].(models.Request); ok && r.ParallelRequests == 0 && plan.Selection.ParallelRequests != 0 {
+			r.ParallelRequests = plan.Selection.ParallelRequests
+			body["request"] = r
+			command += fmt.Sprintf(" --parallel-requests %d", r.ParallelRequests)
 		}
 		unknown := plan.Fit != nil && plan.Fit.Verdict == models.UnknownFit
 		if unknown {
@@ -797,11 +811,18 @@ func (m modelCLI) gateway(ctx context.Context, action string) error {
 	return nil
 }
 
+func atOnce(s models.Selection) string {
+	if s.Parallel() == 1 {
+		return "one request at a time"
+	}
+	return fmt.Sprintf("%d requests at once", s.Parallel())
+}
+
 func printModelPlan(w io.Writer, p modelPlan) {
 	switch {
 	case p.Fit != nil:
 		s := p.Selection
-		fmt.Fprintf(w, "%s: %s, %s, %d tokens of context\n\n", p.Request.Name, s.CatalogID, s.Quant, s.Context)
+		fmt.Fprintf(w, "%s: %s, %s, %d tokens of context, %s\n\n", p.Request.Name, s.CatalogID, s.Quant, s.Context, atOnce(s))
 		printModelFit(w, *p.Fit)
 	case p.ApplicationName != "":
 		fmt.Fprintf(w, "%s and %s\n", p.ApplicationName, p.ModelName)

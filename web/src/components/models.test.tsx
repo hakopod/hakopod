@@ -231,7 +231,13 @@ test('a suggestion keeps typed names and drops a context from another model', ()
     ...request,
     quant: 'Q4',
     accelerator: undefined,
+    parallel_requests: undefined,
   })
+  assert.equal(
+    applySuggestion({ ...request, parallel_requests: 4 }, { parallel_requests: 1, message: '' })
+      .parallel_requests,
+    1,
+  )
   const other = applySuggestion(request, { catalog_id: 'qwen3.5-4b', quant: 'Q4', message: '' })
   assert.equal(other.context, undefined)
   assert.equal(other.name, 'qwen3-5-4b')

@@ -186,7 +186,7 @@ func TestModelChangeKeepsTheSelection(t *testing.T) {
 		"POST /models/" + modelTestID + "/deploy": `{"id":"` + modelTestID + `","name":"qwen3-8b","status":"deploying"}`,
 	}
 	_, _, calls, err := runModel(t, routes, "deploy", modelTestID, "--quant", "q8")
-	wantExit(t, err, 2, "only --context can change")
+	wantExit(t, err, 2, "only --context and --parallel-requests can change")
 	if len(calls) != 0 {
 		t.Fatal(calls)
 	}

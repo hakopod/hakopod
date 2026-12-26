@@ -72,6 +72,9 @@ type Request struct {
 	Context     int64  `json:"context,omitempty"`     // 0 selects the catalog default
 	Accelerator string `json:"accelerator,omitempty"` // auto when empty
 	Node        string `json:"node,omitempty"`        // chosen by the fit check when empty
+	// ParallelRequests is how many requests the engine answers at once. For a new
+	// model, 0 lets the fit check choose; for a deployed one it keeps the number.
+	ParallelRequests int64 `json:"parallel_requests,omitempty"`
 }
 
 // Selection is a Request resolved against the catalog and the fit check.
@@ -84,13 +87,18 @@ type Selection struct {
 	DownloadBytes int64  `json:"download_bytes,omitempty"`
 	Kind          string `json:"kind"` // chat or embedding
 	Context       int64  `json:"context"`
-	Accelerator   string `json:"accelerator"`
-	Node          string `json:"node"`
-	VolumeGiB     int64  `json:"volume_gib"`
-	MemoryMiB     int64  `json:"memory_mib"` // system memory request and limit
-	CPURequest    string `json:"cpu_request"`
-	CPULimit      string `json:"cpu_limit"`
+	// ParallelRequests is 0 for a model saved before it existed; see Parallel.
+	ParallelRequests int64  `json:"parallel_requests,omitempty"`
+	Accelerator      string `json:"accelerator"`
+	Node             string `json:"node"`
+	VolumeGiB        int64  `json:"volume_gib"`
+	MemoryMiB        int64  `json:"memory_mib"` // system memory request and limit
+	CPURequest       string `json:"cpu_request"`
+	CPULimit         string `json:"cpu_limit"`
 }
+
+// Parallel is how many requests the engine answers at once.
+func (s Selection) Parallel() int64 { return max(1, s.ParallelRequests) }
 
 // Reservation is what a running model was promised on its server, whether or
 // not its engine uses it yet.
