@@ -170,6 +170,9 @@ hakopod model list
 hakopod model show helper        # status, address and how to call it
 ```
 
+The commands from here on use the project and environment that `hakopod login`
+saved. If you did not set them there, add `--project` and `--environment`.
+
 `show`, `retry`, `delete`, `connect` and `key` accept a model's name or ID. To
 change the context of a model, or to start a stopped one, plan and deploy its ID:
 
