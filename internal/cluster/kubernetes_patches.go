@@ -471,6 +471,17 @@ func (c *Client) RenderManifests(ctx context.Context, t Target, name string) ([]
 	if svc.Job != nil || svc.Session != nil || svc.Actions != nil {
 		return nil, fmt.Errorf("%s: manifests are rendered only for long-running services", name)
 	}
+	if svc.GPU != nil && c.options.ModelRuntime != nil {
+		// Only the role matters here, so no gateway key is read.
+		runtime, err := c.options.ModelRuntime(ctx, t.ApplicationID, spec.Application{})
+		if err != nil {
+			return nil, fmt.Errorf("read the application's role in Models: %w", err)
+		}
+		t.modelRuntime.Role = runtime.Role
+	}
+	if err := c.resolveGPURuntimeClass(ctx, &t); err != nil {
+		return nil, err
+	}
 	d, err := patchDeployment(name, svc, deployment(t, name, svc, c.options.RolloutTimeout, c.options.ReadinessProbeImage))
 	if err != nil {
 		return nil, err

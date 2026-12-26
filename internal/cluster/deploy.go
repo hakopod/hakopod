@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"reflect"
 	"slices"
@@ -91,6 +92,12 @@ func (c *Client) Deploy(ctx context.Context, target Target, emit func(Event)) (O
 		return Observation{}, NotApplied(err)
 	}
 	if err := c.snapshotDatabaseBindings(ctx, &target); err != nil {
+		return Observation{}, NotApplied(err)
+	}
+	if err := c.snapshotModelRuntime(ctx, &target); err != nil {
+		return Observation{}, NotApplied(err)
+	}
+	if err := c.resolveGPURuntimeClass(ctx, &target); err != nil {
 		return Observation{}, NotApplied(err)
 	}
 	target.privateEgress, err = c.resolvePrivateEgress(ctx, target, false)
@@ -459,6 +466,7 @@ func (c *Client) bootstrap(ctx context.Context, t Target) error {
 			}
 		}
 	}
+	maps.Copy(labels, modelNamespaceLabels(t))
 	labels[scopeKey] = scopeLabel(t.Project, t.Environment)
 	labels["pod-security.kubernetes.io/enforce"] = "restricted"
 	labels["pod-security.kubernetes.io/enforce-version"] = "v1.35"
@@ -482,7 +490,7 @@ func (c *Client) bootstrap(ctx context.Context, t Target) error {
 			return err
 		}
 		for key := range current.Labels {
-			if strings.HasPrefix(key, "hakopod.io/database-access-") {
+			if strings.HasPrefix(key, "hakopod.io/database-access-") || slices.Contains(modelLabels, key) {
 				delete(current.Labels, key)
 			}
 		}
@@ -608,6 +616,7 @@ func deployment(t Target, name string, svc spec.Service, deadline time.Duration,
 		result.Spec.Strategy = appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
 	}
 	configureWorkload(result, svc)
+	configureGPURuntime(t, svc, &result.Spec.Template.Spec)
 	configureSharedReadWriteOnce(t, name, &result.Spec.Template.Spec)
 	configureFiles(t, name, svc, &result.Spec.Template.Spec)
 	configureSidecars(t, name, svc, &result.Spec.Template.Spec)
@@ -887,6 +896,19 @@ func (c *Client) ingressObject(ctx context.Context, t Target, name string, svc s
 			wanted.Spec.Rules[i].HTTP.Paths[0].Backend.Service.Name = ActivationServiceName(name)
 		}
 		wanted.Annotations = map[string]string{"haproxy.org/timeout-server": strconv.Itoa(svc.Serverless.StartupTimeoutSeconds+svc.Serverless.RequestTimeoutSeconds+10) + "s"}
+	}
+	if len(svc.PublicPaths) > 0 {
+		exact := networkingv1.PathTypeExact
+		for i := range wanted.Spec.Rules {
+			http := wanted.Spec.Rules[i].HTTP
+			all := http.Paths[0]
+			http.Paths = make([]networkingv1.HTTPIngressPath, 0, len(svc.PublicPaths))
+			for _, path := range svc.PublicPaths {
+				rule := *all.DeepCopy()
+				rule.Path, rule.PathType = path, &exact
+				http.Paths = append(http.Paths, rule)
+			}
+		}
 	}
 	if certificateOnlyIngress(svc) {
 		// The API server rejects an ingress with neither rules nor a default

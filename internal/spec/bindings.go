@@ -18,11 +18,14 @@ type Binding struct {
 	Endpoint                 string     `json:"endpoint,omitempty" toml:"endpoint"`
 	ClusterAware             bool       `json:"cluster_aware,omitempty" toml:"cluster_aware"`
 	Service                  string     `json:"service,omitempty" toml:"service"`
-	Protocol                 string     `json:"protocol" toml:"protocol"`
+	Protocol                 string     `json:"protocol,omitempty" toml:"protocol"`
 	Database                 string     `json:"database,omitempty" toml:"database"`
 	Username                 string     `json:"username,omitempty" toml:"username"`
 	Password                 *SecretRef `json:"password,omitempty" toml:"password"`
 	SSLMode                  string     `json:"ssl_mode,omitempty" toml:"ssl_mode"`
+	// ModelGateway is "url" or "key"; Models lists the gateway names a key may call.
+	ModelGateway string   `json:"model_gateway,omitempty" toml:"model_gateway"`
+	Models       []string `json:"models,omitempty" toml:"models"`
 }
 
 func BindingSecretKey(name string) string { return "__binding_" + name }
@@ -47,6 +50,13 @@ func validateBindings(app Application) error {
 			}
 			if _, ok := s.Secrets[BindingSecretKey(key)]; ok {
 				return fmt.Errorf("services.%s.bindings: reserved secret key collision", name)
+			}
+			if b.ModelGateway != "" || len(b.Models) > 0 {
+				if err := normalizeModelBinding(&b); err != nil {
+					return fmt.Errorf("services.%s.bindings.%s: %w", name, key, err)
+				}
+				s.Bindings[key] = b
+				continue
 			}
 			if b.ExternalDatabase != "" {
 				if err := validateExternalDatabaseBinding(app, s, b); err != nil {

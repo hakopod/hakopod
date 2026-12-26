@@ -239,6 +239,15 @@ func (c *Client) workloadEnvironmentData(ctx context.Context, t Target, name str
 		}
 	}
 	for key, binding := range s.Bindings {
+		if binding.ModelGateway != "" {
+			value, err := t.modelRuntime.value(binding)
+			if err != nil {
+				return nil, err
+			}
+			data[key] = []byte(value)
+			total += len(key) + len(data[key])
+			continue
+		}
 		if binding.ManagedDatabase != "" || binding.ExternalDatabase != "" {
 			value, ok := t.databaseConnections[name][key]
 			if !ok {

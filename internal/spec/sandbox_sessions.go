@@ -121,19 +121,19 @@ func normalizeSandboxSession(app Application, svc *Service) error {
 }
 
 // plainEgressProxy refuses proxies with private reach a session must not
-// inherit through forwarding: daemons, private egress, database bindings,
+// inherit through forwarding: daemons, private egress, database or model bindings,
 // internal or virtual networks, extra listeners, routes or patches.
 func plainEgressProxy(app Application, proxy Service) error {
 	private := proxy.ContainerDaemon != "" || len(proxy.PrivateEgress) != 0 || proxy.Actions != nil || proxy.Serverless != nil || len(proxy.PublicTCP) != 0 || len(proxy.HTTP) != 0 || proxy.TLS != nil || proxy.CustomHostnames != nil || proxy.Kubernetes != nil
 	for _, b := range proxy.Bindings {
-		private = private || b.ManagedDatabase != "" || b.ExternalDatabase != ""
+		private = private || b.ManagedDatabase != "" || b.ExternalDatabase != "" || b.ModelGateway != ""
 	}
 	for _, name := range proxy.Networks {
 		network := app.Networks[name]
 		private = private || network.Internal || network.VirtualNetwork != ""
 	}
 	if private {
-		return fmt.Errorf("session egress_proxy service must be a plain private service: no container_daemon, private_egress, database bindings, actions, serverless, public_tcp, http routes, tls, custom_hostnames, kubernetes patches, internal or virtual networks")
+		return fmt.Errorf("session egress_proxy service must be a plain private service: no container_daemon, private_egress, database or model gateway bindings, actions, serverless, public_tcp, http routes, tls, custom_hostnames, kubernetes patches, internal or virtual networks")
 	}
 	return nil
 }

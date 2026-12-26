@@ -38,6 +38,7 @@ type Options struct {
 	ManagedClusterNodes []ManagedClusterNode
 	VitessBackup        VitessBackupResolver
 	DatabaseBindings    DatabaseBindingResolver
+	ModelRuntime        ModelRuntimeResolver
 	ServerlessAddress   string
 
 	WorkloadPolicy WorkloadPolicyResolver
@@ -130,9 +131,13 @@ type Client struct {
 
 type Target struct {
 	// sessionProxyIP is the ClusterIP of a sandbox session's egress_proxy Service.
-	sessionProxyIP       string
-	sessionProxyUID      string
-	databaseConnections  map[string]map[string]DatabaseConnection
+	sessionProxyIP      string
+	sessionProxyUID     string
+	databaseConnections map[string]map[string]DatabaseConnection
+	// modelRuntime holds a gateway key. It reaches workloads only through Secrets.
+	modelRuntime ModelRuntime
+	// gpuRuntimeClass is "nvidia" for a model engine when that RuntimeClass is installed.
+	gpuRuntimeClass      string
 	serverlessGatewayIPs []string
 	sharedVolumeNodes    map[string][]string
 

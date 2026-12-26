@@ -66,6 +66,7 @@ DNS routing and certificate coverage are separate checks.
 | `port` | Main private TCP port, 1–65535; used for readiness and optional public HTTP |
 | `ports` | Up to 15 extra private TCP/UDP endpoints, with a name, port and optional target_port |
 | `public` | false; true adds public HTTP ingress and needs a port |
+| `public_paths` | Optional list of up to 16 exact paths to publish instead of every path; requires `public`. See [Model gateway bindings and public paths](#model-gateway-bindings-and-public-paths) |
 | `public_tcp` | Up to 16 explicit TCP listeners per service, 64 per application: port, target_port and up to 16 source_cidrs; self-hosted only, using administrator-provisioned ingress ports |
 | `certificate_mounts` | Up to 4 service-owned certificate references with hostname and read-only mount_path; independent of HTTP TLS; `source = "ingress"` follows the service's ingress certificate instead of a pinned upload, and needs `public` or at least one `public_tcp` listener |
 | `aws_identity` | Name of an operator-approved AWS workload binding for this exact service |
@@ -83,7 +84,7 @@ DNS routing and certificate coverage are separate checks.
 | `depends_on` | Workloads that must become ready (services) or complete successfully (jobs) first |
 | `job` | One-time deployment work with timeout_seconds 10–900 and retries 0–3; one replica, no listeners |
 | `files` | Up to 16 total mounts: named read-only files with mount_path and content or a scoped secret reference |
-| `bindings` | Up to 16 private HTTP/database URL environment bindings derived from service ports and scoped credentials |
+| `bindings` | Up to 16 private HTTP/database URL environment bindings derived from service ports and scoped credentials; a binding can also supply the [model gateway](#model-gateway-bindings-and-public-paths) address or key |
 | `http` | Up to four additional named HTTP endpoints on declared TCP service ports, with optional assigned custom domains |
 | `ingress_timeout_seconds` | Optional 5–3600 seconds the ingress waits for a response or more streamed data before closing the request; omission uses the installation default of 30. Requires `public` and a `port`; rejected with `serverless`, which uses `serverless.request_timeout_seconds` |
 | `kubernetes` | Optional `deployment`, `service` and `ingress` YAML strategic-merge patches (each at most 16 KiB) applied to the objects Hakopod generates. Off until an administrator enables them; adding or changing one needs `kubernetes:patch`. Protected fields are refused. The `service` patch needs a port, the `ingress` patch `public` and a `port`; rejected on jobs, sessions, Actions pools and `serverless`. See [Kubernetes patches](kubernetes-patches.md) |
@@ -256,6 +257,44 @@ grant this application access in the separate network TOML. Attach selected
 services, then use `network_access.from_applications` to restrict remote peers.
 Network grants and connections are isolated by project and environment. See
 [virtual network configuration and examples](virtual-networks.md).
+
+## Model gateway bindings and public paths
+
+A binding with `model_gateway` connects a service to the models deployed on this
+installation. `"url"` supplies the gateway's address. `"key"` supplies a key that
+may call only the listed models:
+
+```toml
+[services.api.bindings.OPENAI_BASE_URL]
+model_gateway = "url"
+
+[services.api.bindings.OPENAI_API_KEY]
+model_gateway = "key"
+models = ["qwen-small"]
+```
+
+List 1–32 models by their gateway names. `model_gateway` cannot be combined with
+another binding field, and `"url"` takes no `models`. Hakopod stores both values
+in the service's Secret, never in this file, and lets only services with a
+`model_gateway` binding reach the gateway. Deployment stops before changing
+anything if the gateway or key is not available. When a key is replaced, Hakopod
+restarts the service with the new one within about 10 minutes.
+
+`public_paths` limits what a public service publishes:
+
+```toml
+[services.gateway]
+image = "your-public-registry/gateway:1"
+port = 4000
+public = true
+public_paths = ["/v1/chat/completions", "/v1/models"]
+```
+
+Each path must match exactly: `/v1/models` does not include `/v1/models/` or
+`/v1/models/a`. Wildcards are not supported. The list applies to every public
+hostname of the service, including named `http` endpoints and custom hostnames.
+Hakopod does not route other paths. Without `public_paths`, every path is public.
+Private callers in the application are not limited by it.
 
 ## Approved private destinations (alpha.13 and later)
 
