@@ -234,7 +234,7 @@ func (s *Service) create(ctx context.Context, j Job) (*Artifact, error) {
 	if EngineManaged(j.Source) {
 		return s.engineCreate(ctx, j, d, credentials, target)
 	}
-	recipient, err := age.ParseX25519Recipient(d.EncryptionRecipient)
+	recipient, err := ParseRecipient(d.EncryptionRecipient)
 	if err != nil {
 		return nil, fmt.Errorf("backup encryption recipient is invalid")
 	}
@@ -441,7 +441,7 @@ func (s *Service) withVerifiedArchive(ctx context.Context, a Artifact, d Destina
 	if err != nil {
 		return err
 	}
-	identity, err := age.ParseX25519Identity(credentials.EncryptionIdentity)
+	identity, err := ParseIdentity(credentials.EncryptionIdentity)
 	if err != nil {
 		return fmt.Errorf("backup recovery identity is invalid")
 	}

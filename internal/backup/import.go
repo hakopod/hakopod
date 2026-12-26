@@ -70,7 +70,7 @@ func (s *Service) ImportArchive(ctx context.Context, in Import, source io.Reader
 	if err != nil {
 		return nil, err
 	}
-	recipient, err := age.ParseX25519Recipient(d.EncryptionRecipient)
+	recipient, err := ParseRecipient(d.EncryptionRecipient)
 	if err != nil {
 		return nil, err
 	}

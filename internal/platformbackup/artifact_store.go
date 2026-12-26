@@ -65,7 +65,7 @@ func (s *EncryptedStore) PutEncrypted(ctx context.Context, op Operation, manifes
 	if err != nil {
 		return "", err
 	}
-	recipient, err := age.ParseX25519Recipient(d.EncryptionRecipient)
+	recipient, err := backup.ParseRecipient(d.EncryptionRecipient)
 	if err != nil {
 		return "", fmt.Errorf("backup encryption recipient is invalid")
 	}
@@ -123,7 +123,7 @@ func (s *EncryptedStore) OpenDecrypted(ctx context.Context, id string) (io.ReadC
 	if err != nil {
 		return nil, err
 	}
-	identity, err := age.ParseX25519Identity(credentials.EncryptionIdentity)
+	identity, err := backup.ParseIdentity(credentials.EncryptionIdentity)
 	if err != nil {
 		return nil, fmt.Errorf("backup encryption identity is invalid")
 	}

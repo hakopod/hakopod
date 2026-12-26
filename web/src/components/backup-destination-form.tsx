@@ -507,7 +507,8 @@ function ChoiceCardsEncryption({
           {
             value: 'generate',
             title: 'Generate a recovery key',
-            description: 'Shown once after saving. Store it outside this installation.',
+            description:
+              'Shown once after saving. Store it outside this installation. Protects copies against future quantum computers.',
           },
           {
             value: 'existing',
@@ -525,7 +526,7 @@ function ChoiceCardsEncryption({
             onChange={(event) => onIdentity(event.target.value)}
             maxLength={256}
             autoComplete="off"
-            placeholder="AGE-SECRET-KEY-1…"
+            placeholder="AGE-SECRET-KEY-PQ-1… or AGE-SECRET-KEY-1…"
           />
         </label>
       )}
