@@ -32,6 +32,7 @@ import {
   type ModelPlan,
 } from '../lib/models'
 import { ScopeContext } from '../lib/scope'
+import { agentModelOptions } from '../lib/template-models'
 import type { Identity } from '../lib/types'
 import { CatalogEntry } from './model-catalog'
 import { ModelConnect } from './model-connect'
@@ -559,4 +560,21 @@ test('model writes follow project access and polling speeds up while a model cha
   assert.equal(canManageModels(identity('developer', 'web'), 'shop'), false)
   assert.equal(modelPollInterval([model()]), 5000)
   assert.equal(modelPollInterval([model(), model({ status: 'downloading' })]), 2000)
+})
+
+test('Personal Agents offer running chat models and disable a short context', () => {
+  const model = (name: string, context: number, patch = {}) =>
+    ({ name, desired: 'running', selection: { kind: 'chat', context }, ...patch }) as Model
+  assert.deepEqual(
+    agentModelOptions([
+      model('small', 8192),
+      model('large', 32768),
+      model('off', 32768, { desired: 'stopped' }),
+      model('vectors', 32768, { selection: { kind: 'embedding', context: 32768 } }),
+    ]),
+    [
+      { value: 'small', label: 'small · 8,192 tokens', disabled: true },
+      { value: 'large', label: 'large · 32,768 tokens', disabled: false },
+    ],
+  )
 })
