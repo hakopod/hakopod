@@ -7,9 +7,9 @@ import (
 )
 
 // RakazoMinimumContext is the smallest context a Hakopod model needs for
-// Personal Agents. An agent's first request is about 3,100 tokens, and Rakazo
-// keeps up to 4,096 for the answer; the rest holds the conversation and the
-// results of tools.
+// Personal Agents. An agent's first request is about 3,100 tokens and the next
+// one about 7,500, and Rakazo keeps up to 4,096 for the answer. The rest holds
+// the conversation and the results of tools.
 const RakazoMinimumContext = 16384
 
 // rakazoModelWaitMS is how long an agent waits for a Hakopod model to start or
