@@ -143,7 +143,7 @@ class BootstrapVersionTests(unittest.TestCase):
             (root / 'scripts/installer.sh').write_text(old)
             (root / 'installer/pins.json').write_bytes((ROOT / 'installer/pins.json').read_bytes())
             for name in ('LICENSE', 'NOTICE', 'scripts/install.sh', 'scripts/install-database-controllers.sh', 'installer/serve.mjs',
-                         'web/THIRD_PARTY_NOTICES.md', 'web/dist/server/server.js', 'templates/LICENSE', 'templates/LICENSE-Dokploy', 'templates/NOTICE', 'templates/THIRD_PARTY_NOTICES.md'):
+                         'web/THIRD_PARTY_NOTICES.md', 'web/dist/server/server.js', 'templates/LICENSE', 'templates/LICENSE-Dokploy', 'templates/LICENSE-Rakazo', 'templates/NOTICE', 'templates/THIRD_PARTY_NOTICES.md'):
                 (root / name).write_text('')
             inputs = root / 'release-input'
             for arch in ('amd64', 'arm64'):
@@ -167,6 +167,9 @@ class BootstrapVersionTests(unittest.TestCase):
             output = root / '.local/installer-artifacts' / VERSION
             self.assertEqual(bootstrap.verify_artifacts(output, VERSION), VERSION)
             self.assertTrue((output / 'install-database-controllers.sh').is_file())
+            with tarfile.open(output / f'hakopod_{VERSION}_dashboard.tar.gz') as archive:
+                shipped = {name.rpartition('/')[2] for name in archive.getnames() if '/third-party-licenses/hakopod-templates/' in name}
+            self.assertEqual(shipped, {'LICENSE', 'LICENSE-Dokploy', 'LICENSE-Rakazo', 'NOTICE', 'THIRD_PARTY_NOTICES.md'})
             provenance = json.loads((output / 'installer-provenance.json').read_text())
             self.assertEqual(provenance['bootstrap_default_version'], VERSION)
             self.assertEqual((root / 'scripts/installer.sh').read_text(), old)

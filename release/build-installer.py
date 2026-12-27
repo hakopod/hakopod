@@ -209,7 +209,7 @@ def main():
         if source.is_file():
             target = dashboard / 'third-party-licenses/hakopod-ui' / name
             target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(source, target)
-    for name in ('LICENSE', 'LICENSE-Dokploy', 'NOTICE', 'THIRD_PARTY_NOTICES.md'):
+    for name in (*sorted(path.name for path in (ROOT / 'templates').glob('LICENSE*')), 'NOTICE', 'THIRD_PARTY_NOTICES.md'):
         target = dashboard / 'third-party-licenses/hakopod-templates' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / 'templates' / name, target)
