@@ -27,7 +27,9 @@ jobs:
             --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .id' > failed.txt
           test -s failed.txt
           while read -r job; do
-            gh api "repos/$GH_REPO/actions/jobs/$job/logs" > job.log
+            # Not gh api: it refuses logs that contain colour codes.
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GH_REPO/actions/jobs/$job/logs" > job.log
             if ! grep -q 'Host acceptance failed: This runner already uses a port Hakopod needs' job.log; then
               echo "Job $job failed for another reason. Not rerunning."
               exit 0
