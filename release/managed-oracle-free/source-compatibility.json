@@ -1,78 +1,108 @@
 {
   "bootstrap": {
-    "commit": "b0417f3383b7c9f082a7b6113ebcd91adb108bc8",
-    "reviewed_release": "v0.1.0-alpha.97",
-    "tag": "v0.1.0-alpha.96",
+    "commit": "a483be6310a3ef18ea2fe9be00781d49f749e464",
+    "reviewed_release": "v0.1.0-alpha.98",
+    "tag": "v0.1.0-alpha.97",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py"
     ]
   },
-  "control_plane_commit": "b0417f3383b7c9f082a7b6113ebcd91adb108bc8",
+  "control_plane_commit": "a483be6310a3ef18ea2fe9be00781d49f749e464",
   "delta": {
-    "baseline_sha256": "a0c53f97a2d03bb9871b50a42ffd305f5d83b53c0fa481831acc3006cad2f9b6",
+    "baseline_sha256": "e20a63123a3ae7eb0d56f4652aa1db2b49fe8cee3cd4477893b3e3fa63a765bb",
     "changes": [
       {
-        "after": "a3828745bb1c9e4eef9e037109bbe970dd6bfbcf04dc510433b700dd4117a544",
-        "before": "e81cc61ac5a6b8dbf2cbd8687af6d4bb522b201f6ea4853855cea1a3a9c3d729",
-        "path": "internal/backup/backup_test.go",
-        "reason": "Test code only: both age key types in database backups; ships nothing."
+        "after": "e599254c2a80d6edf7b64c5e8661ff6dc0857ebc7187863135ccced5a658a221",
+        "before": "de6a5afb35969095913c172ee72db271ff10a427d20997991df67fb9458e0d08",
+        "path": "api/contracts/models.py",
+        "reason": "Control plane: the models API accepts and returns the number of requests a model answers at once. Models run in their own applications; no managed database runtime reads this."
       },
       {
-        "after": "b5648e7e738ae2c4ec6ac211ea47305b5e6f200353a15654ed29dc37894103bd",
-        "before": "b5dc891aa9b455b0e95fc65d3d25e538f621be104ecdc0bde557f48adfe20f3a",
-        "path": "internal/backup/crypto.go",
-        "reason": "Control plane: new backup destinations get a hybrid post-quantum age key, and both key types are accepted when reading. Managed runtimes never handle these keys."
+        "after": "6bec4026f4ca0010d3abbd87db81be56f7b2055c87e414584672934a73d887a6",
+        "before": "b5e9dee9d6233b6c758a3054fd765cd4a9c4728f78ff671966ce677abd098edc",
+        "path": "api/openapi.json",
+        "reason": "Generated from api/contracts/models.py: the parallel_requests fields of the models API only."
       },
       {
-        "after": "ed02a8e8356e5dc63472304fbea0c5dfd663800c59146cdc4ddf066cea8817ec",
-        "before": "2c8d99f8e76edac53771d40d03efd4a6f57a443f49fd5a23dbdcb6004ee72123",
-        "path": "internal/backup/import.go",
-        "reason": "Control plane: an imported recovery key may be either age key type. No managed runtime reads this file."
+        "after": "c15859d09f0b961f4d7f73faee486f8267edb47c7e93f74821fab1d2cfb4d17b",
+        "before": "aedc8ead6ea7ed6c6992203dac41e355a62b233d395334106b23458fc5724076",
+        "path": "internal/agent/models.go",
+        "reason": "Control plane: the MCP model tools accept the number of parallel requests. Models run in their own applications; no managed database runtime reads this."
       },
       {
-        "after": "d308623ae73c106b312de6980b60548b0ef883d4c06ecf7318c04a02c71e76d4",
-        "before": "abf6394d3dcdc9d00b318e8d42d269603bd1404aeded8bd01cfba7279e29ebef",
-        "path": "internal/backup/service.go",
-        "reason": "Control plane: backup encryption and decryption accept either age key type; dump commands inside database containers are unchanged."
+        "after": "21a53f951cf46517421ffa6a04d405ca6876da5c431e7ea4d3747592eefd7653",
+        "before": "13ba8bcbafca368baf9a9c1e900c7660c079861cf88dfdb185d1f88fd8624653",
+        "path": "internal/api/models.go",
+        "reason": "Control plane: model plans carry the number of parallel requests. Models run in their own applications; no managed database runtime reads this."
       },
       {
-        "after": "0d1b24d8533f682fa6e69b3a3be5733c6d80e050c2335230734602169f00700c",
-        "before": "8fea3683b1b9dac80c81f404005b4be59295dbdd028ecfbb1eb0a71512968196",
-        "path": "internal/cluster/database_redis_recovery.go",
-        "reason": "Control plane: Redis health checks name their source address when they connect, so they stop using up ports in a gVisor sandbox. Redis only."
+        "after": "a409d85b30e8116d2ff227a2699dd9cac3edebac98b282cee16218343630f416",
+        "before": "a973cc68617122acd805a2d14955d5e8d3e11561e002896cd666359350aa2fa8",
+        "path": "internal/api/models_test.go",
+        "reason": "Test code only: parallel requests in the models API; ships nothing."
       },
       {
-        "after": "aaba17d5d81450bc521658bf46b62d0ccc84b85b2be9aba3a2b369a92fe78268",
-        "before": null,
-        "path": "internal/cluster/database_redis_stream_test.go",
-        "reason": "Test code only: the Redis health check command names a source address; ships nothing."
+        "after": "9ea0b167fb44dee4046e721da4f460d668493c423559cc64527d25cb69b4192f",
+        "before": "32549f030ebaf08a0712134796e07a5715695b71ae24bb3ffa27c01b5d1d86e1",
+        "path": "internal/cluster/database_identity_test.go",
+        "reason": "Test code only: the managed Redis health check limits; ships nothing."
       },
       {
-        "after": "8768f5159285311e38882818387986c73c5ceb0ef1860d373f943e6cba351e2f",
-        "before": "ed47703cfdd11bcd72014ad8e72839b3cf3699a554b036e14bb85221bd2ad34a",
-        "path": "internal/platformbackup/artifact_store.go",
-        "reason": "Control plane: platform recovery points accept either age key type; the archive format is unchanged."
+        "after": "3e5a2b7b1a60e6b86c7192c34aa9730cb7133fd22953329e9a25fb81c5f36d2d",
+        "before": "0738eee391395f81364efa276ec99240c423169dd09c5c3da38bcefdb18fd5dc",
+        "path": "internal/cluster/databases.go",
+        "reason": "Control plane: managed Redis health checks get five seconds to answer instead of one, and liveness needs six misses. Redis only; the myduck, Oracle Free and Vitess paths are unchanged."
       },
       {
-        "after": "7f725ef55eb7932ff89a0803f2420e0b61488eff4747a34e3221cbcff0a142e3",
-        "before": null,
-        "path": "internal/platformbackup/artifact_store_test.go",
-        "reason": "Test code only: both age key types in platform recovery points; ships nothing."
+        "after": "2b54f0c935be663c9d1d71a1f6dca4d56e8f482dc54aedbbe5c58b1378389c2e",
+        "before": "73adf19bd0a4b26baf095af713ca642fbb12e708151ab8fc674f6d43e12fe6ce",
+        "path": "internal/models/fit.go",
+        "reason": "Control plane: the fit check reserves one context for each parallel request. Models run in their own applications; no managed database runtime reads this."
       },
       {
-        "after": "5ac2ecf964310cbff8e291f354b94d97d728ded29932e35ed6293ff6fb534fd9",
-        "before": "8af63a855831e3016284aefb5f0f91a0baa125373f908ffabfb3b4503b234128",
+        "after": "5bed233da23c2ec96feee91a220ec10fbde60019c80f4cf1030524e00b107807",
+        "before": "df65134bfbdbf63868e096b61bdf0d4c2e5185244a47ac2f505c7773552502b1",
+        "path": "internal/models/fit_test.go",
+        "reason": "Test code only: memory reserved for parallel requests; ships nothing."
+      },
+      {
+        "after": "04cb07319195a20889acc236486a5530762b699025bee2616fb9d23252256c9a",
+        "before": "6dbdacc8c74efa64ef55f295bd80af7f90598e3336fb4a0c6c9338ddba9d3670",
+        "path": "internal/models/ollama.go",
+        "reason": "Control plane: the Ollama engine gets the parallel request count and no longer keeps extra copies of old conversations. Models run in their own applications; no managed database runtime reads this."
+      },
+      {
+        "after": "a566d107399aeebb9df5ee52d7c7e791c4cceee7dc29a508f7e1879ca9a7d995",
+        "before": "db4dc0f18eedf1327de7fcda3349d9f650a6dd911f6aaeed6c522b559bcff290",
+        "path": "internal/models/ollama_test.go",
+        "reason": "Test code only: the Ollama service has the conversation cache turned off; ships nothing."
+      },
+      {
+        "after": "b2684998d64f16e9b01c5de9bd43f7236c44ea0b2e3398086cf9a83cd2844953",
+        "before": "124ec2469f65b520c8020a8b926c5d686736775825dfdf58b1f8afdcf84900a9",
+        "path": "internal/models/types.go",
+        "reason": "Control plane: model requests and selections store the number of parallel requests. Models run in their own applications; no managed database runtime reads this."
+      },
+      {
+        "after": "db25bd0a33b709805856f68c39eabff76504a69e6f1ed46b6b170ddbede2c119",
+        "before": "4d54a8942502450aa00df23ce660acb4908f5495d3466d18f4f26717b27396de",
+        "path": "internal/store/models.go",
+        "reason": "Control plane: two model selections are equal only with the same number of parallel requests. Models run in their own applications; no managed database runtime reads this."
+      },
+      {
+        "after": "d13c1199e7a10c4209d31bff352faae2fc9989f3cbdd717b9d71998f00780087",
+        "before": "5ac2ecf964310cbff8e291f354b94d97d728ded29932e35ed6293ff6fb534fd9",
         "path": "release/runtime-source-compatibility.py",
-        "reason": "Chain trust root: anchor the alpha.97 review on the published alpha.96 reviews (source-compatibility-alpha96.json)."
+        "reason": "Chain trust root: anchor the alpha.98 review on the published alpha.97 reviews (source-compatibility-alpha97.json)."
       }
     ],
-    "current_sha256": "e20a63123a3ae7eb0d56f4652aa1db2b49fe8cee3cd4477893b3e3fa63a765bb"
+    "current_sha256": "351107cf07bcbbb4aa695e838b71f1e39d190e3d4e9ad36d9e195c2348e9b353"
   },
   "predecessor": {
-    "commit": "b0417f3383b7c9f082a7b6113ebcd91adb108bc8",
-    "review_sha256": "c250dd775286b981d95c8743b721a86a88db0ff3e4ad383ae7ef005f865e2cef",
-    "tag": "v0.1.0-alpha.96"
+    "commit": "a483be6310a3ef18ea2fe9be00781d49f749e464",
+    "review_sha256": "2be9786b17d8602564b1e183273b81fced6ee1d4bbea003ab55d19613eb4c2a7",
+    "tag": "v0.1.0-alpha.97"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -81,16 +111,16 @@
   },
   "regression_evidence": {
     "tests": [
-      "TestRedisStreamCommandAlwaysNamesItsSourceAddress",
+      "TestRedisTLSControllerPolicyAndManifest",
       "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
       "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
-      "TestNewDestinationKeysArePostQuantumAndOldKeysStayValid",
-      "TestEncryptedBackupRestoreAndCorruptionBeforeMutation",
-      "TestEncryptedStoreReadsHybridAndX25519Destinations"
+      "TestOllamaServiceIsNormalized",
+      "TestFitParallelRequestsAreReservedAndKept",
+      "TestModelParallelRequests"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/51974730523"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52063425373"
   },
-  "reviewed_release": "v0.1.0-alpha.97",
+  "reviewed_release": "v0.1.0-alpha.98",
   "runtime": "oracle-free",
   "schema_version": 2
 }

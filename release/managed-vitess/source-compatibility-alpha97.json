@@ -1,0 +1,112 @@
+{
+  "bootstrap": {
+    "commit": "b0417f3383b7c9f082a7b6113ebcd91adb108bc8",
+    "reviewed_release": "v0.1.0-alpha.97",
+    "tag": "v0.1.0-alpha.96",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py",
+      "release/verify-vitess-runtime.py"
+    ]
+  },
+  "control_plane_commit": "b0417f3383b7c9f082a7b6113ebcd91adb108bc8",
+  "predecessor": {
+    "commit": "b0417f3383b7c9f082a7b6113ebcd91adb108bc8",
+    "review_sha256": "0757b608e2da02ae797aee72f364cbcb91e0a6bbe6900f4e7c5e97f087d64777",
+    "tag": "v0.1.0-alpha.96"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "http_evidence_sha256": "7970da3efa8ce9b714438ba06e1d849fd4d837676032176edbe208556747f545",
+    "http_report_sha256": "7c2a438ac4cb1aa772ccda6459c459e7984f9c08b0f37ced7d4de2dd863fb274",
+    "native_manifest_sha256": "64a9a969ff473e14fc25f345a380fdb27defed9d0ef1cee6df59048007805b1f",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestRedisStreamCommandAlwaysNamesItsSourceAddress",
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
+      "TestNewDestinationKeysArePostQuantumAndOldKeysStayValid",
+      "TestEncryptedBackupRestoreAndCorruptionBeforeMutation",
+      "TestEncryptedStoreReadsHybridAndX25519Destinations"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/51974730523"
+  },
+  "reviewed_release": "v0.1.0-alpha.97",
+  "runtime": "vitess",
+  "schema_version": 3,
+  "scopes": {
+    "http_harness": {
+      "baseline_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8",
+      "changes": [],
+      "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
+    },
+    "runtime": {
+      "baseline_sha256": "decc7ff34aa401c5c4051614c30bcd3b4e632500687f77cee04aa1e077928b04",
+      "changes": [
+        {
+          "after": "a3828745bb1c9e4eef9e037109bbe970dd6bfbcf04dc510433b700dd4117a544",
+          "before": "e81cc61ac5a6b8dbf2cbd8687af6d4bb522b201f6ea4853855cea1a3a9c3d729",
+          "path": "internal/backup/backup_test.go",
+          "reason": "Test code only: both age key types in database backups; ships nothing."
+        },
+        {
+          "after": "b5648e7e738ae2c4ec6ac211ea47305b5e6f200353a15654ed29dc37894103bd",
+          "before": "b5dc891aa9b455b0e95fc65d3d25e538f621be104ecdc0bde557f48adfe20f3a",
+          "path": "internal/backup/crypto.go",
+          "reason": "Control plane: new backup destinations get a hybrid post-quantum age key, and both key types are accepted when reading. Managed runtimes never handle these keys."
+        },
+        {
+          "after": "ed02a8e8356e5dc63472304fbea0c5dfd663800c59146cdc4ddf066cea8817ec",
+          "before": "2c8d99f8e76edac53771d40d03efd4a6f57a443f49fd5a23dbdcb6004ee72123",
+          "path": "internal/backup/import.go",
+          "reason": "Control plane: an imported recovery key may be either age key type. No managed runtime reads this file."
+        },
+        {
+          "after": "d308623ae73c106b312de6980b60548b0ef883d4c06ecf7318c04a02c71e76d4",
+          "before": "abf6394d3dcdc9d00b318e8d42d269603bd1404aeded8bd01cfba7279e29ebef",
+          "path": "internal/backup/service.go",
+          "reason": "Control plane: backup encryption and decryption accept either age key type; dump commands inside database containers are unchanged."
+        },
+        {
+          "after": "0d1b24d8533f682fa6e69b3a3be5733c6d80e050c2335230734602169f00700c",
+          "before": "8fea3683b1b9dac80c81f404005b4be59295dbdd028ecfbb1eb0a71512968196",
+          "path": "internal/cluster/database_redis_recovery.go",
+          "reason": "Control plane: Redis health checks name their source address when they connect, so they stop using up ports in a gVisor sandbox. Redis only."
+        },
+        {
+          "after": "aaba17d5d81450bc521658bf46b62d0ccc84b85b2be9aba3a2b369a92fe78268",
+          "before": null,
+          "path": "internal/cluster/database_redis_stream_test.go",
+          "reason": "Test code only: the Redis health check command names a source address; ships nothing."
+        },
+        {
+          "after": "8768f5159285311e38882818387986c73c5ceb0ef1860d373f943e6cba351e2f",
+          "before": "ed47703cfdd11bcd72014ad8e72839b3cf3699a554b036e14bb85221bd2ad34a",
+          "path": "internal/platformbackup/artifact_store.go",
+          "reason": "Control plane: platform recovery points accept either age key type; the archive format is unchanged."
+        },
+        {
+          "after": "7f725ef55eb7932ff89a0803f2420e0b61488eff4747a34e3221cbcff0a142e3",
+          "before": null,
+          "path": "internal/platformbackup/artifact_store_test.go",
+          "reason": "Test code only: both age key types in platform recovery points; ships nothing."
+        },
+        {
+          "after": "5ac2ecf964310cbff8e291f354b94d97d728ded29932e35ed6293ff6fb534fd9",
+          "before": "8af63a855831e3016284aefb5f0f91a0baa125373f908ffabfb3b4503b234128",
+          "path": "release/runtime-source-compatibility.py",
+          "reason": "Chain trust root: anchor the alpha.97 review on the published alpha.96 reviews (source-compatibility-alpha96.json)."
+        },
+        {
+          "after": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "before": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "path": "release/verify-vitess-runtime.py",
+          "reason": "Chain trust root: comment wording only, required so the alpha.97 Vitess review changes both trust roots."
+        }
+      ],
+      "current_sha256": "c9f47fa9a224a8f3092c38ccc887d9c58d1cd1e91b0f36cd0b536828e77792f0"
+    }
+  }
+}
