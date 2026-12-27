@@ -1,22 +1,23 @@
-Hakopod 0.1.0-alpha.97 fixes a Redis crash loop on sandboxed servers and encrypts new backup destinations with post-quantum keys.
+Hakopod 0.1.0-alpha.98 stops models from running out of memory after a few long conversations, and lets a model answer several requests at once.
 
-- **Redis under gVisor no longer runs out of ports.** Hakopod's health check used up one network port per connection on gVisor releases before 20261109.0. A Redis with TLS ran out after about 37 hours, and then restarted in a loop until its pod was replaced. The check no longer does this. If a Redis is already in that loop, delete its pod once after you upgrade. Redis outside a gVisor sandbox was not affected.
-- **Post-quantum keys for new backup destinations.** A new destination encrypts its backups with a hybrid key, ML-KEM-768 with X25519, so a backup copied today stays protected if quantum computers later break X25519. Existing destinations keep their current key, and their backups stay readable. To move to the new keys, create a new destination. Decrypting these backups by hand needs age 1.3 or later, and releases before alpha.97 cannot read them. ClickHouse writes its own backups, which Hakopod still does not encrypt. See docs/backups.md.
+- **Models stay inside their memory limit.** Since alpha.96, a model could be killed after a few long, different conversations. The engine kept copies of old conversations in memory that Hakopod had not reserved. It no longer does. **Deploy each existing model once more after you upgrade**, because a running model keeps its old settings until then. Going back to an older conversation can take longer now, because the model reads it again.
+- **Several requests at once.** A chat model can answer 1, 2 or 4 requests at the same time. Each one reserves memory for its own context. For a new model, Hakopod chooses the largest number that fits comfortably, and the plan shows it. An existing model keeps answering one at a time until you change it. This has not been tested on a GPU. See docs/models.md.
+- **Managed Redis survives a slow server.** The health check gave Redis one second to answer, so a short stall of the whole server could restart a healthy Redis. It now gets five seconds, and restarts only after about a minute of failures. An existing Redis gets this the next time you change its settings, which restarts it once.
 
 Install this prerelease:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.97/installer.sh -o installer.sh &&
-sudo sh installer.sh --version 0.1.0-alpha.97
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.98/installer.sh -o installer.sh &&
+sudo sh installer.sh --version 0.1.0-alpha.98
 ```
 
-Upgrade an alpha.95 or alpha.96 installation:
+Upgrade an alpha.96 or alpha.97 installation:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.97/installer.sh -o installer.sh &&
-sudo sh installer.sh --upgrade --version 0.1.0-alpha.97
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.98/installer.sh -o installer.sh &&
+sudo sh installer.sh --upgrade --version 0.1.0-alpha.98
 ```
 
 Older installations need a supported intermediate release. The upgrade backs up PostgreSQL and configuration before it restarts the management API and dashboard. Keep these backups. Replacing binaries does not reverse database migrations.
