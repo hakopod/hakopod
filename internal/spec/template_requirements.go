@@ -280,6 +280,13 @@ func validateTemplateSecretRelationships(id string, required []string, values ma
 	if id == "mysql" && retained("database-password", "database-root-password") && subtle.ConstantTimeCompare([]byte(values["database-password"]), []byte(values["database-root-password"])) == 1 {
 		return fmt.Errorf("MySQL root and application passwords must differ")
 	}
+	if id == "rakazo" {
+		for _, pair := range [][2]string{{"database-password", "database-app-password"}, {"session-secret", "screen-secret"}} {
+			if retained(pair[0], pair[1]) && subtle.ConstantTimeCompare([]byte(values[pair[0]]), []byte(values[pair[1]])) == 1 {
+				return fmt.Errorf("%s and %s must differ", pair[0], pair[1])
+			}
+		}
+	}
 	if id == "infisical" {
 		for reference, password := range map[string]string{"database-url": "database-password", "redis-url": "redis-password"} {
 			if !retained(reference, password) {
