@@ -1,0 +1,130 @@
+{
+  "bootstrap": {
+    "commit": "a483be6310a3ef18ea2fe9be00781d49f749e464",
+    "reviewed_release": "v0.1.0-alpha.98",
+    "tag": "v0.1.0-alpha.97",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py",
+      "release/verify-vitess-runtime.py"
+    ]
+  },
+  "control_plane_commit": "a483be6310a3ef18ea2fe9be00781d49f749e464",
+  "predecessor": {
+    "commit": "a483be6310a3ef18ea2fe9be00781d49f749e464",
+    "review_sha256": "ce3bb8543f6f8324e8db93603036b54711e9688d6211a8afb80650a478295596",
+    "tag": "v0.1.0-alpha.97"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "http_evidence_sha256": "7970da3efa8ce9b714438ba06e1d849fd4d837676032176edbe208556747f545",
+    "http_report_sha256": "7c2a438ac4cb1aa772ccda6459c459e7984f9c08b0f37ced7d4de2dd863fb274",
+    "native_manifest_sha256": "64a9a969ff473e14fc25f345a380fdb27defed9d0ef1cee6df59048007805b1f",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestRedisTLSControllerPolicyAndManifest",
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
+      "TestOllamaServiceIsNormalized",
+      "TestFitParallelRequestsAreReservedAndKept",
+      "TestModelParallelRequests"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52063425373"
+  },
+  "reviewed_release": "v0.1.0-alpha.98",
+  "runtime": "vitess",
+  "schema_version": 3,
+  "scopes": {
+    "http_harness": {
+      "baseline_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8",
+      "changes": [],
+      "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
+    },
+    "runtime": {
+      "baseline_sha256": "c9f47fa9a224a8f3092c38ccc887d9c58d1cd1e91b0f36cd0b536828e77792f0",
+      "changes": [
+        {
+          "after": "c15859d09f0b961f4d7f73faee486f8267edb47c7e93f74821fab1d2cfb4d17b",
+          "before": "aedc8ead6ea7ed6c6992203dac41e355a62b233d395334106b23458fc5724076",
+          "path": "internal/agent/models.go",
+          "reason": "Control plane: the MCP model tools accept the number of parallel requests. Models run in their own applications; no managed database runtime reads this."
+        },
+        {
+          "after": "21a53f951cf46517421ffa6a04d405ca6876da5c431e7ea4d3747592eefd7653",
+          "before": "13ba8bcbafca368baf9a9c1e900c7660c079861cf88dfdb185d1f88fd8624653",
+          "path": "internal/api/models.go",
+          "reason": "Control plane: model plans carry the number of parallel requests. Models run in their own applications; no managed database runtime reads this."
+        },
+        {
+          "after": "a409d85b30e8116d2ff227a2699dd9cac3edebac98b282cee16218343630f416",
+          "before": "a973cc68617122acd805a2d14955d5e8d3e11561e002896cd666359350aa2fa8",
+          "path": "internal/api/models_test.go",
+          "reason": "Test code only: parallel requests in the models API; ships nothing."
+        },
+        {
+          "after": "9ea0b167fb44dee4046e721da4f460d668493c423559cc64527d25cb69b4192f",
+          "before": "32549f030ebaf08a0712134796e07a5715695b71ae24bb3ffa27c01b5d1d86e1",
+          "path": "internal/cluster/database_identity_test.go",
+          "reason": "Test code only: the managed Redis health check limits; ships nothing."
+        },
+        {
+          "after": "3e5a2b7b1a60e6b86c7192c34aa9730cb7133fd22953329e9a25fb81c5f36d2d",
+          "before": "0738eee391395f81364efa276ec99240c423169dd09c5c3da38bcefdb18fd5dc",
+          "path": "internal/cluster/databases.go",
+          "reason": "Control plane: managed Redis health checks get five seconds to answer instead of one, and liveness needs six misses. Redis only; the myduck, Oracle Free and Vitess paths are unchanged."
+        },
+        {
+          "after": "2b54f0c935be663c9d1d71a1f6dca4d56e8f482dc54aedbbe5c58b1378389c2e",
+          "before": "73adf19bd0a4b26baf095af713ca642fbb12e708151ab8fc674f6d43e12fe6ce",
+          "path": "internal/models/fit.go",
+          "reason": "Control plane: the fit check reserves one context for each parallel request. Models run in their own applications; no managed database runtime reads this."
+        },
+        {
+          "after": "5bed233da23c2ec96feee91a220ec10fbde60019c80f4cf1030524e00b107807",
+          "before": "df65134bfbdbf63868e096b61bdf0d4c2e5185244a47ac2f505c7773552502b1",
+          "path": "internal/models/fit_test.go",
+          "reason": "Test code only: memory reserved for parallel requests; ships nothing."
+        },
+        {
+          "after": "04cb07319195a20889acc236486a5530762b699025bee2616fb9d23252256c9a",
+          "before": "6dbdacc8c74efa64ef55f295bd80af7f90598e3336fb4a0c6c9338ddba9d3670",
+          "path": "internal/models/ollama.go",
+          "reason": "Control plane: the Ollama engine gets the parallel request count and no longer keeps extra copies of old conversations. Models run in their own applications; no managed database runtime reads this."
+        },
+        {
+          "after": "a566d107399aeebb9df5ee52d7c7e791c4cceee7dc29a508f7e1879ca9a7d995",
+          "before": "db4dc0f18eedf1327de7fcda3349d9f650a6dd911f6aaeed6c522b559bcff290",
+          "path": "internal/models/ollama_test.go",
+          "reason": "Test code only: the Ollama service has the conversation cache turned off; ships nothing."
+        },
+        {
+          "after": "b2684998d64f16e9b01c5de9bd43f7236c44ea0b2e3398086cf9a83cd2844953",
+          "before": "124ec2469f65b520c8020a8b926c5d686736775825dfdf58b1f8afdcf84900a9",
+          "path": "internal/models/types.go",
+          "reason": "Control plane: model requests and selections store the number of parallel requests. Models run in their own applications; no managed database runtime reads this."
+        },
+        {
+          "after": "db25bd0a33b709805856f68c39eabff76504a69e6f1ed46b6b170ddbede2c119",
+          "before": "4d54a8942502450aa00df23ce660acb4908f5495d3466d18f4f26717b27396de",
+          "path": "internal/store/models.go",
+          "reason": "Control plane: two model selections are equal only with the same number of parallel requests. Models run in their own applications; no managed database runtime reads this."
+        },
+        {
+          "after": "d13c1199e7a10c4209d31bff352faae2fc9989f3cbdd717b9d71998f00780087",
+          "before": "5ac2ecf964310cbff8e291f354b94d97d728ded29932e35ed6293ff6fb534fd9",
+          "path": "release/runtime-source-compatibility.py",
+          "reason": "Chain trust root: anchor the alpha.98 review on the published alpha.97 reviews (source-compatibility-alpha97.json)."
+        },
+        {
+          "after": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "before": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "path": "release/verify-vitess-runtime.py",
+          "reason": "Chain trust root: comment wording only, required so the alpha.98 Vitess review changes both trust roots."
+        }
+      ],
+      "current_sha256": "8b26f9594a9e05852ee39b85263ad5bd43969a8b5c7539208ce3783108f6b51d"
+    }
+  }
+}
