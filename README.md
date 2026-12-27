@@ -75,7 +75,7 @@ differ, based on each project's own documentation in October 2026:
 | MCP for AI agents | Yes | Yes | Yes | Yes |
 | Official Terraform provider | Yes | — | Community only | — |
 | Managed databases | PostgreSQL, MySQL, MongoDB, Redis, ClickHouse, Vitess, Oracle Free | PostgreSQL, MySQL, MariaDB, MongoDB, Redis, ClickHouse | PostgreSQL, MySQL, MariaDB, MongoDB, Redis, libSQL | PostgreSQL, MySQL, MongoDB, Redis |
-| Ready-to-deploy templates | 68 | 300+ | 500+ | 42 |
+| Ready-to-deploy templates | 69 | 300+ | 500+ | 42 |
 | Audit log | Yes; history export is Pro | Yes | Enterprise | Yes |
 | License | Apache-2.0 | Apache-2.0 | Apache-2.0, plus a proprietary directory | Apache-2.0 |
 
@@ -280,6 +280,8 @@ The [template catalog](docs/templates.md) records each preset's credentials,
 storage, memory and verification limits. [Binding reliability](docs/database-binding-reliability.md)
 explains automatic connection-setting rollouts and tests from an application pod.
 [Models](docs/models.md) covers what a model needs, deploying one, connecting an application, keys and the limits of the alpha.
+
+[Personal Agents](docs/personal-agents.md) installs AI agents that you chat with in the browser, using one of those models or an API key.
 [Application lifecycle](docs/application-lifecycle.md) covers deployment jobs, configuration files, connection bindings, multiple HTTP endpoints and capacity checks. [Backups](docs/backups.md) explains
 S3-compatible destinations, schedules, recovery keys and restores into fresh
 database names. A management backup covers the logical database, not the whole
