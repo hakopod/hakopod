@@ -124,9 +124,7 @@ def main():
     status, _ = site.call("/api/auth/confirm-identity", {"password": PASSWORD})
     check(status == 200, "the owner confirms their identity")
     bot = site.rpc("bots/create", {"name": "Helper", "instructions": "Answer in one short sentence."})
-    key = site.rpc("apiKeys/create", {"name": "acceptance"})
-    token = next(v for v in key.values() if isinstance(v, str) and len(v) > 30)
-    auth = {"Authorization": "Bearer " + token}
+    auth = {"Authorization": "Bearer " + site.rpc("apiKeys/create", {"name": "acceptance"})["key"]}
     status, _ = site.call("/api/v1/models", headers={"Authorization": "Bearer wrong"})
     check(status == 401, "a wrong API key is refused")
 
@@ -149,6 +147,14 @@ def main():
                     'select provider, model, "inputTokens", "outputTokens" from usage_records order by "createdAt"', ok=False)
     step("model usage (provider|model|input|output tokens): " + " ; ".join(usage.split("\n")))
     check(first["status"] == "completed" and first["output"], "the agent answered with the Hakopod model")
+
+    reset = kubectl(args, "-n", namespace(identity), "exec", "deploy/api", "--", "node", "dist/cli/admin.js", "account",
+                    "password-reset", EMAIL, "--generate", "--json", ok=False)
+    status, _ = Rakazo(args.ingress, host).call("/api/auth/sign-in/email", {"email": EMAIL, "password": PASSWORD})
+    check(status == 401, "a password reset from the server ends the old password")
+    fresh = json.loads(reset[reset.index("{"):])["password"]
+    status, _ = Rakazo(args.ingress, host).call("/api/auth/sign-in/email", {"email": EMAIL, "password": fresh})
+    check(status == 200, "the owner signs in with the new password")
 
     pods = json.loads(kubectl(args, "-n", namespace(identity), "get", "pods", "-o", "json"))["items"]
     restarts = {p["metadata"]["labels"].get("hakopod.io/service"): sum(c["restartCount"] for c in p["status"].get("containerStatuses", [])) for p in pods}

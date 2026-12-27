@@ -263,6 +263,9 @@ To disconnect, use **Disconnect** on the model's page or
 the model name another variable than `OPENAI_MODEL`, add `--model-variable` so that
 it is removed too.
 
+To give a model to AI agents that you can chat with, install
+[Personal Agents](personal-agents.md). It connects the model for you.
+
 ## Call it from code
 
 Any OpenAI client works. The official ones read `OPENAI_BASE_URL` and
