@@ -160,8 +160,8 @@ def main():
             raise SystemExit(f"FAILED: {application} has no running pod to test from")
         return kubectl(args, "-n", namespace(application), "exec", running[-1]["metadata"]["name"], "--", "sh", "-c", script, timeout=timeout, ok=False)
 
-    def chat(route, seconds=90):
-        body = json.dumps({"model": route, "max_tokens": 8, "messages": [{"role": "user", "content": "Say hi"}]})
+    def chat(route, seconds=90, text="Say hi"):
+        body = json.dumps({"model": route, "max_tokens": 8, "messages": [{"role": "user", "content": text}]})
         return (f"wget -S -T {seconds} -qO- --header \"Authorization: Bearer $OPENAI_API_KEY\" --header 'Content-Type: application/json' "
                 f"--post-data '{body}' \"$OPENAI_BASE_URL/chat/completions\" 2>&1")
 
@@ -240,6 +240,17 @@ def main():
         switch(False)
         wait("the public address is gone after turning it off", lambda: (lambda s: (s in (404, 503), s))(outside("/v1/models")), 240)
     api.call("DELETE", f"/models/{m['id']}/keys/{created['key']['id']}")
+
+    # Long, different conversations stay inside the model's memory limit.
+    selection = model(m["id"])["selection"]
+    for n in range(selection.get("parallel_requests", 1) + 4):
+        text = f"Conversation {n}. " + " ".join(f"Room {i} has {i * (n + 3) % 97} red chairs." for i in range(selection["context"] // 11))
+        answer = shell(app, chat(MODEL, 300, text), 320)
+        if '"choices"' not in answer:
+            raise SystemExit(f"FAILED: long conversation {n + 1} got no answer: {answer[-300:]}")
+    engines = json.loads(kubectl(args, "-n", engine, "get", "pods", "-o", "json"))["items"]
+    step(f"ok: {n + 1} long conversations are answered")
+    check(not sum(c["restartCount"] for p in engines for c in p["status"].get("containerStatuses", [])), "the engine did not run out of memory")
 
     # Engine crash: recovers from the files on disk.
     claim = volumes(m["application_id"])[0]["metadata"]["uid"]

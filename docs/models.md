@@ -388,7 +388,7 @@ before it stops in `error`. Then it waits for you. After fixing the cause, choos
 | `download_failed` | The download from the Ollama registry failed or was interrupted | Check that the server can reach `registry.ollama.ai` over HTTPS, then retry. What was downloaded is kept |
 | `upstream_changed` | The model in the registry is no longer the one that was approved | Compare the digests. Approve the new one with `retry --accept-digest`, or update Hakopod for a newer catalog. Hakopod reads the size of the new version first, and refuses it when the model's volume, the disk or the memory is too small |
 | `disk_low` | The disk has too little space | Free enough for the rest of the download plus 5 GiB, then retry |
-| `out_of_memory` | The model used more memory than it was given | Use a shorter context, fewer requests at once or a smaller version |
+| `out_of_memory` | The model used more memory than it was given | If you deployed the model before v0.1.0-alpha.98, plan and deploy it again: it could run out of memory after a few long conversations. Otherwise use a shorter context, fewer requests at once or a smaller version |
 | `engine_crashed` | Ollama stopped unexpectedly | Read the application's logs. Kubernetes restarts it; retry if it does not recover |
 | `gpu_not_used` | The model did not load fully into GPU memory | Check the NVIDIA runtime and device plugin, or deploy on the CPU |
 | `load_failed` | The weights are there, but Ollama could not load them | Read the application's logs, then retry |

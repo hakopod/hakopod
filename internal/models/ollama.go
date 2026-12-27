@@ -89,6 +89,10 @@ func (Ollama) Service(s Selection) spec.Service {
 			"OLLAMA_LOAD_TIMEOUT":      "30m",
 			"OLLAMA_NOPRUNE":           "1",
 			"OLLAMA_NO_CLOUD":          "1",
+			// llama.cpp, inside Ollama, copies each conversation that leaves its
+			// slot into up to 8 GiB of ordinary memory. The memory limit does not
+			// cover that, so a few long conversations would get the engine killed.
+			"LLAMA_ARG_CACHE_RAM": "0",
 		},
 		Resources: &spec.Resources{
 			CPURequest: canonicalQuantity(s.CPURequest), CPULimit: canonicalQuantity(s.CPULimit),

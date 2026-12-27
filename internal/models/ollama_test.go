@@ -86,7 +86,7 @@ func TestOllamaServiceIsNormalized(t *testing.T) {
 			if _, hidden := svc.Env["NVIDIA_VISIBLE_DEVICES"]; hidden == (accelerator == AcceleratorGPU) {
 				t.Fatalf("%s: GPU visibility %v", accelerator, svc.Env)
 			}
-			if svc.Resources.MemoryRequest != svc.Resources.MemoryLimit || svc.Env["OLLAMA_CONTEXT_LENGTH"] != "8192" || svc.NodeName != "worker-1" || svc.Volume.SizeGiB != 7 || svc.Public {
+			if svc.Resources.MemoryRequest != svc.Resources.MemoryLimit || svc.Env["OLLAMA_CONTEXT_LENGTH"] != "8192" || svc.Env["LLAMA_ARG_CACHE_RAM"] != "0" || svc.NodeName != "worker-1" || svc.Volume.SizeGiB != 7 || svc.Public {
 				t.Fatalf("unexpected service %+v", svc)
 			}
 		}

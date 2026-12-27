@@ -69,6 +69,7 @@ OLLAMA_MAX_LOADED_MODELS = "1"
 OLLAMA_KEEP_ALIVE = "-1"           # the memory is reserved, so stay loaded
 OLLAMA_NOPRUNE = "1"               # keep partial downloads across restarts
 OLLAMA_NO_CLOUD = "1"
+LLAMA_ARG_CACHE_RAM = "0"          # no extra copies of old conversations beyond the memory limit
 [services.engine.volume]
 mount_path = "/models"
 size_gib = 7
