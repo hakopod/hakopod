@@ -147,13 +147,15 @@ def main():
         step(f"answer after {time.monotonic() - began:.0f}s: {json.dumps(result)[:600]}")
         return result
 
-    first = ask("What is the capital of France?")
-    second = ask("Which is larger, 9 or 12? Answer with the number only.")
+    # A new agent first greets its owner and asks what it is for.
+    greeting = ask("Hello")
+    answer = ask("What is the capital of France?")
     usage = kubectl(args, "-n", namespace(identity), "exec", "deploy/db", "--", "psql", "-U", "rakazo", "-d", "rakazo", "-Atc",
                     'select provider, model, "inputTokens", "outputTokens" from usage_records order by "createdAt"', ok=False)
     step("model usage (provider|model|input|output tokens): " + " ; ".join(usage.split("\n")))
-    check(all(r["status"] == "completed" and r["output"] for r in (first, second)), "the agent answered with the Hakopod model")
-    check(args.expect in first["output"], "the answer is right")
+    check(greeting["status"] in ("completed", "needs_input"), "the agent greeted its owner with the Hakopod model")
+    check(answer["status"] == "completed" and answer["output"], "the agent answered a question")
+    check(args.expect in answer["output"], "the answer is right")
 
     reset = kubectl(args, "-n", namespace(identity), "exec", "deploy/api", "--", "node", "dist/cli/admin.js", "account",
                     "password-reset", EMAIL, "--generate", "--json", ok=False)

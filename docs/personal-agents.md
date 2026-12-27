@@ -35,9 +35,9 @@ You need:
 | Choose after signing in | Depends on the provider you add | Nothing yet |
 
 The context holds the agent's instructions, your conversation, and what its tools
-return. The first request alone is about 3,100 tokens. The catalog's default is too
-low, so raise the context when you deploy a model for agents. Choose 32,768 if you
-have the memory:
+return. In our tests, an agent used about 7,500 tokens by its second message. The
+catalog's default is too close to that, so raise the context when you deploy a model
+for agents. Choose 32,768 if you have the memory:
 
 ```sh
 hakopod model deploy MODEL --name brain --context 32768 \
@@ -47,9 +47,20 @@ hakopod model deploy MODEL --name brain --context 32768 \
 Hakopod checks the context and connects the model for you. The application gets
 its own key, which works for that model only.
 
-**Be realistic about small models.** A small model on a CPU answers slowly, and it
-makes more mistakes when it has to use tools. Use the largest model your server can
-hold, preferably on a GPU, or an API key.
+**Without a GPU, use an API key.** An agent sends several thousand tokens with a
+message, and a CPU needs minutes to read them. We measured this with one agent on
+servers with four CPU cores:
+
+| Model | Server | First greeting | Next answer |
+| --- | --- | --- | --- |
+| Qwen3 0.6B | x86 | 1 minute | 2 minutes |
+| Qwen3 0.6B | ARM | 3 minutes | 12 minutes |
+| Qwen3.5 4B | ARM | 6 minutes | 18 minutes |
+
+Qwen3.5 4B used the agent's tools correctly. Qwen3 0.6B often did not, and repeated
+its instructions instead, so use it only to try things out. A larger server is faster,
+but expect minutes, not seconds. With a Hakopod model, an agent waits up to 30 minutes
+for the model to answer. We have not measured a GPU.
 
 ## Install it
 
