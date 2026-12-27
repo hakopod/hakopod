@@ -59,6 +59,7 @@ memory column is for the model alone, so the server needs more than that in tota
 | `gemma4-12b` | 7.5 GiB | 11.7 GiB | 1 to 5 |
 | `mistral-small3.2-24b` | 14.1 GiB | 17.5 GiB | 1 to 3 |
 | `qwen3-30b` | 17.3 GiB | 20.4 GiB | 5 to 23 |
+| `muse-glimmer-1.5` | 17.9 GiB | 20.7 GiB | 1 to 2 |
 | `nomic-embed-text-v1.5` (embeddings) | 0.3 GiB | 0.9 GiB | not estimated |
 | `bge-m3` (embeddings) | 1.1 GiB | 2.6 GiB | not estimated |
 
@@ -76,6 +77,10 @@ useful choices on a CPU.
 
 The speeds are estimates from typical server memory speed and the size of the
 model. Hakopod does not measure your server.
+
+Muse Glimmer reasons before every answer, which adds to the wait. On a cloud server
+with 8 vCPUs and fast memory it wrote about 4 tokens per second. "What is the capital
+of France?" took 46 seconds, and reading a 6,000-token conversation took 5 minutes.
 
 Left alone, Ollama starts one thread for every core of the server, even when its
 CPU limit is lower. The threads then wait for each other and answers nearly stop.

@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-26",
+  "version": "2026-12-27",
   "items": [
     {
       "id": "qwen3-0.6b",
@@ -368,6 +368,39 @@
           "download_bytes": 15177384862,
           "minimum_ram_bytes": 18762076360,
           "minimum_vram_bytes": 18762076360
+        }
+      ]
+    },
+    {
+      "id": "muse-glimmer-1.5",
+      "name": "Muse Glimmer 1.5 30B",
+      "family": "Muse",
+      "kind": "chat",
+      "description": "Coding and agent model from Meta that supports tool calling, reasons step by step, and accepts text and images.",
+      "parameters": "30B",
+      "license": "Apache 2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "context_length": 1048576,
+      "default_context": 8192,
+      "contexts": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536,
+        131072
+      ],
+      "bytes_per_token": 53248,
+      "gpu_recommended": true,
+      "default_quant": "Q4_K_S",
+      "quants": [
+        {
+          "name": "Q4_K_S",
+          "reference": "muse-glimmer-1.5:30b",
+          "digest": "3f2693b5ab12fd2daa553a1ea6f1866cde3c0e3687283c31a637ffdff82e2edf",
+          "download_bytes": 19234564765,
+          "minimum_ram_bytes": 22228407623,
+          "minimum_vram_bytes": 22228407623
         }
       ]
     },
