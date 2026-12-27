@@ -4,7 +4,7 @@
 People edit internal/models/catalog.json for names, descriptions, licenses, contexts
 and references. This tool fills in what must not be typed by hand: manifest digests,
 download sizes, the model's context length, context memory and minimum memory.
-It reads manifests and the first bytes of each model file, never full weights.
+It reads manifests and the start of each model file, never full weights.
 
     scripts/update-model-catalog.py          rewrite the catalog
     scripts/update-model-catalog.py --check  compare only; exit 1 when it differs
@@ -28,7 +28,8 @@ REGISTRY = "https://registry.ollama.ai/v2/library"
 MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 REFERENCE = re.compile(r"([a-z0-9][a-z0-9._-]{0,63}):([A-Za-z0-9][A-Za-z0-9._-]{0,63})")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-HEADER_BYTES = 1024 * 1024  # GGUF metadata starts here; the values we need precede the tokenizer
+HEADER_BYTES = 1024 * 1024  # GGUF metadata starts here; the values we need usually precede the tokenizer
+LONG_HEADER_BYTES = 32 * 1024 * 1024  # some files write a value after the tokenizer's lists
 SMALL_BYTES = 1024 * 1024  # manifests and configuration blobs
 OVERHEAD = 512 * 1024 * 1024  # keep equal to engineOverhead in internal/models/fit.go
 
@@ -58,11 +59,11 @@ def blob(model, layer):
 
 
 class Metadata:
-    """Read GGUF key-value metadata up to the tokenizer, whose lists are large."""
+    """Read GGUF key-value metadata, by default only up to the tokenizer, whose lists are large."""
 
     SCALARS = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 
-    def __init__(self, data):
+    def __init__(self, data, whole=False):
         self.data, self.at = data, 4
         if data[:4] != b"GGUF":
             raise ValueError("the model file is not GGUF")
@@ -71,7 +72,7 @@ class Metadata:
         self.values = {}
         for _ in range(self.scalar("Q")):
             key = self.text()
-            if key.startswith("tokenizer."):
+            if key.startswith("tokenizer.") and not whole:
                 break
             self.values[key] = self.value(self.scalar("I"))
 
@@ -156,9 +157,11 @@ def inspect(quant):
     weights = [layer for layer in manifest["layers"] if layer["mediaType"].endswith("image.model")]
     if len(weights) != 1 or not DIGEST.fullmatch(weights[0]["digest"]):
         raise ValueError(f"{reference}: expected exactly one model file")
-    header = fetch(f"{REGISTRY}/{model}/blobs/{weights[0]['digest']}", HEADER_BYTES,
-                   {"Range": f"bytes=0-{HEADER_BYTES - 1}"})
-    length, per_token, active = describe(Metadata(header).values)
+    start = lambda size: fetch(f"{REGISTRY}/{model}/blobs/{weights[0]['digest']}", size, {"Range": f"bytes=0-{size - 1}"})
+    values = Metadata(start(HEADER_BYTES)).values
+    if f"{values['general.architecture']}.context_length" not in values:
+        values = Metadata(start(LONG_HEADER_BYTES), whole=True).values
+    length, per_token, active = describe(values)
     # A num_ctx stored with the model overrides the context Hakopod asks for. It is
     # harmless only at or above the model's own limit, where the engine caps it.
     for layer in manifest["layers"]:
