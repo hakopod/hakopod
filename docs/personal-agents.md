@@ -47,20 +47,22 @@ hakopod model deploy MODEL --name brain --context 32768 \
 Hakopod checks the context and connects the model for you. The application gets
 its own key, which works for that model only.
 
-**Without a GPU, use an API key.** An agent sends several thousand tokens with a
-message, and a CPU needs minutes to read them. We measured this with one agent on
-servers with four CPU cores:
+**Without a GPU, use an API key if you want quick answers.** An agent sends several
+thousand tokens with a message, and a CPU needs minutes to read them. We measured this
+with one agent on servers with four CPU cores and 16 GB of memory:
 
-| Model | Server | First greeting | Next answer |
-| --- | --- | --- | --- |
-| Qwen3 0.6B | x86 | 1 minute | 2 minutes |
-| Qwen3 0.6B | ARM | 3 minutes | 12 minutes |
-| Qwen3.5 4B | ARM | 6 minutes | 18 minutes |
+| Model | Server | First greeting | Next answer | What it did |
+| --- | --- | --- | --- | --- |
+| Qwen3.5 4B | x86 | 2 to 3 minutes | 6 minutes | Answered correctly in both runs |
+| Qwen3.5 4B | ARM | 6 minutes | 18 minutes | Answered correctly in one run |
+| Llama 3.2 3B | x86 | 1 to 3 minutes | 4 to 7 minutes | One clean answer in four runs; the others asked the question back or mixed raw tool commands into the reply |
+| Qwen3 0.6B | x86 | 1 minute | 2 minutes | Often repeated its instructions |
+| Qwen3 0.6B | ARM | 3 minutes | 12 minutes | Often repeated its instructions |
 
-Qwen3.5 4B used the agent's tools correctly. Qwen3 0.6B often did not, and repeated
-its instructions instead, so use it only to try things out. A larger server is faster,
-but expect minutes, not seconds. With a Hakopod model, an agent waits up to 30 minutes
-for the model to answer. We have not measured a GPU.
+Choose Qwen3.5 4B or a larger model. The smaller ones are too weak for agents. These
+were single short questions, so they do not show how well a model handles long tasks.
+A larger server is faster, but expect minutes, not seconds. With a Hakopod model, an
+agent waits up to 30 minutes for the model to answer. We have not measured a GPU.
 
 ## Install it
 
