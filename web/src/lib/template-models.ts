@@ -1,7 +1,7 @@
 import { formatTokens, type Model } from './models'
 
 // The server checks the same limit: RakazoMinimumContext in internal/spec.
-export const agentMinimumContext = 32768
+export const agentMinimumContext = 16384
 
 export function agentModelOptions(models: readonly Model[]) {
   return models

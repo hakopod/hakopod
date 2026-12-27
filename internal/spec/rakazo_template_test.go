@@ -57,7 +57,7 @@ func TestRakazoModelChoices(t *testing.T) {
 			}
 			if source == "hakopod" {
 				worker := app.Services["worker"]
-				if worker.Env["RAKAZO_LOCAL_MODELS"] != "brain" || worker.Env["RAKAZO_LOCAL_CONTEXT_WINDOW"] != "32768" || !slices.Equal(worker.Bindings["RAKAZO_LOCAL_MODELS_API_KEY"].Models, []string{"brain"}) {
+				if worker.Env["RAKAZO_LOCAL_MODELS"] != "brain" || worker.Env["RAKAZO_LOCAL_CONTEXT_WINDOW"] != "16384" || worker.Env["MODEL_STREAM_TIMEOUT_MS"] != rakazoModelWaitMS || !slices.Equal(worker.Bindings["RAKAZO_LOCAL_MODELS_API_KEY"].Models, []string{"brain"}) {
 					t.Fatal("the worker is not connected to the chosen model")
 				}
 			}

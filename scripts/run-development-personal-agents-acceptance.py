@@ -61,7 +61,9 @@ def main():
     parser.add_argument("--kubeconfig", default=".local/kubeconfig")
     parser.add_argument("--ingress", default="http://127.0.0.1:18080")
     parser.add_argument("--app-domain", default="127.0.0.1.sslip.io")
-    parser.add_argument("--context", type=int, default=32768)
+    parser.add_argument("--catalog-id", default="qwen3-0.6b", help="a larger model answers better and more slowly")
+    parser.add_argument("--context", type=int, default=16384)
+    parser.add_argument("--expect", default="", help="text the answer must contain, for a model that is good enough")
     args = parser.parse_args()
     api = API(args.api_url, pathlib.Path(args.key_file).read_text().strip())
     model, app = "brain-" + base.RUN, "agents-" + base.RUN
@@ -75,7 +77,7 @@ def main():
         wait(f"deployment {d['id'][:8]} succeeded", probe, seconds)
 
     def run_model(name, context):
-        request = {**SCOPE, "name": name, "catalog_id": "qwen3-0.6b", "quant": "Q4_K_M", "context": context}
+        request = {**SCOPE, "name": name, "catalog_id": args.catalog_id, "quant": "Q4_K_M", "context": context}
         plan = api.call("POST", "/models/plan", request)
         check(plan["fit"]["verdict"] == "fits", f"a model with {context} tokens of context fits")
         return api.call("POST", "/models", {"request": request, "plan_digest": plan["plan_digest"]})
@@ -135,18 +137,23 @@ def main():
         task = json.loads(body)
 
         def settled():
-            _, now = site.call("/api/v1/tasks/" + task["id"], headers=auth)
+            time.sleep(5)  # Rakazo allows a key 60 requests a minute
+            status, now = site.call("/api/v1/tasks/" + task["id"], headers=auth)
+            if status != 200:
+                return False, (status, now[:200])
             now = json.loads(now)
             return now["status"] != "working", {k: now[k] for k in ("status", "output", "error", "question")}
-        result = wait("the agent's turn ends", settled, 900)
+        result = wait("the agent's turn ends", settled, 2400)
         step(f"answer after {time.monotonic() - began:.0f}s: {json.dumps(result)[:600]}")
         return result
 
     first = ask("What is the capital of France?")
+    second = ask("Which is larger, 9 or 12? Answer with the number only.")
     usage = kubectl(args, "-n", namespace(identity), "exec", "deploy/db", "--", "psql", "-U", "rakazo", "-d", "rakazo", "-Atc",
                     'select provider, model, "inputTokens", "outputTokens" from usage_records order by "createdAt"', ok=False)
     step("model usage (provider|model|input|output tokens): " + " ; ".join(usage.split("\n")))
-    check(first["status"] == "completed" and first["output"], "the agent answered with the Hakopod model")
+    check(all(r["status"] == "completed" and r["output"] for r in (first, second)), "the agent answered with the Hakopod model")
+    check(args.expect in first["output"], "the answer is right")
 
     reset = kubectl(args, "-n", namespace(identity), "exec", "deploy/api", "--", "node", "dist/cli/admin.js", "account",
                     "password-reset", EMAIL, "--generate", "--json", ok=False)

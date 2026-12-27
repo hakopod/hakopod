@@ -29,14 +29,15 @@ You need:
 
 | Choice | Where your prompts go | What you need |
 | --- | --- | --- |
-| A model on this Hakopod server | They stay on your server | A running chat model in the same project and environment, with a context of at least 32,768 tokens |
+| A model on this Hakopod server | They stay on your server | A running chat model in the same project and environment, with a context of at least 16,384 tokens |
 | Anthropic API key | To Anthropic, which bills you | An API key |
 | OpenRouter API key | To OpenRouter and the model's provider, which bill you | An API key |
 | Choose after signing in | Depends on the provider you add | Nothing yet |
 
-The 32,768 tokens are for the agent's instructions, its list of tools and your
-conversation. The catalog's default is lower, so raise the context when you deploy a
-model for agents. Every chat model in the catalog offers it, and it needs more memory:
+The context holds the agent's instructions, your conversation, and what its tools
+return. The first request alone is about 3,100 tokens. The catalog's default is too
+low, so raise the context when you deploy a model for agents. Choose 32,768 if you
+have the memory:
 
 ```sh
 hakopod model deploy MODEL --name brain --context 32768 \

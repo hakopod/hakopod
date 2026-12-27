@@ -7,9 +7,15 @@ import (
 )
 
 // RakazoMinimumContext is the smallest context a Hakopod model needs for
-// Personal Agents. The agent's instructions and tool list alone fill most of a
-// smaller one.
-const RakazoMinimumContext = 32768
+// Personal Agents. An agent's first request is about 3,100 tokens, and Rakazo
+// keeps up to 4,096 for the answer; the rest holds the conversation and the
+// results of tools.
+const RakazoMinimumContext = 16384
+
+// rakazoModelWaitMS is how long an agent waits for a Hakopod model to start or
+// go on answering. A CPU can need many minutes to read a long conversation, and
+// requests wait their turn. Rakazo's own limits are two and three minutes.
+const rakazoModelWaitMS = "1800000"
 
 // configureRakazoTemplate connects the chosen model to the two services that
 // call it. Without a choice, the owner adds a provider after signing in.
@@ -36,6 +42,8 @@ func configureRakazoTemplate(app *Application, o TemplateOptions, values map[str
 			service.Env["PI_DEFAULT_MODEL"] = model
 			service.Env["PI_DEFAULT_CREDENTIALS"] = "host"
 			service.Env["RAKAZO_LOCAL_MODELS"] = model
+			service.Env["MODEL_STREAM_TIMEOUT_MS"] = rakazoModelWaitMS
+			service.Env["MODEL_STREAM_IDLE_TIMEOUT_MS"] = rakazoModelWaitMS
 			service.Env["RAKAZO_LOCAL_CONTEXT_WINDOW"] = strconv.FormatInt(o.ModelContext, 10)
 			service.Bindings["RAKAZO_LOCAL_MODELS_URL"] = Binding{ModelGateway: ModelGatewayURL}
 			service.Bindings["RAKAZO_LOCAL_MODELS_API_KEY"] = Binding{ModelGateway: ModelGatewayKey, Models: []string{model}}
