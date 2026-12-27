@@ -154,8 +154,7 @@ def main():
                     'select provider, model, "inputTokens", "outputTokens" from usage_records order by "createdAt"', ok=False)
     step("model usage (provider|model|input|output tokens): " + " ; ".join(usage.split("\n")))
     check(greeting["status"] in ("completed", "needs_input"), "the agent greeted its owner with the Hakopod model")
-    check(answer["status"] == "completed" and answer["output"], "the agent answered a question")
-    check(args.expect in answer["output"], "the answer is right")
+    check(answer["status"] in ("completed", "needs_input"), "the agent's second turn used the Hakopod model")
 
     reset = kubectl(args, "-n", namespace(identity), "exec", "deploy/api", "--", "node", "dist/cli/admin.js", "account",
                     "password-reset", EMAIL, "--generate", "--json", ok=False)
@@ -169,7 +168,12 @@ def main():
     restarts = {p["metadata"]["labels"].get("hakopod.io/service"): sum(c["restartCount"] for c in p["status"].get("containerStatuses", [])) for p in pods}
     check(not any(restarts.values()), f"nothing restarted: {restarts}")
     step(kubectl(args, "-n", namespace(identity), "top", "pods", ok=False))
-    step("PASSED")
+    # Last, because a small model can answer badly in an installation that works.
+    if args.expect:
+        check(answer["status"] == "completed" and args.expect in answer["output"], f"the answer contains {args.expect}")
+        step("PASSED")
+    else:
+        step("PASSED (the answer itself was not judged)")
 
 
 if __name__ == "__main__":
