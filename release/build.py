@@ -158,7 +158,7 @@ def main():
             shutil.copytree(notices/'go',directory/'third-party-licenses')
             template_notices=directory/'third-party-licenses'/'hakopod-templates'
             template_notices.mkdir()
-            for filename in ('LICENSE','LICENSE-Dokploy','NOTICE','THIRD_PARTY_NOTICES.md'):shutil.copyfile(source/'templates'/filename,template_notices/filename)
+            for path in [*sorted((source/'templates').glob('LICENSE*')),source/'templates/NOTICE',source/'templates/THIRD_PARTY_NOTICES.md']:shutil.copyfile(path,template_notices/path.name)
             if system=='linux':
                 (directory/'api').mkdir()
                 shutil.copyfile(source/'api/openapi.json',directory/'api/openapi.json')
