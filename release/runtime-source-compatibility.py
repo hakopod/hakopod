@@ -235,6 +235,8 @@ ALPHA96_CHAIN_BASE = {'tag': 'v0.1.0-alpha.95', 'commit': 'af9c1b7aff6de63302c65
 ALPHA96_CHAIN_PREDECESSORS = {'myduck': 'c97fd5ac705972976e4168dc610112fa9e5a6e606d7523e41b3c6e542ee30936', 'oracle-free': 'd3428547428cc4f8304ae36e6ba2bb067d6cda12dfb0ca6c17f5601135994c99', 'vitess': '3db61cb56278846e540ba792caadb4a2f4cc2cfd87d90dc37610839446597041'}
 ALPHA97_CHAIN_BASE = {'tag': 'v0.1.0-alpha.96', 'commit': 'b0417f3383b7c9f082a7b6113ebcd91adb108bc8'}
 ALPHA97_CHAIN_PREDECESSORS = {'myduck': 'd093a4706d4132c2ef0cefa84bcb7c7cc689c35967063ccde060a6bc79fb9a8b', 'oracle-free': 'c250dd775286b981d95c8743b721a86a88db0ff3e4ad383ae7ef005f865e2cef', 'vitess': '0757b608e2da02ae797aee72f364cbcb91e0a6bbe6900f4e7c5e97f087d64777'}
+ALPHA98_CHAIN_BASE = {'tag': 'v0.1.0-alpha.97', 'commit': 'a483be6310a3ef18ea2fe9be00781d49f749e464'}
+ALPHA98_CHAIN_PREDECESSORS = {'myduck': '3f5380d586c86fcc867a44e83896369adf112a5225bbc3dd1e476d0744aa158a', 'oracle-free': '2be9786b17d8602564b1e183273b81fced6ee1d4bbea003ab55d19613eb4c2a7', 'vitess': 'ce3bb8543f6f8324e8db93603036b54711e9688d6211a8afb80650a478295596'}
 # Each reviewed release names its published predecessor review, oldest first.
 # Built on each call so the constants stay the single source of truth.
 def chain_links():
@@ -273,6 +275,7 @@ def chain_links():
         'v0.1.0-alpha.95': (ALPHA95_CHAIN_BASE, ALPHA95_CHAIN_PREDECESSORS, 'source-compatibility-alpha94.json'),
         'v0.1.0-alpha.96': (ALPHA96_CHAIN_BASE, ALPHA96_CHAIN_PREDECESSORS, 'source-compatibility-alpha95.json'),
         'v0.1.0-alpha.97': (ALPHA97_CHAIN_BASE, ALPHA97_CHAIN_PREDECESSORS, 'source-compatibility-alpha96.json'),
+        'v0.1.0-alpha.98': (ALPHA98_CHAIN_BASE, ALPHA98_CHAIN_PREDECESSORS, 'source-compatibility-alpha97.json'),
     }
 
 # Go packages each runtime image ships that are compiled against this
