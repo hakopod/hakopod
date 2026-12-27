@@ -12,6 +12,7 @@ import { useScope } from '../lib/scope'
 import { Button } from './ui/button'
 import { ErrorState, Note, RequestError } from './shared'
 import { DiffTable } from './deploy-dialog'
+import { TemplateModelField } from './template-model-field'
 import { TemplateSecretField } from './template-secret-field'
 import { TOMLCode } from './toml-code'
 import { TOMLEditor } from './toml-editor'
@@ -488,7 +489,18 @@ export default function TemplateForm({
             {activeConfigFields.map((field) => (
               <div className="grid gap-1" key={field.name}>
                 <label htmlFor={`template-config-${field.name}`}>{field.label}</label>
-                {field.options?.length ? (
+                {template.id === 'rakazo' && field.name === 'model-name' ? (
+                  <TemplateModelField
+                    id={`template-config-${field.name}`}
+                    project={scope.project}
+                    environment={scope.environment}
+                    value={values[field.name] || ''}
+                    error={fieldError(error, field.name)}
+                    onValueChange={(value) =>
+                      setValues((current) => ({ ...current, [field.name]: value }))
+                    }
+                  />
+                ) : field.options?.length ? (
                   <SelectField
                     id={`template-config-${field.name}`}
                     label={field.label}

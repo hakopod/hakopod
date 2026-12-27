@@ -108,8 +108,7 @@ def main():
     # Agents refuse any address but their own, so give them the generated one.
     host = "main-" + namespace(identity)[3:15] + "." + args.app_domain
     site = Rakazo(args.ingress, host)
-    status, _ = site.call("/")
-    check(status == 403, "an address that was not configured is refused")
+    wait("an address that was not configured is refused", lambda: (lambda s: (s == 403, s))(site.call("/")[0]), 60)
     text = json.dumps(api.call("GET", f"/applications/{identity}")["spec"]).replace("agents.example.test", host)
     plan = api.call("POST", "/plan", {**SCOPE, "spec": json.loads(text)})
     deployed(api.call("POST", "/deployments", {**SCOPE, "spec": plan["spec"], "expected_revision": plan["expected_revision"]}))
