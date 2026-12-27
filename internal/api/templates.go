@@ -32,6 +32,35 @@ type templateConfiguration struct {
 	spec.TemplateOptions
 }
 
+// resolveTemplateModel reads the served context of the Hakopod model that a
+// template names, so that an agent never sends more than the model accepts. Plan
+// and deploy both read it, and a change in between needs a new review.
+func (s *Server) resolveTemplateModel(w http.ResponseWriter, r *http.Request, in *templateConfiguration) bool {
+	in.ModelContext = 0
+	name := in.Values["model-name"]
+	if r.PathValue("id") != "rakazo" || in.Values["model-source"] != "hakopod" || name == "" {
+		return true
+	}
+	items, err := s.Store.Models(r.Context(), who(r), in.Project, "")
+	if err != nil {
+		failure(w, err)
+		return false
+	}
+	for _, m := range items {
+		if m.Name != name || m.Desired != "running" {
+			continue
+		}
+		if m.Selection.Kind != "chat" {
+			problem(w, 400, "invalid_template", "model-name: "+name+" is an embedding model; choose a chat model")
+			return false
+		}
+		in.ModelContext = m.Selection.Context
+		return true
+	}
+	problem(w, 400, "invalid_template", "model-name: no running model called "+name+" in this project; deploy one under Models, or choose another source")
+	return false
+}
+
 func (s *Server) planTemplate(w http.ResponseWriter, r *http.Request) {
 	var in templateConfiguration
 	if !decode(w, r, &in) {
@@ -83,6 +112,9 @@ func (s *Server) planTemplate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.ModelRevision = model.SHA
+	}
+	if !s.resolveTemplateModel(w, r, &in) {
+		return
 	}
 	next, err := spec.PlanTemplate(r.PathValue("id"), in.TemplateOptions)
 	if err != nil {

@@ -75,6 +75,9 @@ func (s *Server) deployTemplate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !s.resolveTemplateModel(w, r, &cfg) {
+		return
+	}
 	expected, err := spec.PlanTemplate(r.PathValue("id"), cfg.TemplateOptions)
 	if err != nil {
 		problem(w, 400, "invalid_template", err.Error())

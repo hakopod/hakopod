@@ -168,6 +168,8 @@ type TemplateOptions struct {
 	DatabaseName  string            `json:"database_name"`
 	DatabaseUser  string            `json:"database_user"`
 	UseModelToken bool              `json:"use_model_token"`
+	// ModelContext is read from the deployed Hakopod model, never from the request.
+	ModelContext int64 `json:"-"`
 }
 
 // FromTemplate preserves the small Go caller interface. Templates requiring a
@@ -360,6 +362,9 @@ func PlanTemplate(id string, o TemplateOptions) (Application, error) {
 		}
 		service.Architecture = o.Architecture
 		service.Public = service.Public && o.Public
+		if !service.Public {
+			service.IngressTimeoutSeconds = 0
+		}
 		if service.Volume != nil {
 			service.Volume.SizeGiB = o.StorageGiB
 			if id == "vllm" && o.StorageGiB == 5 {
@@ -390,6 +395,10 @@ func PlanTemplate(id string, o TemplateOptions) (Application, error) {
 			return Application{}, err
 		}
 		main = app.Services["main"]
+	case "rakazo":
+		if err := configureRakazoTemplate(&app, o, values); err != nil {
+			return Application{}, err
+		}
 	case "plausible":
 		// Existing databases replace the bundled service with a complete
 		// connection URL; the startup script keeps a supplied ClickHouse URL.
