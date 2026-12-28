@@ -1,25 +1,26 @@
-Hakopod 0.1.0-alpha.100 corrects the advice for Personal Agents and adds license files that were missing from the downloads. Hakopod itself works as in alpha.99.
+Hakopod 0.1.0-alpha.101 fixes the health check of managed Redis databases. If you use Redis on alpha.97 or newer, upgrade to this release.
 
-- **Protect the backups of Personal Agents.** The guide said that a database backup cannot be read without the encryption key. That is only partly true: Rakazo does not encrypt names, routine prompts, ticket comments and agent skills. Protect the backups, and keep a copy of `encryption-key` outside the server and apart from them. The catalog told you to keep the two together.
-- **A clearer Personal Agents guide.** It now covers the certificate, the length of the owner password and the one-hour limit after you verify a domain. It counts the clean answers of each model we tried, and it says what we did not test: a real domain, chatting in the browser, routines, connected apps, API keys and restoring a backup. See docs/personal-agents.md.
-- **Missing license files.** The downloads now include all license files of the template catalog. The ones for Rakazo and Outpost were missing.
+- **A healthy Redis is no longer reported as unhealthy.** Since alpha.97, most checks of a Redis database with TLS could fail on servers that run databases in the gVisor sandbox, even though Redis worked and its applications could reach it. Hakopod then refused deployments that use the database, and also its backups and resizes. In our test with the same sandbox and Redis image, the old connection worked 14 times out of 120 and the new one 120 times out of 120.
+- **The fix from alpha.97 stays.** Health checks do not use up the network ports of the Redis container.
+- **A check no longer sends the Redis password unencrypted.** One check makes sure that Redis refuses connections without TLS. Its client also tried to log in with the password on that connection. For a database with a public address, that connection went to the public address. Redis refuses it, but if somebody could read the traffic between your server and that address, change the password.
+- **Failed TLS checks now give the reason** in the status message of the database.
 
-There are no database migrations. If you upgrade from alpha.97 or older, deploy each existing model once more, so it gets the memory fix from alpha.98.
+You do not need to restart Redis or deploy it again. There are no database migrations. If you upgrade from alpha.97 or older, deploy each existing model once more, so it gets the memory fix from alpha.98.
 
 Install this prerelease:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.100/installer.sh -o installer.sh &&
-sudo sh installer.sh --version 0.1.0-alpha.100
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.101/installer.sh -o installer.sh &&
+sudo sh installer.sh --version 0.1.0-alpha.101
 ```
 
-Upgrade an alpha.98 or alpha.99 installation:
+Upgrade an alpha.99 or alpha.100 installation:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.100/installer.sh -o installer.sh &&
-sudo sh installer.sh --upgrade --version 0.1.0-alpha.100
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.101/installer.sh -o installer.sh &&
+sudo sh installer.sh --upgrade --version 0.1.0-alpha.101
 ```
 
 Older installations need a supported intermediate release. The upgrade backs up PostgreSQL and configuration before it restarts the management API and dashboard. Keep these backups. Replacing binaries does not reverse database migrations.
