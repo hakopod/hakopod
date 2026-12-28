@@ -1,138 +1,42 @@
 {
   "bootstrap": {
-    "commit": "e44519493368cfa73880becc866a957d1582c45d",
-    "reviewed_release": "v0.1.0-alpha.99",
-    "tag": "v0.1.0-alpha.98",
+    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+    "reviewed_release": "v0.1.0-alpha.100",
+    "tag": "v0.1.0-alpha.99",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py"
     ]
   },
-  "control_plane_commit": "e44519493368cfa73880becc866a957d1582c45d",
+  "control_plane_commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
   "delta": {
-    "baseline_sha256": "351107cf07bcbbb4aa695e838b71f1e39d190e3d4e9ad36d9e195c2348e9b353",
+    "baseline_sha256": "416ba303c4ae8327080a2a037d2cf77d1235b2d8429201234ca6d973e5f54c82",
     "changes": [
       {
-        "after": "508cd63ba79db344546b42bf383b2c5884bc34a291782aef1b07a4df622bde74",
-        "before": null,
-        "path": "internal/api/rakazo_template_test.go",
-        "reason": "Test code only: planning the Personal Agents template; ships nothing."
-      },
-      {
-        "after": "10fb309dd722556e4f41728aae9e4f425dbe32e0f5e4fa488a8f25ab63814c26",
-        "before": "eac27c0d1a90f6f17021edc1fa4eeb883d950022affb2502e42708111c057c27",
-        "path": "internal/api/template_credentials.go",
-        "reason": "Control plane: the Personal Agents template accepts an Anthropic or OpenRouter key as a secret. It only affects applications installed from that template."
-      },
-      {
-        "after": "99449d5db4644bfce61b8cd4d06267cd349c346995b8a2604d8502059ffe0b2f",
-        "before": "d54193f441160434e72d58a49a493d144615670dfbf8a2a27cc5a3df36efce15",
-        "path": "internal/api/templates.go",
-        "reason": "Control plane: planning the Personal Agents template connects the chosen model of the project. It only affects applications installed from that template."
-      },
-      {
-        "after": "09e7b6d4fb6a24c4da9523768880bbc2e089df1f380bdfe5d11c5cc5a7ba20fa",
-        "before": "66e10835bcbade592ae21d4a872eb08f215bc66fa3f3342dad47267a4fbb6510",
-        "path": "internal/models/catalog.json",
-        "reason": "Control plane: the model catalog lists Muse Glimmer 1.5. Models run in their own applications; no managed database runtime reads this."
-      },
-      {
-        "after": "af53b4766d83b11f428378b367d5a838d36b19b2623246bc2ef1a695751c5791",
-        "before": null,
-        "path": "internal/spec/rakazo_template.go",
-        "reason": "Control plane: builds the model connection of the Personal Agents template. It only affects applications installed from that template."
-      },
-      {
-        "after": "3ec6bd3d6ad485be90641a05e1e7035174e5570d943feb9f7a503efa4607a3ce",
-        "before": null,
-        "path": "internal/spec/rakazo_template_test.go",
-        "reason": "Test code only: the Personal Agents template; ships nothing."
-      },
-      {
-        "after": "2997c699b3d923040203858ddcab5ab7408a2a92620a63b150f4b9f12cd64634",
-        "before": "7d3189f0fbd51de12a48be87e609f1794d2033bd5e547c105a6b1337e237360f",
-        "path": "internal/spec/template_requirements.go",
-        "reason": "Control plane: requirements of the Personal Agents template. It only affects applications installed from that template."
-      },
-      {
-        "after": "6c50285c4f416c633efee1b35c1ad4a8c85ca30420cf85ff0842ded094bc8e26",
-        "before": "281e8bf2bf2dfe9b24697586bb598c99297b5b989dab81aad805c59e16d05748",
-        "path": "internal/spec/templates.go",
-        "reason": "Control plane: registers the options of the Personal Agents template. It only affects applications installed from that template."
-      },
-      {
-        "after": "afc33070b43afff6d34c1801e49d09f72ec93cdb2c44796cd6c551ac52d8b003",
-        "before": "d13c1199e7a10c4209d31bff352faae2fc9989f3cbdd717b9d71998f00780087",
+        "after": "897935c4c001eb415197843a1cb102b42b6d47540bed010fcf23645509d86ead",
+        "before": "afc33070b43afff6d34c1801e49d09f72ec93cdb2c44796cd6c551ac52d8b003",
         "path": "release/runtime-source-compatibility.py",
-        "reason": "Chain trust root: anchor the alpha.99 review on the published alpha.98 reviews (source-compatibility-alpha98.json)."
+        "reason": "Chain trust root: anchor the alpha.100 review on the published alpha.99 reviews (source-compatibility-alpha99.json)."
       },
       {
-        "after": "b9738182c46747cb7cd36cad62d55c8922ca8d0029df280d3d73bb3c95d34935",
-        "before": null,
-        "path": "templates/LICENSE-Rakazo",
-        "reason": "Template catalog: the license of Rakazo, which the Personal Agents template installs. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "19855cd8cd37319c65cc5b10fa9ffc3dbf49b1421b7aa0274fd85ddc9eb4aa04",
-        "before": "652793aafc139d2b971c3b202c80f88dd28460d1980c3aacd9701561ee457d80",
-        "path": "templates/README.md",
-        "reason": "Template catalog: the template counts after adding Personal Agents. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "4163ec9fb303ece5c0bf1b2b6afd7af7bc3cde1b08a8e9eb2fd5e9edce145026",
-        "before": "0433d596ab114724d164529b3272f1cf3a30389f5966b701f1b42f18a5b5811f",
-        "path": "templates/THIRD_PARTY_NOTICES.md",
-        "reason": "Template catalog: the notice for Rakazo. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "1a8ae276f73da4bdc5ac8cb37aa464c4ef08b175dfd7e70ead9463145a4dcc92",
-        "before": null,
+        "after": "6f382b62e289ea2d3926cee99982ba521a3809f297a582d4e3ef2d9b1b983264",
+        "before": "1a8ae276f73da4bdc5ac8cb37aa464c4ef08b175dfd7e70ead9463145a4dcc92",
         "path": "templates/blueprints/rakazo/README.md",
-        "reason": "Template catalog: README.md of the new Personal Agents template. It is a separate application; no managed database runtime uses it."
+        "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
       },
       {
-        "after": "e4d633a63b5b1735da08c6a006c8fabb77ebc157d6b25cb41fc190fe790a3c87",
-        "before": null,
-        "path": "templates/blueprints/rakazo/hakopod.toml",
-        "reason": "Template catalog: hakopod.toml of the new Personal Agents template. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "8976b42a0e87964779eb05439d51cdd0cc1bab8ca3340053bd5d59114d9c734e",
-        "before": null,
-        "path": "templates/blueprints/rakazo/logo.png",
-        "reason": "Template catalog: logo.png of the new Personal Agents template. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "90149739378907247845e33370ddfdf1bba6968c772665bb5cf96f8023093805",
-        "before": null,
-        "path": "templates/blueprints/rakazo/migration.json",
-        "reason": "Template catalog: migration.json of the new Personal Agents template. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "22c537253be8402eb7e5d257c942aefe77f19ddf2373161cf8e05f880099d66f",
-        "before": null,
-        "path": "templates/blueprints/rakazo/provenance.json",
-        "reason": "Template catalog: provenance.json of the new Personal Agents template. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "b42c761093122b35cdbd083a802c672363b6ec2253d719ed31d2cee0eeb7fc2c",
-        "before": "ae396b1d8010e542b2d1dfb8d83489406063eb2cd598e8bb6838a7bcc308c0b3",
+        "after": "c9e7e208d262b90cd4739890f4205129b5cbb724738d59c22434bc23ee381742",
+        "before": "b42c761093122b35cdbd083a802c672363b6ec2253d719ed31d2cee0eeb7fc2c",
         "path": "templates/catalog.json",
-        "reason": "Template catalog: the catalog entry of the Personal Agents template. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "9aae0d52772268f267ef3cc143505846915b2e72e28326caabe104e0a9fd28de",
-        "before": "9d7b5edbf98ac127cb4d49454b3c96d31a0971f0ce78aa4f3ef33e85d460a763",
-        "path": "templates/images.lock.json",
-        "reason": "Template catalog: the pinned Rakazo image. It is a separate application; no managed database runtime uses it."
+        "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
       }
     ],
-    "current_sha256": "416ba303c4ae8327080a2a037d2cf77d1235b2d8429201234ca6d973e5f54c82"
+    "current_sha256": "549a2d9b6e83357bf89b81b765fa86386790356f2e40d0b3795484b855ca361e"
   },
   "predecessor": {
-    "commit": "e44519493368cfa73880becc866a957d1582c45d",
-    "review_sha256": "d2af47fdc1103477702f47452f6cbd37e228fe48df2aa985aba0a64872d928a7",
-    "tag": "v0.1.0-alpha.98"
+    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+    "review_sha256": "b5492a5cc4fe38d840015e18d5981f579e42adcf95312515a46d7056d4c280ce",
+    "tag": "v0.1.0-alpha.99"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -148,9 +52,9 @@
       "TestRakazoRefusesUnusableChoices",
       "TestCatalogEmbeddedIsValid"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/52146219247"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52248006105"
   },
-  "reviewed_release": "v0.1.0-alpha.99",
+  "reviewed_release": "v0.1.0-alpha.100",
   "runtime": "oracle-free",
   "schema_version": 2
 }
