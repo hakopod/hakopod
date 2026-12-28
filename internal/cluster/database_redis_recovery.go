@@ -258,7 +258,7 @@ func (c *Client) redisRecoveryExec(ctx context.Context, d database.Resource, exp
 }
 
 // Port forwarding enters the host network namespace and cannot reach runsc's
-// userspace network stack. The pinned Redis image supplies nc; executing it
+// userspace network stack. The pinned Redis image supplies bash; executing it
 // inside the verified container carries binary RESP over Kubernetes exec.
 func (c *Client) databaseRedisConnection(ctx context.Context, namespace, name string, uid types.UID) (*database.RedisWire, func(), error) {
 	conn, closeStream, err := c.databaseRedisStream(ctx, namespace, name, uid, "127.0.0.1")
@@ -268,19 +268,22 @@ func (c *Client) databaseRedisConnection(ctx context.Context, namespace, name st
 	return database.NewRedisWire(conn), closeStream, nil
 }
 
-// redisStreamCommand names the source address. Without one, BusyBox nc binds the
-// wildcard address before it connects, and gVisor releases before 20261109.0
-// never free such a port (google/gvisor#16102). Health checks then used up every
-// port of a sandboxed pod within days, and only a new pod could recover.
-func redisStreamCommand(host, podIP string) ([]string, error) {
-	source := podIP
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		source = host
-	}
-	if net.ParseIP(source) == nil {
-		return nil, fmt.Errorf("Redis transport target has no address")
-	}
-	return []string{"nc", "-s", source, host, "6379"}, nil
+// redisStreamScript relays standard input and output over a TCP connection whose
+// source address the kernel chooses, and ends when either side closes. BusyBox nc
+// cannot do that: it always binds a source first, and gVisor breaks both ways.
+// Before 20261109.0 a port bound to the wildcard address is never freed
+// (google/gvisor#16102), so health checks used up every port of a pod within days.
+// Before 20261123.0 a socket bound to the pod's own address often has no route
+// while anything in the pod is connected to that address (google/gvisor#17819).
+const redisStreamScript = `exec 3<>"/dev/tcp/$1/$2" 4<&0 || exit 1
+cat <&3 &
+cat <&4 >&3 &
+wait -n
+kill $(jobs -p) 2>/dev/null
+exit 0`
+
+func redisStreamCommand(host string) []string {
+	return []string{"bash", "-c", redisStreamScript, "redis-stream", host, "6379"}
 }
 
 func (c *Client) databaseRedisStream(ctx context.Context, namespace, name string, uid types.UID, host string) (net.Conn, func(), error) {
@@ -298,16 +301,12 @@ func (c *Client) databaseRedisStream(ctx context.Context, namespace, name string
 	if container == "" || c.execConfig == nil || c.restClient() == nil {
 		return nil, noop, fmt.Errorf("Redis transport requires its pinned container")
 	}
-	command, err := redisStreamCommand(host, pod.Status.PodIP)
-	if err != nil {
-		return nil, noop, err
-	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	// A shard can be idle while another shard is copied. Command deadlines and
-	// the enclosing operation bound this stream; nc's idle timeout would close
+	// the enclosing operation bound this stream; an idle timeout would close
 	// healthy connections while the other shards are still making progress.
 	u := c.restClient().Post().Resource("pods").Namespace(namespace).Name(name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{
-		Container: container, Command: command, Stdin: true, Stdout: true, Stderr: true,
+		Container: container, Command: redisStreamCommand(host), Stdin: true, Stdout: true, Stderr: true,
 	}, scheme.ParameterCodec).URL()
 	executor, err := remotecommand.NewSPDYExecutor(c.execConfig, http.MethodPost, u)
 	if err != nil {

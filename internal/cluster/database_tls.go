@@ -215,7 +215,7 @@ func (c *Client) observeDatabaseTLS(ctx context.Context, d database.Resource, o 
 	}
 	if d.Spec.Engine == "redis" {
 		if err = c.verifyRedisTLS(step, d, o, trust, &status); err != nil {
-			status.Message = "The Redis endpoint did not pass verified TLS and plaintext rejection checks."
+			status.Message = "The Redis endpoint did not pass verified TLS and plaintext rejection checks: " + err.Error()
 			return err
 		}
 		stamp := time.Now().UTC()
