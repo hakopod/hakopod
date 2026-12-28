@@ -22,6 +22,8 @@ You need:
   setup, so decide on it first, for example `https://agents.example.com`. You connect
   that name to the application after installing it. The address that Hakopod
   generates does not work here, because it is not known before the first deployment.
+  Hakopod also has to be able to request a trusted certificate for the name, so
+  application certificates must be set to production.
 - **About 1.6 GiB of free memory**, without a model, and 10 GiB of disk.
 - **A model.** See the next section.
 
@@ -51,16 +53,20 @@ its own key, which works for that model only.
 thousand tokens with a message, and a CPU needs minutes to read them. We measured this
 with one agent on servers with four CPU cores and 16 GB of memory:
 
-| Model | Server | First greeting | Next answer | What it did |
+| Model | Server | Clean answers | First greeting | Next answer |
 | --- | --- | --- | --- | --- |
-| Qwen3.5 4B | x86 | 2 to 3 minutes | 6 minutes | Answered correctly in both runs |
-| Qwen3.5 4B | ARM | 6 minutes | 18 minutes | Answered correctly in one run |
-| Llama 3.2 3B | x86 | 1 to 3 minutes | 4 to 7 minutes | One clean answer in four runs; the others asked the question back or mixed raw tool commands into the reply |
-| Qwen3 0.6B | x86 | 1 minute | 2 minutes | Often repeated its instructions |
-| Qwen3 0.6B | ARM | 3 minutes | 12 minutes | Often repeated its instructions |
+| Qwen3.5 4B | x86 | 2 of 2 | 2 to 3 minutes | 6 minutes |
+| Qwen3.5 4B | ARM | 1 of 1 | 6 minutes | 18 minutes |
+| Llama 3.2 3B | x86 | 1 of 4 | 1 to 3 minutes | 4 to 7 minutes |
+| Qwen3 0.6B | x86 | 1 of 1 | 1 minute | 2 minutes |
+| Qwen3 0.6B | ARM | 1 of 2 | 3 minutes | 12 minutes |
 
-Choose Qwen3.5 4B or a larger model. The smaller ones are too weak for agents. These
-were single short questions, so they do not show how well a model handles long tasks.
+A clean answer is correct, with no instructions or tool commands mixed in. The table
+does not count the greetings. All three greetings from Qwen3 0.6B contained
+instructions or raw commands, and so did most of those from Llama 3.2 3B.
+
+Start with Qwen3.5 4B or a larger model. These were a few runs with one short
+question, so they do not show how well a model handles long tasks.
 A larger server is faster, but expect minutes, not seconds. With a Hakopod model, an
 agent waits up to 30 minutes for the model to answer. We have not measured a GPU.
 
@@ -71,7 +77,8 @@ agent waits up to 30 minutes for the model to answer. We have not measured a GPU
 3. Enter your email address. It becomes the first account and the administrator.
 4. Choose the model.
 5. Enter the site address, and leave public exposure on.
-6. Choose the owner password yourself, and let Hakopod generate the other secrets.
+6. Choose an owner password with at least 16 characters, and let Hakopod generate the
+   other secrets.
 7. Review the plan and deploy it.
 
 A setup job prepares the database and creates your account before the application
@@ -80,7 +87,8 @@ starts. When the deployment has succeeded:
 1. Open the application's **Domains** page and add the name you entered as the site
    address.
 2. Create the two DNS records it shows, and verify them.
-3. Deploy the new revision, which activates the domain and requests its certificate.
+3. Deploy the new revision within one hour of verifying. This activates the domain and
+   requests its certificate.
    [Domains](pending-domains.md) explains these steps.
 4. Open the address and sign in with your email address and the owner password.
 
@@ -88,9 +96,14 @@ Nobody else can create an account, because public sign-up is closed.
 
 ## Look after it
 
-**Back up the encryption key.** Rakazo encrypts chats and saved credentials with
-`encryption-key`. A database backup without this key cannot be read. Keep a copy of
-the key outside the server, and never change it.
+**Back up the encryption key.** Rakazo encrypts chats, memories, files and saved
+credentials with `encryption-key`, and nobody can read those in a backup without it.
+Keep a copy of the key outside the server and apart from the backups, and never
+change it.
+
+**Protect the backups too.** Rakazo
+[does not encrypt everything](https://github.com/elie222/rakazo/blob/a8377575f57d0f881803ca7944241062fc5d121f/docs/content-encryption.md).
+Names, routine prompts, ticket comments and agent skills can be read without the key.
 
 There are two volumes: `db` holds the database, and `data` holds files that agents
 and people save. Back up both.
@@ -121,3 +134,10 @@ Otherwise the next deployment creates a second account with the old address.
   administration page.
 
 Rakazo's product analytics are off.
+
+## What we tested
+
+Installation, sign-in, an agent's replies and a password reset passed on AMD64 and
+ARM64. The tests called the application's API on test servers. Not tested: your own
+domain with a certificate, chatting in the browser, routines, connected apps, the API
+key providers, and restoring a backup.
