@@ -1,42 +1,60 @@
 {
   "bootstrap": {
-    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
-    "reviewed_release": "v0.1.0-alpha.100",
-    "tag": "v0.1.0-alpha.99",
+    "commit": "b3e28f4074724493f196a344f5739f889dcae3c7",
+    "reviewed_release": "v0.1.0-alpha.101",
+    "tag": "v0.1.0-alpha.100",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py"
     ]
   },
-  "control_plane_commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+  "control_plane_commit": "b3e28f4074724493f196a344f5739f889dcae3c7",
   "delta": {
-    "baseline_sha256": "a7df16693be68e731163c81e376c0bf212bc7f991c5acc2048d72d0eeb356b90",
+    "baseline_sha256": "dc2233e4305778046aa641e089a42e09adf56dde293d6b659758f3130af5e75e",
     "changes": [
       {
-        "after": "897935c4c001eb415197843a1cb102b42b6d47540bed010fcf23645509d86ead",
-        "before": "afc33070b43afff6d34c1801e49d09f72ec93cdb2c44796cd6c551ac52d8b003",
+        "after": "18e0e5d0a73865d23b07bf169d8fc38d5bf5a622d0c4995ace5c341f1f0ce445",
+        "before": "baac475a076e5d781ce793731149bfea918a15e846dde90a079f700d5893d31e",
+        "path": "internal/cluster/database_public_endpoint_redis.go",
+        "reason": "Control plane: the plaintext check of a public Redis address no longer sends the password. Managed Redis only; this runtime does not use it."
+      },
+      {
+        "after": "5d71c8989d255b31190b78d667fbf2882e7736534adbc3d9b46ee20a701d9763",
+        "before": "0d1b24d8533f682fa6e69b3a3be5733c6d80e050c2335230734602169f00700c",
+        "path": "internal/cluster/database_redis_recovery.go",
+        "reason": "Control plane: the Redis health and copy connection runs through bash in the pinned Redis image, so the kernel chooses the source address. Managed Redis only; this runtime does not use it."
+      },
+      {
+        "after": "36c458f8cda171d0ccbbc6e5dec9eeb89e0aa4010622d9fe4bf20ccc7bd8e782",
+        "before": "aaba17d5d81450bc521658bf46b62d0ccc84b85b2be9aba3a2b369a92fe78268",
+        "path": "internal/cluster/database_redis_stream_test.go",
+        "reason": "Test code only: covers the new Redis connection command; ships nothing."
+      },
+      {
+        "after": "dd1ed1fb8bea7c51375d219151e9ebc257fbbd437f375e18f329bd5062746dea",
+        "before": "2dc616a4d9b94ee6c71488c36a25a34474f5b57b7d2cc8945bb85b694f0ca1fe",
+        "path": "internal/cluster/database_redis_tls.go",
+        "reason": "Control plane: the Redis plaintext check no longer sends the password. Managed Redis only; this runtime does not use it."
+      },
+      {
+        "after": "b7815155d87f31d143e787811560b12642551a9cea4279938e2b3fa6c54051c2",
+        "before": "e2ad338a2553ca9853c175d785d7cda15dafade3e58820d4f7e01bdc7a9cc876",
+        "path": "internal/cluster/database_tls.go",
+        "reason": "Control plane: the Redis TLS status message now includes the cause of a failed check. Managed Redis only; this runtime does not use it."
+      },
+      {
+        "after": "f7f30bfbb559acf7fc3f15c8dfbe2feda38734b5d9bf305eb9179b85bccbdaf8",
+        "before": "897935c4c001eb415197843a1cb102b42b6d47540bed010fcf23645509d86ead",
         "path": "release/runtime-source-compatibility.py",
-        "reason": "Chain trust root: anchor the alpha.100 review on the published alpha.99 reviews (source-compatibility-alpha99.json)."
-      },
-      {
-        "after": "6f382b62e289ea2d3926cee99982ba521a3809f297a582d4e3ef2d9b1b983264",
-        "before": "1a8ae276f73da4bdc5ac8cb37aa464c4ef08b175dfd7e70ead9463145a4dcc92",
-        "path": "templates/blueprints/rakazo/README.md",
-        "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
-      },
-      {
-        "after": "c9e7e208d262b90cd4739890f4205129b5cbb724738d59c22434bc23ee381742",
-        "before": "b42c761093122b35cdbd083a802c672363b6ec2253d719ed31d2cee0eeb7fc2c",
-        "path": "templates/catalog.json",
-        "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
+        "reason": "Chain trust root: anchor the alpha.101 review on the published alpha.100 reviews (source-compatibility-alpha100.json)."
       }
     ],
-    "current_sha256": "dc2233e4305778046aa641e089a42e09adf56dde293d6b659758f3130af5e75e"
+    "current_sha256": "16d5d868adc845aeb00a9722fd65c0283fe3851482cd3cd9f302b68e93749665"
   },
   "predecessor": {
-    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
-    "review_sha256": "8ea6bc4a1c36687427843f8d4443abbb82d7c5e58ba131cc11086d0c36d1287c",
-    "tag": "v0.1.0-alpha.99"
+    "commit": "b3e28f4074724493f196a344f5739f889dcae3c7",
+    "review_sha256": "ba66367426dce0cdc718dad8fcf05b864a0e830bf05b2418c844c2eb1d50db9f",
+    "tag": "v0.1.0-alpha.100"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -48,13 +66,12 @@
       "TestRedisTLSControllerPolicyAndManifest",
       "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
       "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
-      "TestRakazoModelChoices",
-      "TestRakazoRefusesUnusableChoices",
-      "TestCatalogEmbeddedIsValid"
+      "TestRedisStreamCommandLeavesTheSourceAddressToTheKernel",
+      "TestRedisStreamScriptRelaysBinaryDataAndEndsWithEitherSide"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/52248006105"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52255114606"
   },
-  "reviewed_release": "v0.1.0-alpha.100",
+  "reviewed_release": "v0.1.0-alpha.101",
   "runtime": "myduck",
   "schema_version": 2
 }

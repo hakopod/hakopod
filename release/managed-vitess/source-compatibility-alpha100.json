@@ -1,0 +1,76 @@
+{
+  "bootstrap": {
+    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+    "reviewed_release": "v0.1.0-alpha.100",
+    "tag": "v0.1.0-alpha.99",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py",
+      "release/verify-vitess-runtime.py"
+    ]
+  },
+  "control_plane_commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+  "predecessor": {
+    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+    "review_sha256": "5939596ba8d5998a1be17653fcd41b1a74fe0afb7e84dbe804d53f663770c0aa",
+    "tag": "v0.1.0-alpha.99"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "http_evidence_sha256": "7970da3efa8ce9b714438ba06e1d849fd4d837676032176edbe208556747f545",
+    "http_report_sha256": "7c2a438ac4cb1aa772ccda6459c459e7984f9c08b0f37ced7d4de2dd863fb274",
+    "native_manifest_sha256": "64a9a969ff473e14fc25f345a380fdb27defed9d0ef1cee6df59048007805b1f",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestRedisTLSControllerPolicyAndManifest",
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
+      "TestRakazoModelChoices",
+      "TestRakazoRefusesUnusableChoices",
+      "TestCatalogEmbeddedIsValid"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52248006105"
+  },
+  "reviewed_release": "v0.1.0-alpha.100",
+  "runtime": "vitess",
+  "schema_version": 3,
+  "scopes": {
+    "http_harness": {
+      "baseline_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8",
+      "changes": [],
+      "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
+    },
+    "runtime": {
+      "baseline_sha256": "d361c976b70ed18350f1b5a888c5631924c3c836a0b81c6be931965d502f7171",
+      "changes": [
+        {
+          "after": "897935c4c001eb415197843a1cb102b42b6d47540bed010fcf23645509d86ead",
+          "before": "afc33070b43afff6d34c1801e49d09f72ec93cdb2c44796cd6c551ac52d8b003",
+          "path": "release/runtime-source-compatibility.py",
+          "reason": "Chain trust root: anchor the alpha.100 review on the published alpha.99 reviews (source-compatibility-alpha99.json)."
+        },
+        {
+          "after": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "before": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "path": "release/verify-vitess-runtime.py",
+          "reason": "Chain trust root: comment wording only, required so the alpha.100 Vitess review changes both trust roots."
+        },
+        {
+          "after": "6f382b62e289ea2d3926cee99982ba521a3809f297a582d4e3ef2d9b1b983264",
+          "before": "1a8ae276f73da4bdc5ac8cb37aa464c4ef08b175dfd7e70ead9463145a4dcc92",
+          "path": "templates/blueprints/rakazo/README.md",
+          "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
+        },
+        {
+          "after": "c9e7e208d262b90cd4739890f4205129b5cbb724738d59c22434bc23ee381742",
+          "before": "b42c761093122b35cdbd083a802c672363b6ec2253d719ed31d2cee0eeb7fc2c",
+          "path": "templates/catalog.json",
+          "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
+        }
+      ],
+      "current_sha256": "b9cc3622513b42f161a409b0b51c19e5d7e3aa570dc5a305896e48f39f42fc52"
+    }
+  }
+}
