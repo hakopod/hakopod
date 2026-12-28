@@ -180,6 +180,8 @@ func (c *Client) verifyRedisTLS(ctx context.Context, d database.Resource, o *dat
 			output := &databaseBoundedWriter{limit: 1024}
 			probe := `set -eu
 export LC_ALL=C
+# The pod's environment holds the password; do not send it unencrypted.
+unset REDISCLI_AUTH
 if response=$(redis-cli -h "$1" -p 6379 PING 2>&1); then exit 1; fi
 case "$response" in *"Server closed the connection"*|*"Connection reset by peer"*) printf 'plaintext-rejected';; *) exit 1;; esac`
 			check, stop := context.WithTimeout(ctx, 3*time.Second)
