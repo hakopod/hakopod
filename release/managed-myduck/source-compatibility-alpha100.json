@@ -1,0 +1,60 @@
+{
+  "bootstrap": {
+    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+    "reviewed_release": "v0.1.0-alpha.100",
+    "tag": "v0.1.0-alpha.99",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+  "delta": {
+    "baseline_sha256": "a7df16693be68e731163c81e376c0bf212bc7f991c5acc2048d72d0eeb356b90",
+    "changes": [
+      {
+        "after": "897935c4c001eb415197843a1cb102b42b6d47540bed010fcf23645509d86ead",
+        "before": "afc33070b43afff6d34c1801e49d09f72ec93cdb2c44796cd6c551ac52d8b003",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.100 review on the published alpha.99 reviews (source-compatibility-alpha99.json)."
+      },
+      {
+        "after": "6f382b62e289ea2d3926cee99982ba521a3809f297a582d4e3ef2d9b1b983264",
+        "before": "1a8ae276f73da4bdc5ac8cb37aa464c4ef08b175dfd7e70ead9463145a4dcc92",
+        "path": "templates/blueprints/rakazo/README.md",
+        "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
+      },
+      {
+        "after": "c9e7e208d262b90cd4739890f4205129b5cbb724738d59c22434bc23ee381742",
+        "before": "b42c761093122b35cdbd083a802c672363b6ec2253d719ed31d2cee0eeb7fc2c",
+        "path": "templates/catalog.json",
+        "reason": "Template catalog: wording of the encryption key advice of the Personal Agents template. It is a separate application; no managed database runtime uses it."
+      }
+    ],
+    "current_sha256": "dc2233e4305778046aa641e089a42e09adf56dde293d6b659758f3130af5e75e"
+  },
+  "predecessor": {
+    "commit": "162985bd33c8f5cc31e77f5ebafb8dfa21e20d91",
+    "review_sha256": "8ea6bc4a1c36687427843f8d4443abbb82d7c5e58ba131cc11086d0c36d1287c",
+    "tag": "v0.1.0-alpha.99"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "eb0b3414879f3b49b175b96eed80b3caf406231b0747576d20394f0d61455736",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestRedisTLSControllerPolicyAndManifest",
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
+      "TestRakazoModelChoices",
+      "TestRakazoRefusesUnusableChoices",
+      "TestCatalogEmbeddedIsValid"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52248006105"
+  },
+  "reviewed_release": "v0.1.0-alpha.100",
+  "runtime": "myduck",
+  "schema_version": 2
+}
