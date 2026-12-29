@@ -73,9 +73,9 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | createProjectInvite | POST /projects/{project}/invites | separate installation invocation | web/src/components/team-settings.tsx:847 |
 | createRegistry | POST /registries | generic scoped invocation | web/src/components/registry-settings.tsx:262 |
 | createSandboxSession | POST /applications/{id}/services/{service}/sessions | dedicated workflow | No literal typed call |
-| createSiteCheck | POST /site-checks | generic scoped invocation | web/src/components/site-check-form.tsx:196 |
+| createSiteCheck | POST /site-checks | generic scoped invocation | web/src/components/site-check-form.tsx:198 |
 | createSourceBuild | POST /builds | generic scoped invocation | web/src/components/build-form.tsx:446 |
-| createStatusPage | POST /status-pages | generic scoped invocation | web/src/components/status-page-form.tsx:140 |
+| createStatusPage | POST /status-pages | generic scoped invocation | web/src/components/status-page-form.tsx:142 |
 | createTLSIssuer | POST /tls/issuers | separate installation invocation | web/src/components/tls-settings.tsx:664 |
 | createTeam | POST /teams | separate installation invocation | web/src/components/team-settings.tsx:583 |
 | createTeamInvite | POST /teams/{id}/invites | separate installation invocation | web/src/components/team-settings.tsx:841 |
@@ -106,7 +106,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | deleteSandboxSession | DELETE /applications/{id}/services/{service}/sessions/{session} | dedicated workflow | No literal typed call |
 | deleteSecretProvider | DELETE /secret-providers/{name} | separate installation invocation | web/src/components/secret-providers.tsx:156 |
 | deleteSiteCheck | DELETE /site-checks/{id} | generic scoped invocation | web/src/components/site-check-detail.tsx:267 |
-| deleteStatusPage | DELETE /status-pages/{id} | generic scoped invocation | web/src/components/status-page-form.tsx:489 |
+| deleteStatusPage | DELETE /status-pages/{id} | generic scoped invocation | web/src/components/status-page-form.tsx:497 |
 | deleteTeam | DELETE /teams/{id} | separate installation invocation | web/src/components/team-settings.tsx:543 |
 | deleteTerminal | DELETE /applications/{id}/services/{service}/terminal/{session} | dedicated workflow | No literal typed call |
 | deleteVirtualNetwork | DELETE /virtual-networks/{name} | generic scoped invocation | web/src/routes/networks.$networkName.tsx:403 |
@@ -212,11 +212,11 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getServiceRuntime | GET /applications/{id}/services/{service}/runtime | generic scoped invocation | web/src/components/pod-terminal.tsx:65<br>web/src/components/service-inspector.tsx:25<br>web/src/components/service-detail.tsx:69<br>web/src/components/logs.tsx:109<br>web/src/routes/applications.$applicationId.tsx:202 |
 | getServiceTLS | GET /applications/{id}/services/{service}/tls | generic scoped invocation | web/src/components/tls-settings.tsx:60 |
 | getShowcase | GET /showcase | generic scoped invocation | web/src/components/sample-banner.tsx:19 |
-| getSiteCheck | GET /site-checks/{id} | generic scoped invocation | web/src/components/site-check-form.tsx:206<br>web/src/lib/site-checks.ts:49 |
+| getSiteCheck | GET /site-checks/{id} | generic scoped invocation | web/src/components/site-check-form.tsx:208<br>web/src/lib/site-checks.ts:49 |
 | getSlackIntegration | GET /integrations/slack | separate installation invocation | web/src/components/slack-settings.tsx:71<br>web/src/components/slack-settings.tsx:922 |
 | getSource | GET /applications/{id}/source | generic scoped invocation | web/src/components/application-source.tsx:36<br>web/src/routes/applications.$applicationId.source.tsx:26 |
 | getSourceBuild | GET /builds/{id} | generic scoped invocation | web/src/components/shell.tsx:229<br>web/src/routes/builds.$buildId.edit.tsx:17<br>web/src/routes/builds.$buildId.tsx:62 |
-| getStatusPage | GET /status-pages/{id} | generic scoped invocation | web/src/components/status-page-form.tsx:147<br>web/src/lib/site-checks.ts:67 |
+| getStatusPage | GET /status-pages/{id} | generic scoped invocation | web/src/components/status-page-form.tsx:151<br>web/src/lib/site-checks.ts:67 |
 | getVirtualNetwork | GET /virtual-networks/{name} | generic scoped invocation | web/src/components/virtual-network-connect.tsx:129<br>web/src/components/virtual-network-form.tsx:124<br>web/src/routes/networks.$networkName.tsx:66<br>web/src/routes/networks.$networkName.tsx:360<br>web/src/routes/networks.$networkName.connect.tsx:28 |
 | gitHubAppWebhook | POST /webhooks/github-app/{app} | human or protocol prerequisite | No literal typed call |
 | githubStatus | GET /integrations/github | separate installation invocation | No literal typed call |
@@ -431,7 +431,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | testDeploymentNotification | POST /applications/{id}/notifications/{target}/test | dedicated workflow | web/src/routes/applications.$applicationId.notifications.tsx:183 |
 | testInstallationSMTP | POST /installation/smtp/test | separate installation invocation | web/src/components/smtp-settings.tsx:94 |
 | testServiceBinding | POST /applications/{id}/services/{service}/bindings/{variable}/test | generic scoped invocation | web/src/components/binding-connection-test.tsx:95 |
-| testSiteCheck | POST /site-checks/test | generic scoped invocation | web/src/components/site-check-form.tsx:161 |
+| testSiteCheck | POST /site-checks/test | generic scoped invocation | web/src/components/site-check-form.tsx:162 |
 | testSlack | POST /integrations/slack/test | separate installation invocation | web/src/components/slack-settings.tsx:303 |
 | updateBackupDestination | PUT /backup-destinations/{id} | generic scoped invocation | web/src/components/backup-destination-form.tsx:111 |
 | updateBackupSchedule | PUT /backup-schedules/{id} | generic scoped invocation | web/src/components/backup-schedule-form.tsx:107 |
@@ -441,9 +441,9 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | updateOrganizationSecurity | PUT /organization/security | separate installation invocation | web/src/components/pro-access.tsx:378 |
 | updateProfile | PATCH /auth/profile | human or protocol prerequisite | web/src/routes/settings.profile.tsx:59 |
 | updateRegistry | PUT /registries/{name} | generic scoped invocation | web/src/components/registry-settings.tsx:261 |
-| updateSiteCheck | PUT /site-checks/{id} | generic scoped invocation | web/src/components/site-check-form.tsx:185<br>web/src/components/site-check-detail.tsx:84 |
+| updateSiteCheck | PUT /site-checks/{id} | generic scoped invocation | web/src/components/site-check-form.tsx:187<br>web/src/components/site-check-detail.tsx:84 |
 | updateSourceBuild | PUT /builds/{id} | generic scoped invocation | web/src/components/build-form.tsx:444 |
-| updateStatusPage | PUT /status-pages/{id} | generic scoped invocation | web/src/components/status-page-form.tsx:131 |
+| updateStatusPage | PUT /status-pages/{id} | generic scoped invocation | web/src/components/status-page-form.tsx:133 |
 | updateUser | PATCH /users/{id} | separate installation invocation | web/src/components/team-settings.tsx:1108 |
 | updateVirtualNetwork | PUT /virtual-networks/{name} | generic scoped invocation | web/src/components/virtual-network-form.tsx:206 |
 | upgradeInstallation | POST /installation/upgrade | separate installation invocation | web/src/components/installation.tsx:171 |
