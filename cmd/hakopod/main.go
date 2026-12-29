@@ -117,6 +117,11 @@ func run() error {
 	apiBodyFile := fs.String("body-file", "", "operation JSON request body file")
 	outputJSON := fs.Bool("json", false, "machine-readable JSON")
 	hostnameStatus := fs.String("status", "", "hostnames list: only pending_dns, issuing, active, failed or deleting")
+	checkURL := fs.String("url", "", "checks add: http or https address of a site to look at")
+	checkStatus := fs.Int("expected-status", 0, "checks add: exact status code that counts as working; 0 accepts 200 to 399")
+	checkInterval := fs.String("interval", "", "checks add: time between looks at a site, from 1m to 1h")
+	checkEvery := fs.String("every", "", "checks add: how often a job calls in, such as 1h or 1d")
+	checkGrace := fs.String("grace", "", "checks add: how late a job may be")
 	capacityLaunch := fs.Bool("launch", false, "actions capacity test: also launch and terminate one small on-demand instance")
 	wait := fs.Bool("wait", false, "wait for final deployment outcome")
 	idem := fs.String("idempotency-key", "", "stable retry key (generated if omitted)")
@@ -471,6 +476,8 @@ func run() error {
 		return printApplications(apps, *outputJSON, os.Stdout)
 	case "hostnames":
 		return hostnamesCommand(ctx, c, cfg, fs.Args(), *file, *service, *hostnameStatus, *outputJSON)
+	case "checks":
+		return checksCommand(ctx, c, cfg, fs.Args(), siteCheckFlags{URL: *checkURL, Interval: *checkInterval, Every: *checkEvery, Grace: *checkGrace, ExpectedStatus: *checkStatus, JSON: *outputJSON}, os.Stdout)
 	case "actions":
 		return actionsCapacityCommand(ctx, c, fs.Args(), *capacityLaunch, *outputJSON, os.Stdout)
 	case "secret", "secrets":
@@ -1083,6 +1090,10 @@ func help() {
   hakopod hostnames list shop [--service web] [--status pending_dns] [--json]   tenant custom hostnames
   hakopod hostnames add shop [--service web] shop.customer.com    customers CNAME it to the service target
   hakopod hostnames show|remove shop [--service web] shop.customer.com
+  hakopod checks list [--json]                         outside looks at sites, and jobs that call in
+  hakopod checks add shop --url https://shop.example.com [--expected-status 200] [--interval 5m]
+  hakopod checks add backup --every 1d [--grace 1h]    prints the job's secret address once
+  hakopod checks remove shop
   hakopod actions capacity list [--json]               installation Actions capacity (administrators)
   hakopod actions capacity set capacity.toml           replace it from [[capacity]] tables
   hakopod actions capacity test aws-spot [--launch]    assume the role; --launch also starts and terminates one instance

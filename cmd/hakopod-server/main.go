@@ -225,6 +225,11 @@ func run() error {
 		return err
 	}
 	management := &api.Server{Store: db, Cluster: kube, Auth: identityConfig, ProcessLogs: processLogs}
+	if raw := os.Getenv("HAKOPOD_CHECK_PRIVATE_CIDRS"); raw != "" && deploymentMode == cluster.DeploymentManagedCloud {
+		slog.Error("HAKOPOD_CHECK_PRIVATE_CIDRS is ignored: site checks reach only public addresses in managed-cloud mode")
+	} else if management.CheckPrivateCIDRs, err = api.ParseCheckPrivateCIDRs(raw); err != nil {
+		return err
+	}
 	if err = configureManagedPlatforms(management, os.Getenv("HAKOPOD_MANAGED_PLATFORM_CONFIG_FILE"), identityConfig.EncryptionKey); err != nil {
 		return err
 	}

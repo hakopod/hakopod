@@ -18,9 +18,9 @@ import (
 	"github.com/hakopod/hakopod/internal/store"
 )
 
-// Signed provider webhooks stay reachable from any network. Their own
-// signature checks are unchanged; nothing else is exempt.
-var accessExemptWebhook = regexp.MustCompile(`^/api/v1/webhooks/(?:github|gitlab|git/[^/]+|github-app/[^/]+|nodes/[a-f0-9]{32}/git/[a-f0-9]{32})$`)
+// Signed provider webhooks and job check-ins stay reachable from any network.
+// Their own signature or secret address still decides; nothing else is exempt.
+var accessExemptWebhook = regexp.MustCompile(`^/api/v1/webhooks/(?:github|gitlab|git/[^/]+|github-app/[^/]+|check-ins/[^/]+(?:/fail)?|nodes/[a-f0-9]{32}/git/[a-f0-9]{32})$`)
 
 type accessState struct {
 	mu     sync.Mutex
