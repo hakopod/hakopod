@@ -11325,7 +11325,7 @@ export interface components {
             last_error: string;
             certificate_expires_at: string | null;
             next_check_at: string | null;
-            /** @description Share of results in the last 30 days that worked, 0 to 100; null without results. */
+            /** @description http: share of the watched time that worked. job: share of expected calls that arrived. 0 to 100; null without results. */
             uptime_30d: number | null;
             /** Format: date-time */
             created_at: string;
@@ -11341,6 +11341,8 @@ export interface components {
         SiteCheckDay: {
             /** Format: date */
             day: string;
+            /** @description http: share of the watched time that worked. job: share of expected calls that arrived. 0 to 100; null without results. */
+            uptime: number | null;
             successes: number;
             failures: number;
             average_latency_ms: number;
@@ -11463,6 +11465,8 @@ export interface components {
         };
         PublicStatusCheck: {
             label: string;
+            /** @enum {string} */
+            kind: "http" | "job";
             /** @enum {string} */
             status: "up" | "down" | "unknown";
             uptime_90d: number | null;

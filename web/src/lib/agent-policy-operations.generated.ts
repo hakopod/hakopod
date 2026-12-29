@@ -1191,6 +1191,13 @@ export const policyOperations = [
     "summary": "Read the proxy configuration."
   },
   {
+    "id": "getPublicStatusPage",
+    "method": "GET",
+    "path": "/public/status-pages/{slug}",
+    "category": "read",
+    "summary": "Read a published status page"
+  },
+  {
     "id": "getSandboxSession",
     "method": "GET",
     "path": "/applications/{id}/services/{service}/sessions/{session}",

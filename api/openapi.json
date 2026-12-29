@@ -24690,7 +24690,7 @@
         "x-hakopod-agent": {
           "boundary": "none",
           "category": "read",
-          "exposure": "unavailable",
+          "exposure": "prerequisite",
           "permissions": [],
           "prerequisite": "Read the page settings with getStatusPage.",
           "review": "none",
@@ -48053,7 +48053,7 @@
                 "type": "null"
               }
             ],
-            "description": "Share of results in the last 30 days that worked, 0 to 100; null without results."
+            "description": "http: share of the watched time that worked. job: share of expected calls that arrived. 0 to 100; null without results."
           },
           "created_at": {
             "type": "string",
@@ -48127,6 +48127,17 @@
             "type": "string",
             "format": "date"
           },
+          "uptime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "http: share of the watched time that worked. job: share of expected calls that arrived. 0 to 100; null without results."
+          },
           "successes": {
             "type": "integer"
           },
@@ -48139,6 +48150,7 @@
         },
         "required": [
           "day",
+          "uptime",
           "successes",
           "failures",
           "average_latency_ms"
@@ -48606,6 +48618,13 @@
           "label": {
             "type": "string"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "http",
+              "job"
+            ]
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -48675,6 +48694,7 @@
         },
         "required": [
           "label",
+          "kind",
           "status",
           "uptime_90d",
           "days",

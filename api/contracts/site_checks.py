@@ -2,6 +2,7 @@
 CHECK_TIME = {"anyOf": [T, {"type": "null"}]}
 CHECK_KIND = {"type": "string", "enum": ["http", "job"]}
 CHECK_STATUS = {"type": "string", "enum": ["pending", "up", "down", "paused", "stale"], "description": "pending has no result yet; paused is switched off; stale has no recent result, so its last state is not trusted."}
+CHECK_SHARE = {"anyOf": [{"type": "number"}, {"type": "null"}], "description": "http: share of the watched time that worked. job: share of expected calls that arrived. 0 to 100; null without results."}
 def bounded(low, high, **extra): return {"type": "integer", "minimum": low, "maximum": high, **extra}
 CHECK_FIELDS = {
     "name": {"type": "string", "minLength": 1, "maxLength": 80},
@@ -17,11 +18,11 @@ schemas["SiteCheck"] = obj({
     "id": S, "project": S, "environment": S, "kind": CHECK_KIND, **CHECK_FIELDS, "revision": I,
     "status": CHECK_STATUS, "consecutive_failures": I, "last_checked_at": CHECK_TIME, "last_ok_at": CHECK_TIME,
     "last_status_code": I, "last_latency_ms": I, "last_error": S, "certificate_expires_at": CHECK_TIME, "next_check_at": CHECK_TIME,
-    "uptime_30d": {"anyOf": [{"type": "number"}, {"type": "null"}], "description": "Share of results in the last 30 days that worked, 0 to 100; null without results."},
+    "uptime_30d": CHECK_SHARE,
     "created_at": T, "updated_at": T, "can_manage": B,
 }, ["id", "project", "environment", "kind", *CHECK_FIELDS, "revision", "status", "consecutive_failures", "last_checked_at", "last_ok_at", "last_status_code", "last_latency_ms", "last_error", "certificate_expires_at", "next_check_at", "uptime_30d", "created_at", "updated_at", "can_manage"])
 schemas["SiteCheckList"] = obj({"items": array(ref("SiteCheck")), "can_manage": B, "limit": I}, ["items", "can_manage", "limit"])
-schemas["SiteCheckDay"] = obj({"day": {"type": "string", "format": "date"}, "successes": I, "failures": I, "average_latency_ms": I}, ["day", "successes", "failures", "average_latency_ms"])
+schemas["SiteCheckDay"] = obj({"day": {"type": "string", "format": "date"}, "uptime": CHECK_SHARE, "successes": I, "failures": I, "average_latency_ms": I}, ["day", "uptime", "successes", "failures", "average_latency_ms"])
 schemas["SiteCheckOutage"] = obj({"started_at": T, "ended_at": CHECK_TIME, "reason": S}, ["started_at", "ended_at", "reason"])
 schemas["SiteCheckDetail"] = obj({
     "check": ref("SiteCheck"),
@@ -44,11 +45,11 @@ schemas["StatusPageList"] = obj({"items": array(ref("StatusPage"))}, ["items"])
 schemas["StatusPageCreate"] = obj({"project": S, "environment": S, **PAGE_FIELDS}, ["project", "environment", *PAGE_FIELDS])
 schemas["StatusPageUpdate"] = obj({**PAGE_FIELDS, "expected_revision": I}, [*PAGE_FIELDS, "expected_revision"])
 schemas["PublicStatusCheck"] = obj({
-    "label": S, "status": {"type": "string", "enum": ["up", "down", "unknown"]},
+    "label": S, "kind": CHECK_KIND, "status": {"type": "string", "enum": ["up", "down", "unknown"]},
     "uptime_90d": {"anyOf": [{"type": "number"}, {"type": "null"}]},
     "days": array(obj({"day": {"type": "string", "format": "date"}, "uptime": {"type": "number"}}, ["day", "uptime"])),
     "outages": array(obj({"started_at": T, "ended_at": CHECK_TIME}, ["started_at", "ended_at"])),
-}, ["label", "status", "uptime_90d", "days", "outages"])
+}, ["label", "kind", "status", "uptime_90d", "days", "outages"])
 schemas["PublicStatusPage"] = obj({"title": S, "message": S, "status": {"type": "string", "enum": ["up", "down", "unknown"]}, "generated_at": T, "checks": array(ref("PublicStatusCheck"))}, ["title", "message", "status", "generated_at", "checks"])
 
 check_scope = [{"name": name, "in": "query", "required": True, "schema": S} for name in ["project", "environment"]]

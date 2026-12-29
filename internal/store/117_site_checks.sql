@@ -29,6 +29,8 @@ CREATE INDEX site_checks_due ON site_checks(next_check_at) WHERE enabled;
 CREATE TABLE site_check_days (
  check_id text NOT NULL REFERENCES site_checks(id) ON DELETE CASCADE, day date NOT NULL,
  successes integer NOT NULL DEFAULT 0, failures integer NOT NULL DEFAULT 0, latency_total_ms bigint NOT NULL DEFAULT 0,
+ -- http: watched time by the state it was in. A failing site is looked at more often, so counts alone would mislead.
+ up_seconds bigint NOT NULL DEFAULT 0, down_seconds bigint NOT NULL DEFAULT 0,
  PRIMARY KEY(check_id,day)
 );
 CREATE TABLE site_check_outages (
