@@ -5347,6 +5347,170 @@ export interface paths {
         patch: operations["setAppearance"];
         trace?: never;
     };
+    "/site-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List site checks
+         * @description Requires deployments:read in the environment.
+         */
+        get: operations["listSiteChecks"];
+        put?: never;
+        /**
+         * Create a site check
+         * @description An http check looks at an address from the Hakopod server. A job check waits for a job to call its secret address, which is returned once. Requires deployments:write.
+         */
+        post: operations["createSiteCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/site-checks/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at an address once
+         * @description Stores nothing and returns no page content. Requires deployments:write.
+         */
+        post: operations["testSiteCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/site-checks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a site check with its history
+         * @description Requires deployments:read.
+         */
+        get: operations["getSiteCheck"];
+        /**
+         * Change a site check
+         * @description The kind cannot change. A changed address starts from pending. Requires deployments:write.
+         */
+        put: operations["updateSiteCheck"];
+        post?: never;
+        /**
+         * Delete a site check and its history
+         * @description Requires deployments:write.
+         */
+        delete: operations["deleteSiteCheck"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/site-checks/{id}/check-in-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a job's secret address
+         * @description The old address stops working at once. The new one is returned once. Requires deployments:write.
+         */
+        post: operations["rotateSiteCheckURL"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List status pages
+         * @description Requires deployments:read in the environment.
+         */
+        get: operations["listStatusPages"];
+        put?: never;
+        /**
+         * Create a status page
+         * @description Requires deployments:write.
+         */
+        post: operations["createStatusPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status-pages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a status page's settings
+         * @description Requires deployments:read.
+         */
+        get: operations["getStatusPage"];
+        /**
+         * Change a status page
+         * @description Requires deployments:write.
+         */
+        put: operations["updateStatusPage"];
+        post?: never;
+        /**
+         * Delete a status page
+         * @description Its checks stay. Requires deployments:write.
+         */
+        delete: operations["deleteStatusPage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/status-pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a published status page
+         * @description Needs no sign-in. It returns labels, states, daily uptime and outage times, never addresses or errors.
+         */
+        get: operations["getPublicStatusPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/slack": {
         parameters: {
             query?: never;
@@ -7349,7 +7513,7 @@ export interface components {
             id: string;
             rule: string;
             /** @enum {string} */
-            resource_type: "application" | "service" | "node";
+            resource_type: "application" | "service" | "node" | "check";
             resource_id: string;
             resource_name: string;
             project: string;
@@ -11126,6 +11290,201 @@ export interface components {
         };
         Appearance: {
             accent_color: string;
+        };
+        SiteCheck: {
+            id: string;
+            project: string;
+            environment: string;
+            /** @enum {string} */
+            kind: "http" | "job";
+            name: string;
+            enabled: boolean;
+            /** @description http only. An http or https address without credentials or a fragment. */
+            url: string;
+            /** @description http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed. */
+            expected_status: number;
+            /** @description http only. Time between looks while the site works. A failing site is looked at every minute. */
+            interval_seconds: number;
+            /** @description http only. Failed looks in a row before the site counts as down. */
+            failures_to_alarm: number;
+            /** @description job only. How often the job calls. */
+            period_seconds: number;
+            /** @description job only. How late a call may be. */
+            grace_seconds: number;
+            revision: number;
+            /**
+             * @description pending has no result yet; paused is switched off; stale has no recent result, so its last state is not trusted.
+             * @enum {string}
+             */
+            status: "pending" | "up" | "down" | "paused" | "stale";
+            consecutive_failures: number;
+            last_checked_at: string | null;
+            last_ok_at: string | null;
+            last_status_code: number;
+            last_latency_ms: number;
+            last_error: string;
+            certificate_expires_at: string | null;
+            next_check_at: string | null;
+            /** @description Share of results in the last 30 days that worked, 0 to 100; null without results. */
+            uptime_30d: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            can_manage: boolean;
+        };
+        SiteCheckList: {
+            items: components["schemas"]["SiteCheck"][];
+            can_manage: boolean;
+            limit: number;
+        };
+        SiteCheckDay: {
+            /** Format: date */
+            day: string;
+            successes: number;
+            failures: number;
+            average_latency_ms: number;
+        };
+        SiteCheckOutage: {
+            /** Format: date-time */
+            started_at: string;
+            ended_at: string | null;
+            reason: string;
+        };
+        SiteCheckDetail: {
+            check: components["schemas"]["SiteCheck"];
+            /** @description Up to 90 days, oldest first. Days without a result are left out. */
+            days: components["schemas"]["SiteCheckDay"][];
+            /** @description The newest 50 outages, newest first. */
+            outages: components["schemas"]["SiteCheckOutage"][];
+        };
+        SiteCheckCreate: {
+            project: string;
+            environment: string;
+            /** @enum {string} */
+            kind: "http" | "job";
+            name: string;
+            enabled?: boolean;
+            /** @description http only. An http or https address without credentials or a fragment. */
+            url?: string;
+            /** @description http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed. */
+            expected_status?: number;
+            /** @description http only. Time between looks while the site works. A failing site is looked at every minute. */
+            interval_seconds?: number;
+            /** @description http only. Failed looks in a row before the site counts as down. */
+            failures_to_alarm?: number;
+            /** @description job only. How often the job calls. */
+            period_seconds?: number;
+            /** @description job only. How late a call may be. */
+            grace_seconds?: number;
+        };
+        SiteCheckCreated: {
+            check: components["schemas"]["SiteCheck"];
+            /** @description job only, otherwise empty. The secret address the job calls. It is shown once. */
+            check_in_url: string;
+        };
+        SiteCheckUpdate: {
+            name: string;
+            enabled: boolean;
+            /** @description http only. An http or https address without credentials or a fragment. */
+            url?: string;
+            /** @description http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed. */
+            expected_status?: number;
+            /** @description http only. Time between looks while the site works. A failing site is looked at every minute. */
+            interval_seconds?: number;
+            /** @description http only. Failed looks in a row before the site counts as down. */
+            failures_to_alarm?: number;
+            /** @description job only. How often the job calls. */
+            period_seconds?: number;
+            /** @description job only. How late a call may be. */
+            grace_seconds?: number;
+            expected_revision: number;
+        };
+        SiteCheckTestInput: {
+            project: string;
+            environment: string;
+            /** @description http only. An http or https address without credentials or a fragment. */
+            url: string;
+            /** @description http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed. */
+            expected_status?: number;
+        };
+        SiteCheckTestResult: {
+            ok: boolean;
+            status_code: number;
+            latency_ms: number;
+            error: string;
+            certificate_expires_at: string | null;
+        };
+        StatusPageCheck: {
+            check_id: string;
+            label: string;
+        };
+        StatusPage: {
+            id: string;
+            project: string;
+            environment: string;
+            /** @description The last part of the public address. Unique in the installation. */
+            slug: string;
+            title: string;
+            message: string;
+            published: boolean;
+            checks: components["schemas"]["StatusPageCheck"][];
+            url: string;
+            /** @description The installation only admits listed networks, so other visitors cannot open the page. */
+            network_restricted: boolean;
+            revision: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            can_manage: boolean;
+        };
+        StatusPageList: {
+            items: components["schemas"]["StatusPage"][];
+        };
+        StatusPageCreate: {
+            project: string;
+            environment: string;
+            /** @description The last part of the public address. Unique in the installation. */
+            slug: string;
+            title: string;
+            message: string;
+            published: boolean;
+            checks: components["schemas"]["StatusPageCheck"][];
+        };
+        StatusPageUpdate: {
+            /** @description The last part of the public address. Unique in the installation. */
+            slug: string;
+            title: string;
+            message: string;
+            published: boolean;
+            checks: components["schemas"]["StatusPageCheck"][];
+            expected_revision: number;
+        };
+        PublicStatusCheck: {
+            label: string;
+            /** @enum {string} */
+            status: "up" | "down" | "unknown";
+            uptime_90d: number | null;
+            days: {
+                /** Format: date */
+                day: string;
+                uptime: number;
+            }[];
+            outages: {
+                /** Format: date-time */
+                started_at: string;
+                ended_at: string | null;
+            }[];
+        };
+        PublicStatusPage: {
+            title: string;
+            message: string;
+            /** @enum {string} */
+            status: "up" | "down" | "unknown";
+            /** Format: date-time */
+            generated_at: string;
+            checks: components["schemas"]["PublicStatusCheck"][];
         };
         SlackEventDefinition: {
             /** @enum {string} */
@@ -24826,6 +25185,429 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Appearance"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSiteChecks: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheckList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createSiteCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteCheckCreate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheckCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testSiteCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteCheckTestInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheckTestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getSiteCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheckDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateSiteCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteCheckUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteSiteCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rotateSiteCheckURL: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheckCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listStatusPages: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPageList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusPageCreate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusPageUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStatusPage"];
                 };
             };
             /** @description Error */

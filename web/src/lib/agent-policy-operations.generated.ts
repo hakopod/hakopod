@@ -386,11 +386,25 @@ export const policyOperations = [
     "summary": "Create an isolated session from an immutable worker template."
   },
   {
+    "id": "createSiteCheck",
+    "method": "POST",
+    "path": "/site-checks",
+    "category": "credentials",
+    "summary": "Create a site check"
+  },
+  {
     "id": "createSourceBuild",
     "method": "POST",
     "path": "/builds",
     "category": "write",
     "summary": "Create a source build configuration."
+  },
+  {
+    "id": "createStatusPage",
+    "method": "POST",
+    "path": "/status-pages",
+    "category": "write",
+    "summary": "Create a status page"
   },
   {
     "id": "createTLSIssuer",
@@ -580,6 +594,20 @@ export const policyOperations = [
     "path": "/secret-providers/{name}",
     "category": "admin",
     "summary": "Delete an unreferenced provider (administrator only)"
+  },
+  {
+    "id": "deleteSiteCheck",
+    "method": "DELETE",
+    "path": "/site-checks/{id}",
+    "category": "write",
+    "summary": "Delete a site check and its history"
+  },
+  {
+    "id": "deleteStatusPage",
+    "method": "DELETE",
+    "path": "/status-pages/{id}",
+    "category": "write",
+    "summary": "Delete a status page"
   },
   {
     "id": "deleteTeam",
@@ -1219,6 +1247,13 @@ export const policyOperations = [
     "summary": "Read the state of the demonstration application."
   },
   {
+    "id": "getSiteCheck",
+    "method": "GET",
+    "path": "/site-checks/{id}",
+    "category": "read",
+    "summary": "Show a site check with its history"
+  },
+  {
     "id": "getSlackIntegration",
     "method": "GET",
     "path": "/integrations/slack",
@@ -1238,6 +1273,13 @@ export const policyOperations = [
     "path": "/builds/{id}",
     "category": "read",
     "summary": "Read the source build configuration."
+  },
+  {
+    "id": "getStatusPage",
+    "method": "GET",
+    "path": "/status-pages/{id}",
+    "category": "read",
+    "summary": "Show a status page's settings"
   },
   {
     "id": "getVirtualNetwork",
@@ -1674,6 +1716,13 @@ export const policyOperations = [
     "summary": "List service move operations for the application."
   },
   {
+    "id": "listSiteChecks",
+    "method": "GET",
+    "path": "/site-checks",
+    "category": "read",
+    "summary": "List site checks"
+  },
+  {
     "id": "listSlackChannels",
     "method": "GET",
     "path": "/integrations/slack/channels",
@@ -1700,6 +1749,13 @@ export const policyOperations = [
     "path": "/builds",
     "category": "read",
     "summary": "List source build configurations."
+  },
+  {
+    "id": "listStatusPages",
+    "method": "GET",
+    "path": "/status-pages",
+    "category": "read",
+    "summary": "List status pages"
   },
   {
     "id": "listTLSIssuers",
@@ -2353,6 +2409,13 @@ export const policyOperations = [
     "summary": "Rotate the specified automation key."
   },
   {
+    "id": "rotateSiteCheckURL",
+    "method": "POST",
+    "path": "/site-checks/{id}/check-in-url",
+    "category": "credentials",
+    "summary": "Replace a job's secret address"
+  },
+  {
     "id": "runSourceBuild",
     "method": "POST",
     "path": "/builds/{id}/run",
@@ -2549,6 +2612,13 @@ export const policyOperations = [
     "summary": "Test one declared database binding from its running application container. Requires deployments:write in the application scope because the test executes a helper and authenticates to the database. The fixed helper reads the container environment and performs a bounded connection and read-only query check. TLS bindings require certificate and hostname verification; explicitly plaintext bindings report TLS as not configured. No URL, credential, command or SQL is accepted or returned."
   },
   {
+    "id": "testSiteCheck",
+    "method": "POST",
+    "path": "/site-checks/test",
+    "category": "write",
+    "summary": "Look at an address once"
+  },
+  {
     "id": "testSlack",
     "method": "POST",
     "path": "/integrations/slack/test",
@@ -2605,11 +2675,25 @@ export const policyOperations = [
     "summary": "Update access settings for the container registry."
   },
   {
+    "id": "updateSiteCheck",
+    "method": "PUT",
+    "path": "/site-checks/{id}",
+    "category": "write",
+    "summary": "Change a site check"
+  },
+  {
     "id": "updateSourceBuild",
     "method": "PUT",
     "path": "/builds/{id}",
     "category": "write",
     "summary": "Update the source build configuration."
+  },
+  {
+    "id": "updateStatusPage",
+    "method": "PUT",
+    "path": "/status-pages/{id}",
+    "category": "write",
+    "summary": "Change a status page"
   },
   {
     "id": "updateUser",

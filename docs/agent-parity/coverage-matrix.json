@@ -1,6 +1,6 @@
 {
-  "contract_sha256": "4827628338eacfbeac47fd2e490c8869a56f442641f8d12a55d3f48f3c20a3d3",
-  "contract_operation_count": 435,
+  "contract_sha256": "83c980ae26848a85d39d33bdfd9b3d7bccfa486baa0c0cd992f8c42c3a061574",
+  "contract_operation_count": 448,
   "literal_dashboard_call_count": 469,
   "dashboard_contract_gaps": [],
   "limitations": [
@@ -1038,7 +1038,7 @@
       "method": "POST",
       "path": "/compose/convert",
       "dashboard_calls": [
-        "web/src/components/compose-import.tsx:185"
+        "web/src/components/compose-import.tsx:61"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1783,6 +1783,32 @@
       ]
     },
     {
+      "operation": "createSiteCheck",
+      "method": "POST",
+      "path": "/site-checks",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "credentials",
+        "credential_required": true,
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write",
+          "agent:credentials"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "createSourceBuild",
       "method": "POST",
       "path": "/builds",
@@ -1801,6 +1827,30 @@
         "references": {
           "application_id": "applications"
         },
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "createStatusPage",
+      "method": "POST",
+      "path": "/status-pages",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
         "review": "canonical",
         "sensitive_fields": []
       },
@@ -2639,6 +2689,50 @@
       "request_media": [
         "application/json"
       ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deleteSiteCheck",
+      "method": "DELETE",
+      "path": "/site-checks/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "deleteStatusPage",
+      "method": "DELETE",
+      "path": "/status-pages/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
       "response_media": [
         "application/json"
       ]
@@ -5061,6 +5155,26 @@
       ]
     },
     {
+      "operation": "getPublicStatusPage",
+      "method": "GET",
+      "path": "/public/status-pages/{slug}",
+      "dashboard_calls": [],
+      "current_interface": "gap: unclassified",
+      "policy": {
+        "boundary": "none",
+        "category": "read",
+        "exposure": "unavailable",
+        "permissions": [],
+        "prerequisite": "Read the page settings with getStatusPage.",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getSandboxSession",
       "method": "GET",
       "path": "/applications/{id}/services/{service}/sessions/{session}",
@@ -5292,6 +5406,28 @@
       ]
     },
     {
+      "operation": "getSiteCheck",
+      "method": "GET",
+      "path": "/site-checks/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getSlackIntegration",
       "method": "GET",
       "path": "/integrations/slack",
@@ -5351,6 +5487,28 @@
         "web/src/routes/builds.$buildId.edit.tsx:17",
         "web/src/routes/builds.$buildId.tsx:62"
       ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getStatusPage",
+      "method": "GET",
+      "path": "/status-pages/{id}",
+      "dashboard_calls": [],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -7103,6 +7261,28 @@
       ]
     },
     {
+      "operation": "listSiteChecks",
+      "method": "GET",
+      "path": "/site-checks",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "listSlackChannels",
       "method": "GET",
       "path": "/integrations/slack/channels",
@@ -7184,6 +7364,28 @@
       "dashboard_calls": [
         "web/src/routes/builds.tsx:38"
       ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listStatusPages",
+      "method": "GET",
+      "path": "/status-pages",
+      "dashboard_calls": [],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -9985,6 +10187,30 @@
       ]
     },
     {
+      "operation": "rotateSiteCheckURL",
+      "method": "POST",
+      "path": "/site-checks/{id}/check-in-url",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "credentials",
+        "credential_required": true,
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write",
+          "agent:credentials"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "runSourceBuild",
       "method": "POST",
       "path": "/builds/{id}/run",
@@ -10912,6 +11138,30 @@
       ]
     },
     {
+      "operation": "testSiteCheck",
+      "method": "POST",
+      "path": "/site-checks/test",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "testSlack",
       "method": "POST",
       "path": "/integrations/slack/test",
@@ -11177,6 +11427,30 @@
       ]
     },
     {
+      "operation": "updateSiteCheck",
+      "method": "PUT",
+      "path": "/site-checks/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "updateSourceBuild",
       "method": "PUT",
       "path": "/builds/{id}",
@@ -11195,6 +11469,30 @@
         "references": {
           "application_id": "applications"
         },
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "updateStatusPage",
+      "method": "PUT",
+      "path": "/status-pages/{id}",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
         "review": "canonical",
         "sensitive_fields": []
       },
