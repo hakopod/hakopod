@@ -164,7 +164,10 @@ export function ComposeImport({
   const resultTitleID = useId()
   // The result appears below the button, so take keyboard and screen readers there.
   useEffect(() => {
-    if (draft) resultTitle.current?.focus()
+    if (!draft) return
+    resultTitle.current?.focus({ preventScroll: true })
+    // Start at the heading, so the sticky footer does not hide what was generated.
+    resultTitle.current?.scrollIntoView?.({ block: 'start' })
   }, [draft])
   function reset() {
     setDraft(null)

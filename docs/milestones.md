@@ -4,6 +4,19 @@ The first milestone's acceptance contract was written before implementation in
 docs/IMPLEMENTATION-CONTRACT.md. Implementation, individual verification and
 the full acceptance gate are recorded separately below.
 
+## Import a docker run command — 2026-12-30
+
+The Compose import also accepts a pasted `docker run` command. It is parsed as
+text, never executed, and goes through the same conversion, plan and deployment
+as Compose. Passwords, tokens and keys given with `-e` become application
+secrets. Options that Hakopod cannot honor are refused with a reason. See
+[Compose import](compose-import.md).
+
+Verified on a local k3d cluster through the API and CLI: an nginx command was
+converted, planned and deployed, its page answered through the ingress, and the
+password reached the container without appearing in the TOML, the response or the
+server log. The dashboard was reviewed against fixtures only.
+
 ## Agent policies — 2026-11-06
 
 Agent policies govern requests made with machine keys: block, require approval,

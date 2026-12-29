@@ -297,12 +297,14 @@
 }
 .create-issues {
   @apply m-0 grid gap-1.5 p-3 text-sm;
+  /* Clear the sticky form footer when focus scrolls here. */
+  scroll-margin-bottom: 112px;
   border: 1px solid var(--error-accent);
   border-radius: var(--radius-card);
   color: var(--error-text);
 }
 .create-issues ul {
-  @apply m-0 grid gap-1 pl-5;
+  @apply m-0 grid list-disc gap-2 pl-5;
 }
 
 /* Pending actions keep the width of their longest label. */

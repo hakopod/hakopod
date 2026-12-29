@@ -47,7 +47,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | confirmTOTP | POST /auth/mfa/totp/confirm | human or protocol prerequisite | web/src/components/account-settings.tsx:402 |
 | connectModel | POST /models/{id}/connect | generic scoped invocation | web/src/components/model-connect.tsx:150 |
 | connectSlack | POST /integrations/slack/connect | human or protocol prerequisite | web/src/components/slack-settings.tsx:830<br>web/src/components/slack-settings.tsx:832 |
-| convertCompose | POST /compose/convert | generic scoped invocation | web/src/components/compose-import.tsx:182 |
+| convertCompose | POST /compose/convert | generic scoped invocation | web/src/components/compose-import.tsx:185 |
 | cordonNode | POST /nodes/{name}/cordon | separate installation invocation | web/src/components/node-controls.tsx:174 |
 | createAgentPolicy | POST /agent-policies | human or protocol prerequisite | web/src/lib/agent-policies.ts:83 |
 | createApplicationDNSRecords | POST /applications/{id}/domains/dns-records | generic scoped invocation | web/src/routes/applications.$applicationId.domains.tsx:111 |

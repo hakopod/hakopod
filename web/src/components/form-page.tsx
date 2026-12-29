@@ -158,18 +158,18 @@ export function FormError({
   className?: string
   focus?: boolean
 }) {
-  const alert = useRef<HTMLParagraphElement>(null)
+  const alert = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focus) alert.current?.focus()
   }, [focus])
   return (
-    <p
+    <div
       ref={alert}
       role="alert"
       tabIndex={-1}
       className={`${className} outline-offset-2 focus:outline-2 focus:outline-current`}
     >
       {children}
-    </p>
+    </div>
   )
 }
