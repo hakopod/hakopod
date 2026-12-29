@@ -19,6 +19,7 @@ func (s *Server) convertCompose(w http.ResponseWriter, r *http.Request) {
 		Environment      string            `json:"environment"`
 		Name             string            `json:"name"`
 		YAML             string            `json:"yaml"`
+		DockerRun        string            `json:"docker_run"`
 		Variables        map[string]string `json:"variables"`
 		ApplicationID    string            `json:"application_id"`
 		ExpectedRevision *int64            `json:"expected_revision"`
@@ -28,6 +29,10 @@ func (s *Server) convertCompose(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validScope(in.Project, in.Environment) {
 		problem(w, 400, "missing_context", "Choose a project and environment")
+		return
+	}
+	if (in.YAML == "") == (in.DockerRun == "") {
+		problem(w, 400, "invalid_request", "Provide a Compose document in yaml or a command in docker_run, not both")
 		return
 	}
 	var base *spec.Application
@@ -49,9 +54,18 @@ func (s *Server) convertCompose(w http.ResponseWriter, r *http.Request) {
 		revision = current.Revision
 		in.Name = current.Name
 	}
-	result, err := spec.ImportComposeWithEnvironmentFiles([]byte(in.YAML), in.Name, in.Variables, base, in.EnvFiles, func(string, string) string { return "envfile-" + store.NewID() })
+	bind := func(string, string) string { return "envfile-" + store.NewID() }
+	var result spec.ComposeImport
+	var err error
+	code := "invalid_compose"
+	if in.DockerRun != "" {
+		code = "invalid_docker_run"
+		result, err = spec.ImportDockerRun(in.DockerRun, in.Name, in.Variables, base, in.EnvFiles, bind)
+	} else {
+		result, err = spec.ImportComposeWithEnvironmentFiles([]byte(in.YAML), in.Name, in.Variables, base, in.EnvFiles, bind)
+	}
 	if err != nil {
-		problem(w, 400, "invalid_compose", err.Error())
+		problem(w, 400, code, err.Error())
 		return
 	}
 	if !who(r).Allows("deployments:write", in.Project, in.Environment, result.Spec.Name) {
@@ -61,7 +75,7 @@ func (s *Server) convertCompose(w http.ResponseWriter, r *http.Request) {
 	if base == nil {
 		_, err = s.Store.FindApplication(r.Context(), in.Project, in.Environment, result.Spec.Name)
 		if err == nil {
-			problem(w, 409, "application_exists", "This application already exists. Open its configuration to add services from Compose.")
+			problem(w, 409, "application_exists", "This application already exists. Open its configuration to add services to it.")
 			return
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {

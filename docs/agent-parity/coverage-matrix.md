@@ -47,7 +47,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | confirmTOTP | POST /auth/mfa/totp/confirm | human or protocol prerequisite | web/src/components/account-settings.tsx:402 |
 | connectModel | POST /models/{id}/connect | generic scoped invocation | web/src/components/model-connect.tsx:150 |
 | connectSlack | POST /integrations/slack/connect | human or protocol prerequisite | web/src/components/slack-settings.tsx:830<br>web/src/components/slack-settings.tsx:832 |
-| convertCompose | POST /compose/convert | generic scoped invocation | web/src/components/compose-import.tsx:61 |
+| convertCompose | POST /compose/convert | generic scoped invocation | web/src/components/compose-import.tsx:144 |
 | cordonNode | POST /nodes/{name}/cordon | separate installation invocation | web/src/components/node-controls.tsx:174 |
 | createAgentPolicy | POST /agent-policies | human or protocol prerequisite | web/src/lib/agent-policies.ts:83 |
 | createApplicationDNSRecords | POST /applications/{id}/domains/dns-records | generic scoped invocation | web/src/routes/applications.$applicationId.domains.tsx:111 |
@@ -109,13 +109,13 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | deleteWorkloadSecret | DELETE /secrets/{name} | generic scoped invocation | web/src/components/application-secrets.tsx:179 |
 | denyAgentApproval | POST /agent-approvals/{id}/deny | human or protocol prerequisite | No literal typed call |
 | deployApplicationDraft | POST /applications/{id}/draft/deploy | generic scoped invocation | web/src/components/draft-review.tsx:68 |
-| deployModel | POST /models | generic scoped invocation | web/src/components/model-deploy.tsx:99 |
-| deployModelChange | POST /models/{id}/deploy | generic scoped invocation | web/src/components/model-change.tsx:82 |
+| deployModel | POST /models | generic scoped invocation | web/src/components/model-deploy.tsx:102 |
+| deployModelChange | POST /models/{id}/deploy | generic scoped invocation | web/src/components/model-change.tsx:88 |
 | deployModelGateway | POST /model-gateway/deploy | separate installation invocation | web/src/components/model-gateway.tsx:88 |
 | deploySource | POST /applications/{id}/source/deploy | dedicated workflow | web/src/components/application-source.tsx:232 |
 | deploySourceBuild | POST /builds/{id}/runs/{run}/deploy | dedicated workflow | web/src/components/build-run.tsx:446 |
 | deploySourceImport | POST /sources/deploy | dedicated workflow | web/src/routes/applications.import.tsx:78 |
-| deployTemplate | POST /templates/{id}/deploy | dedicated workflow | web/src/components/template-form.tsx:191 |
+| deployTemplate | POST /templates/{id}/deploy | dedicated workflow | web/src/components/template-form.tsx:192 |
 | deploymentNotifications | GET /applications/{id}/notifications | dedicated workflow | web/src/routes/applications.$applicationId.notifications.tsx:64 |
 | detectBuildFramework | POST /builds/detect | generic scoped invocation | web/src/components/build-form.tsx:212 |
 | disableTOTP | POST /auth/mfa/totp/disable | human or protocol prerequisite | web/src/components/account-settings.tsx:411 |
@@ -266,7 +266,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | listModels | GET /models | generic scoped invocation | web/src/lib/models.ts:56 |
 | listNodeEnrollments | GET /nodes/enrollments | separate installation invocation | web/src/components/node-controls.tsx:213 |
 | listNodes | GET /nodes | separate installation invocation | web/src/components/node-controls.tsx:140<br>web/src/routes/infrastructure.tsx:224 |
-| listPlacementNodes | GET /placement/nodes | generic scoped invocation | web/src/components/service-execution-fields.tsx:76<br>web/src/components/managed-actions-form.tsx:224<br>web/src/components/model-deploy.tsx:126<br>web/src/routes/applications.$applicationId.services.new.tsx:39 |
+| listPlacementNodes | GET /placement/nodes | generic scoped invocation | web/src/components/service-execution-fields.tsx:76<br>web/src/components/managed-actions-form.tsx:224<br>web/src/components/model-deploy.tsx:130<br>web/src/routes/applications.$applicationId.services.new.tsx:39 |
 | listPlatformMigrations | GET /migrations | generic scoped invocation | web/src/routes/applications.migrate.tsx:360 |
 | listPrivateEgressBindings | GET /admin/private-egress-bindings | separate installation invocation | web/src/components/private-destinations.tsx:44 |
 | listProjectMembers | GET /projects/{project}/members | separate installation invocation | web/src/components/team-settings.tsx:99 |
@@ -291,7 +291,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | listVirtualNetworkCandidates | GET /virtual-networks/{name}/candidates | generic scoped invocation | web/src/components/virtual-network-connect.tsx:74 |
 | listVirtualNetworks | GET /virtual-networks | generic scoped invocation | web/src/routes/networks.tsx:34<br>web/src/routes/networks.new.tsx:18 |
 | listVolumeResizes | GET /applications/{id}/volume-resizes | generic scoped invocation | web/src/components/volume-resize.tsx:47 |
-| listWorkloadSecrets | GET /secrets | generic scoped invocation | web/src/components/service-secrets.tsx:35<br>web/src/components/application-secrets.tsx:34<br>web/src/components/template-form.tsx:98<br>web/src/routes/databases.$databaseId.connect.tsx:92 |
+| listWorkloadSecrets | GET /secrets | generic scoped invocation | web/src/components/service-secrets.tsx:35<br>web/src/components/application-secrets.tsx:34<br>web/src/components/template-form.tsx:99<br>web/src/routes/databases.$databaseId.connect.tsx:92 |
 | loginWithPassword | POST /auth/login | human or protocol prerequisite | No literal typed call |
 | logoutHuman | POST /auth/logout | human or protocol prerequisite | No literal typed call |
 | mcpMessage | POST /mcp | human or protocol prerequisite | No literal typed call |
@@ -302,15 +302,15 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | planBackupRestore | POST /backup-artifacts/{id}/restore-plan | generic scoped invocation | web/src/routes/backups.artifacts.$artifactId.restore.tsx:360 |
 | planDatabaseCapacity | POST /database-capacity-plan | generic scoped invocation | web/src/components/database-form.tsx:124<br>web/src/components/database-create.tsx:123 |
 | planDeployment | POST /plan | dedicated workflow | web/src/components/backend-certificate-form.tsx:96<br>web/src/components/delete-service-dialog.tsx:57<br>web/src/components/service-environment-form.tsx:113<br>web/src/components/deploy-dialog.tsx:331<br>web/src/components/deploy-dialog.tsx:380<br>web/src/components/virtual-network-connect.tsx:151<br>web/src/components/managed-actions-form.tsx:513<br>web/src/routes/applications.$applicationId.domains.tsx:142 |
-| planModel | POST /models/plan | generic scoped invocation | web/src/components/model-deploy.tsx:96 |
-| planModelChange | POST /models/{id}/plan | generic scoped invocation | web/src/components/model-change.tsx:75 |
+| planModel | POST /models/plan | generic scoped invocation | web/src/components/model-deploy.tsx:99 |
+| planModelChange | POST /models/{id}/plan | generic scoped invocation | web/src/components/model-change.tsx:81 |
 | planModelConnection | POST /models/{id}/connection-plan | generic scoped invocation | web/src/components/model-connect.tsx:146 |
 | planModelGateway | POST /model-gateway/plan | separate installation invocation | web/src/components/model-gateway.tsx:85 |
 | planServiceMove | POST /applications/{id}/services/{service}/move-plan | generic scoped invocation | web/src/components/move-service-dialog.tsx:72 |
 | planSource | POST /applications/{id}/source/plan | generic scoped invocation | web/src/components/application-source.tsx:132 |
 | planSourceBuildDeployment | POST /builds/{id}/runs/{run}/plan | dedicated workflow | web/src/components/build-run.tsx:149 |
 | planSourceImport | POST /sources/plan | generic scoped invocation | web/src/routes/applications.import.tsx:90 |
-| planTemplate | POST /templates/{id}/plan | generic scoped invocation | web/src/components/template-form.tsx:120<br>web/src/components/template-form.tsx:144 |
+| planTemplate | POST /templates/{id}/plan | generic scoped invocation | web/src/components/template-form.tsx:121<br>web/src/components/template-form.tsx:145 |
 | planVirtualNetwork | POST /virtual-networks/plan | generic scoped invocation | web/src/components/virtual-network-form.tsx:86 |
 | planVolumeResize | POST /applications/{id}/volume-resizes/plan | generic scoped invocation | web/src/components/volume-resize.tsx:199 |
 | pollDeviceAuthorization | POST /auth/device/token | human or protocol prerequisite | No literal typed call |

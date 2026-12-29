@@ -1,8 +1,10 @@
-# Import Docker Compose
+# Import Docker Compose or a docker run command
 
-Choose **New application → Import Compose**, or open an application's
-configuration and choose **Import Compose** to add services. Paste a Compose
-document or upload one YAML file, then select **Generate config.toml**.
+Choose **New application → Compose, docker run or TOML**, or open an application's
+configuration and choose **Compose or docker run** to add services. Under
+**Compose file**, paste a Compose document or upload one YAML file. Under
+**docker run command**, paste the command from a project's install page. Then
+select **Generate config.toml**. Switching between the two keeps what you typed.
 
 Review the conversion differences, edit or download the generated TOML, and
 review the normal deployment plan. Conversion itself never creates a workload,
@@ -46,9 +48,44 @@ dependencies, profiles, resource reservations, labels, configs/secrets file
 mounts, and external volumes. Expand YAML anchors/aliases before importing.
 Documents are bounded to 256 KiB, 20 total services and 32 levels of nesting.
 
+## docker run commands
+
+The command is read as text and becomes one service through the same importer, so
+the settings and limits above also apply. No shell or Docker runs. `docker run`,
+`docker container run` and `podman run` work, with a leading `$` or `sudo`, quotes,
+and line continuations for POSIX shells (`\`), PowerShell (`` ` ``) and cmd (`^`).
+
+- Paste one `docker run` command of at most 32 KiB. `docker pull`,
+  `docker volume create` and `docker network create` lines are ignored with a note.
+  Other commands, pipes and redirects are rejected.
+- `$VAR`, `${VAR}`, `$(...)` and backticks are never expanded. Write the real
+  value, or use single quotes when a `$` belongs to the value.
+- The service name comes from `--name`, or from the last part of the image name.
+  It is also the default application name. Names are changed to fit Hakopod names
+  when needed, with a note. The same applies to volume names.
+- Values from `-e` follow the environment file rules: passwords, tokens and URLs
+  with credentials become scoped application secrets and are not returned in the
+  generated configuration. `-e NAME` without a value is rejected. Arguments after
+  the image are saved as plain text, so do not pass passwords there.
+- For `--env-file`, attach a file with the same base name under **Environment
+  files**. Values from `-e` override file values. Unlike Docker, quotes around a
+  value in the file are removed.
+
+| Options | Result |
+| --- | --- |
+| `--name`, `-e`, `--env-file`, `-w`, `-u`, `--entrypoint`, `--read-only`, `--platform` | Converted. The user must be a numeric non-root ID. |
+| `-p`, `--expose` | The container port is converted and stays private. Host ports are not copied. |
+| `-v`, `--mount type=volume` | Named volumes are converted and start empty. |
+| `--memory`, `--cpus` | Converted to limits. A limit below the default reservation also lowers the reservation. |
+| `--stop-timeout` | Converted to `termination_grace_seconds`. |
+| `-d`, `-i`, `-t`, `--rm`, `--restart`, `--pull`, `--init`, `--hostname`, `--label`, `--shm-size`, `--network` with a network name | Left out, with a note. |
+| `--privileged`, `--cap-add`, `--device`, `--gpus`, `--pid`, `--ipc`, `--security-opt`, `--network host`, host folders, the Docker socket | Rejected with a reason. |
+
+Any other option is rejected by name, so nothing is dropped without telling you.
+
 ## Explicit Hakopod settings
 
-The optional `x-hakopod` service section accepts `port`, `public`, `size`,
+The optional `x-hakopod` service section of a Compose file accepts `port`, `public`, `size`,
 `secrets`, `healthcheck`, `public_tcp`, `readiness`, `fs_group`, and
 `termination_grace_seconds`. These use the canonical configuration field names.
 For example:
@@ -90,10 +127,12 @@ pass through the same deployment policy checks as handwritten TOML.
 
 ## API
 
-`POST /api/v1/compose/convert` accepts `project`, `environment`, `yaml`, an optional
-`name`, an optional string map of `variables`, and an optional map of filenames
+`POST /api/v1/compose/convert` accepts `project`, `environment`, exactly one of
+`yaml` and `docker_run`, an optional `name`, an optional string map of `variables`, and an optional map of filenames
 to literal file contents in `env_files`. To add services, also supply
 `application_id` and its `expected_revision`. The response contains the generated
-`toml`, normalized `spec`, `warnings` and base revision. Use `/plan` and
+`toml`, normalized `spec`, `warnings` and base revision. Problems in a command
+return the error code `invalid_docker_run`; problems in a document return
+`invalid_compose`. Use `/plan` and
 `/deployments` to review and apply the draft. Conversion requires deployment
 write permission in the selected application scope.

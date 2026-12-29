@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "b5e9dee9d6233b6c758a3054fd765cd4a9c4728f78ff671966ce677abd098edc",
+  "contract_sha256": "4827628338eacfbeac47fd2e490c8869a56f442641f8d12a55d3f48f3c20a3d3",
   "contract_operation_count": 435,
   "literal_dashboard_call_count": 469,
   "dashboard_contract_gaps": [],
@@ -1038,7 +1038,7 @@
       "method": "POST",
       "path": "/compose/convert",
       "dashboard_calls": [
-        "web/src/components/compose-import.tsx:61"
+        "web/src/components/compose-import.tsx:144"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2807,7 +2807,7 @@
       "method": "POST",
       "path": "/models",
       "dashboard_calls": [
-        "web/src/components/model-deploy.tsx:99"
+        "web/src/components/model-deploy.tsx:102"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2833,7 +2833,7 @@
       "method": "POST",
       "path": "/models/{id}/deploy",
       "dashboard_calls": [
-        "web/src/components/model-change.tsx:82"
+        "web/src/components/model-change.tsx:88"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2960,7 +2960,7 @@
       "method": "POST",
       "path": "/templates/{id}/deploy",
       "dashboard_calls": [
-        "web/src/components/template-form.tsx:191"
+        "web/src/components/template-form.tsx:192"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -6779,7 +6779,7 @@
       "dashboard_calls": [
         "web/src/components/service-execution-fields.tsx:76",
         "web/src/components/managed-actions-form.tsx:224",
-        "web/src/components/model-deploy.tsx:126",
+        "web/src/components/model-deploy.tsx:130",
         "web/src/routes/applications.$applicationId.services.new.tsx:39"
       ],
       "current_interface": "generic scoped invocation",
@@ -7460,7 +7460,7 @@
       "dashboard_calls": [
         "web/src/components/service-secrets.tsx:35",
         "web/src/components/application-secrets.tsx:34",
-        "web/src/components/template-form.tsx:98",
+        "web/src/components/template-form.tsx:99",
         "web/src/routes/databases.$databaseId.connect.tsx:92"
       ],
       "current_interface": "generic scoped invocation",
@@ -7739,7 +7739,7 @@
       "method": "POST",
       "path": "/models/plan",
       "dashboard_calls": [
-        "web/src/components/model-deploy.tsx:96"
+        "web/src/components/model-deploy.tsx:99"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7765,7 +7765,7 @@
       "method": "POST",
       "path": "/models/{id}/plan",
       "dashboard_calls": [
-        "web/src/components/model-change.tsx:75"
+        "web/src/components/model-change.tsx:81"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7960,8 +7960,8 @@
       "method": "POST",
       "path": "/templates/{id}/plan",
       "dashboard_calls": [
-        "web/src/components/template-form.tsx:120",
-        "web/src/components/template-form.tsx:144"
+        "web/src/components/template-form.tsx:121",
+        "web/src/components/template-form.tsx:145"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {

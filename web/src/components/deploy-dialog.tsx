@@ -339,7 +339,7 @@ export function DeploymentForm({
           result.application_id !== composeDraft.application_id)
       )
         throw new Error(
-          'The application changed after conversion. Reload it and import Compose again before reviewing.',
+          'The application changed after conversion. Reload it and import again before reviewing.',
         )
       if (application && result.application_id !== application.id)
         throw new Error('Keep the original application name when editing this application.')
@@ -388,7 +388,7 @@ export function DeploymentForm({
           result.application_id !== composeDraft.application_id)
       )
         throw new Error(
-          'The application changed after conversion. Reload it and import Compose again before reviewing.',
+          'The application changed after conversion. Reload it and import again before reviewing.',
         )
       if (application && result.application_id !== application.id)
         throw new Error(
@@ -528,7 +528,7 @@ export function DeploymentForm({
           ? 'Choose project'
           : chosenSource === 'file'
             ? fileFormat === 'compose'
-              ? 'Import Compose file'
+              ? 'Import Compose or docker run'
               : 'Write hakopod.toml'
             : 'Configure services'
       : plan
@@ -710,7 +710,7 @@ export function DeploymentForm({
                     onClick={() => void changeMode('compose')}
                   >
                     <Icon name="code" size={15} />
-                    Compose import
+                    Compose or docker run
                   </button>
                 )}
               </div>
@@ -1123,8 +1123,9 @@ function SourceStep({
           },
           {
             value: 'file',
-            title: 'Compose or TOML file',
-            description: 'Convert a Compose file, or paste a Hakopod configuration.',
+            title: 'Compose, docker run or TOML',
+            description:
+              'Convert a Compose file or a docker run command, or paste a Hakopod configuration.',
             icon: <Icon name="code" size={18} />,
           },
           {
@@ -1192,8 +1193,9 @@ function SourceStep({
             choices={[
               {
                 value: 'compose',
-                title: 'Docker Compose',
-                description: 'Converted to services you can review. Unsupported keys are reported.',
+                title: 'Compose or docker run',
+                description:
+                  'Converted to services you can review. Unsupported options are reported.',
               },
               {
                 value: 'toml',

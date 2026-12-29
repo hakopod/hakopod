@@ -2032,8 +2032,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Convert a Docker Compose configuration to a Hakopod specification.
-         * @description Convert one bounded, image-based Docker Compose document into an editable TOML draft. Does not build or deploy. Explicit env_file uploads save sensitive values as scoped secret references before returning the draft. Existing application imports add services with revision and collision checks. Host environment and filesystem values are never read. Review warnings, then use /plan and /deployments.
+         * Convert a Docker Compose file or docker run command to a Hakopod specification.
+         * @description Convert one bounded, image-based Docker Compose document (yaml) or one docker run command (docker_run) into an editable TOML draft. Give exactly one of the two. The command is parsed as text and never executed; variables and command substitutions are rejected. Does not build or deploy. Explicit env_file uploads and docker run -e values save sensitive values as scoped secret references before returning the draft. Existing application imports add services with revision and collision checks. Host environment and filesystem values are never read. Review warnings, then use /plan and /deployments.
          */
         post: operations["convertCompose"];
         delete?: never;
@@ -7982,7 +7982,8 @@ export interface components {
             project: string;
             environment: string;
             name?: string;
-            yaml: string;
+            yaml?: string;
+            docker_run?: string;
             variables?: {
                 [key: string]: string;
             };
