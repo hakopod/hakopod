@@ -1,4 +1,11 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { Status as HatchStatus } from '@hakopod/hatch-ui/components/status'
 import {
   checkInCommand,
@@ -22,6 +29,23 @@ export function CheckPage({ title, children }: { title: string; children: ReactN
       {children}
     </div>
   )
+}
+
+/**
+ * Fields and buttons are disabled while a form saves, which drops the focus. Call the result
+ * when saving starts; the focus returns when the form is usable again.
+ */
+export function useKeptFocus(saving: boolean) {
+  const held = useRef<Element | null>(null)
+  useEffect(() => {
+    if (saving) return
+    if (held.current instanceof HTMLElement && document.activeElement === document.body)
+      held.current.focus()
+    held.current = null
+  }, [saving])
+  return () => {
+    held.current = document.activeElement
+  }
 }
 
 const barState = (share: number | null) =>
