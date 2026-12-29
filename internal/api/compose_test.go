@@ -97,17 +97,17 @@ func TestDockerRunConversionStoresSecretsWithoutReturningThem(t *testing.T) {
 		return fields
 	}
 	const private = "correct-horse-battery"
-	command := "docker run -d --name db -e POSTGRES_USER=app -e POSTGRES_PASSWORD='" + private + "' -p 5432:5432 postgres:17"
+	command := "docker run -d --name db -e POSTGRES_USER=app -e MB_DB_PASS='" + private + "2' -e POSTGRES_PASSWORD='" + private + "' -p 5432:5432 postgres:17"
 	result := gitConnectionCall(t, handler, key, "POST", "/compose/convert", input(map[string]any{"docker_run": command}), 200)
 	if strings.Contains(string(store.JSON(result)), private) {
 		t.Fatal("the response contains the password")
 	}
 	app, err := spec.Parse([]byte(result["toml"].(string)))
-	if err != nil || app.Name != "db" || app.Services["db"].Env["POSTGRES_USER"] != "app" || app.Services["db"].Secrets["POSTGRES_PASSWORD"].Ref == "" {
+	if err != nil || app.Name != "db" || app.Services["db"].Env["POSTGRES_USER"] != "app" || app.Services["db"].Secrets["POSTGRES_PASSWORD"].Ref == "" || app.Services["db"].Secrets["MB_DB_PASS"].Ref == "" {
 		t.Fatal("the draft lost the service or its secret reference", err)
 	}
-	if items, err := kube.ListWorkloadSecrets(ctx, "demo", "development", "db"); err != nil || len(items) != 1 {
-		t.Fatal("the password was not stored as an application secret", err)
+	if items, err := kube.ListWorkloadSecrets(ctx, "demo", "development", "db"); err != nil || len(items) != 2 {
+		t.Fatal("the passwords were not stored as application secrets", err)
 	}
 	for name, test := range map[string]struct {
 		fields map[string]any
@@ -115,6 +115,7 @@ func TestDockerRunConversionStoresSecretsWithoutReturningThem(t *testing.T) {
 	}{
 		"parse error":    {map[string]any{"docker_run": "docker run --privileged -e DB_PASSWORD=" + private + " x"}, "invalid_docker_run"},
 		"importer error": {map[string]any{"docker_run": "docker run -u root -e DB_PASSWORD=" + private + " x"}, "invalid_docker_run"},
+		"two problems":   {map[string]any{"docker_run": "docker run --gpus all --privileged -e DB_PASSWORD=" + private + " x"}, "invalid_docker_run"},
 		"broken quote":   {map[string]any{"docker_run": "docker run -e DB_PASSWORD='" + private + " x"}, "invalid_docker_run"},
 		"both":           {map[string]any{"docker_run": command, "yaml": "services: {}"}, "invalid_request"},
 		"neither":        {map[string]any{}, "invalid_request"},

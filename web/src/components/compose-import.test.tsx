@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ComposeImport, ImportSourceField, importInput, type ImportSource } from './compose-import'
+import {
+  ComposeImport,
+  ConversionNotes,
+  ImportError,
+  ImportSourceField,
+  importInput,
+  type ImportSource,
+} from './compose-import'
 
 const field = (source: ImportSource, disabled = false, onSource = (_: ImportSource) => {}) => (
   <ImportSourceField
@@ -23,6 +30,21 @@ test('the importer offers a Compose file and a docker run command', () => {
   assert.match(html, /aria-pressed="false"[^>]*>(?:(?!<\/button>).)*docker run command<\/button>/)
   assert.match(html, /Docker Compose YAML/)
   assert.match(html, /<button[^>]*disabled=""[^>]*>Generate config\.toml/)
+  assert.match(html, /Generating saves passwords[^<]*right away\.[^<]*Nothing is deployed\./)
+  assert.doesNotMatch(html, /at review/)
+  assert.match(html, /<p class="sr-only" role="status"><\/p>/)
+  assert.match(html, /justify-self-start[^>]*aria-label="Import from"/)
+})
+
+test('conversion notes are one list, and several problems are listed on the page', () => {
+  const notes = renderToStaticMarkup(<ConversionNotes notes={['first', 'second']} />)
+  assert.equal(notes.match(/hako-note/g)?.length, 1)
+  assert.match(notes, /<ul class="[^"]*gap-3[^"]*"[^>]*><li>first<\/li><li>second<\/li><\/ul>/)
+  assert.equal(renderToStaticMarkup(<ConversionNotes notes={[]} />), '')
+  const error = renderToStaticMarkup(<ImportError error={'2 parts\n--gpus: no\n-u: no'} />)
+  assert.match(error, /role="alert"/)
+  assert.match(error, /2 parts:<\/span><ul><li>--gpus: no<\/li><li>-u: no<\/li><\/ul>/)
+  assert.doesNotMatch(renderToStaticMarkup(<ImportError error="-u: no" />), /<li>/)
 })
 
 test('the docker run field keeps the command and shows an example', () => {

@@ -89,7 +89,7 @@ test('environment rows keep secrets in their own write-only section', () => {
   assert.match(html, /Bulk edit/)
 })
 
-function renderNew(props: { chooseSource?: boolean; builds?: boolean }) {
+function renderNew(props: { chooseSource?: boolean; builds?: boolean; mode?: 'compose' }) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (props.builds !== undefined)
     cache.setQueryData(['git-connections'], {
@@ -122,7 +122,11 @@ function renderNew(props: { chooseSource?: boolean; builds?: boolean }) {
               syncScope: () => {},
             }}
           >
-            <DeploymentForm chooseSource={props.chooseSource} onClose={() => {}} />
+            <DeploymentForm
+              chooseSource={props.chooseSource}
+              initialMode={props.mode}
+              onClose={() => {}}
+            />
           </ScopeContext.Provider>
         </RouterContextProvider>
       </QueryClientProvider>,
@@ -143,6 +147,18 @@ test('new applications start with the source, recommending builds when a connect
   const without = renderNew({ chooseSource: true, builds: false })
   assert.match(without, /checked="" value="image"/)
   assert.match(without, /Configure services/)
+})
+
+test('the import step has a short tab and does not promise that secrets wait for review', () => {
+  const html = renderNew({ mode: 'compose' })
+  assert.match(html, /<h1[^>]*>Import Compose or docker run/)
+  assert.match(
+    html,
+    /title="Import a Compose file or a docker run command"[^>]*>(?:(?!<\/button>).)*Import<\/button>/,
+  )
+  assert.match(html, /Nothing deploys until you review the generated configuration/)
+  assert.doesNotMatch(html, /Secrets save at review/)
+  assert.match(renderNew({}), /Secrets save at review or on switching to TOML/)
 })
 
 test('the services step shows services before shared application settings', () => {

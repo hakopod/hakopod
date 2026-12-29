@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"maps"
 	"math/rand"
 	"reflect"
 	"slices"
@@ -34,7 +35,7 @@ func TestDockerRunRealWorldCommands(t *testing.T) {
 		note                        string
 	}{
 		{title: "uptime kuma", command: "docker run -d --restart=always -p 3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:1",
-			name: "uptime-kuma", image: "louislam/uptime-kuma:1", port: 3001, mounts: []string{"uptime-kuma:/app/data"}, note: "port 3001 usually serves HTTP, but it stays private"},
+			name: "uptime-kuma", image: "louislam/uptime-kuma:1", port: 3001, mounts: []string{"uptime-kuma:/app/data"}, note: "container port 3001 stays private and the host port is not copied. If it serves a web page"},
 		{title: "vaultwarden", command: "docker run --detach --name vaultwarden \\\n  --env DOMAIN=\"https://vw.domain.tld\" \\\n  --env ADMIN_TOKEN=hunter2 \\\n  --volume vw-data:/data/ \\\n  --restart unless-stopped \\\n  --publish 127.0.0.1:8000:80 \\\n  vaultwarden/server:latest",
 			name: "vaultwarden", image: "vaultwarden/server:latest", port: 80, env: map[string]string{"DOMAIN": "https://vw.domain.tld"}, secrets: map[string]string{"ADMIN_TOKEN": "hunter2"}, mounts: []string{"vw-data:/data"}},
 		{title: "n8n", command: "docker volume create n8n_data\n\ndocker run -it --rm --name n8n -p 5678:5678 -e GENERIC_TIMEZONE=\"Europe/Berlin\" -e TZ=\"Europe/Berlin\" -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n",
@@ -62,13 +63,13 @@ func TestDockerRunRealWorldCommands(t *testing.T) {
 			name: "umami", image: "ghcr.io/umami-software/umami:postgresql-latest", secrets: map[string]string{"DATABASE_URL": "postgres://app:hunter2@db/app"}},
 		{title: "minio", command: "docker run -p 9000:9000 -p 9001:9001 --name minio -v data:/data -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=hunter2 quay.io/minio/minio server /data --console-address \":9001\"",
 			name: "minio", image: "quay.io/minio/minio", port: 9000, env: map[string]string{"MINIO_ROOT_USER": "admin"}, secrets: map[string]string{"MINIO_ROOT_PASSWORD": "hunter2"}, mounts: []string{"data:/data"}, args: []string{"server", "/data", "--console-address", ":9001"}},
-		{title: "name made valid", command: "docker run --name My_App.1 -p 80:80 registry.example.com:5000/team/App_Server:v1", name: "my-app-1", image: "registry.example.com:5000/team/App_Server:v1", port: 80, note: `changed from "My_App.1"`},
+		{title: "name made valid", command: "docker run --name My_App.1 -p 80:80 registry.example.com:5000/team/App_Server:v1", name: "my-app-1", image: "registry.example.com:5000/team/App_Server:v1", port: 80, note: `changed from --name "My_App.1"`},
 		{title: "name from image", command: "docker run registry.example.com:5000/team/app_server:v1", name: "app-server", image: "registry.example.com:5000/team/app_server:v1"},
 		{title: "digest", command: "docker run nginx@sha256:" + strings.Repeat("a", 64), name: "nginx", image: "nginx@sha256:" + strings.Repeat("a", 64)},
 		{title: "udp dns", command: "docker run -p 53:53/udp --expose 8053 coredns/coredns", name: "coredns", image: "coredns/coredns", port: 8053},
 		{title: "left out options", command: "docker run --init --hostname box -l a=hunter2 --shm-size=1g --pull always --network bridge selenium/standalone-chrome", name: "standalone-chrome", image: "selenium/standalone-chrome", note: "--shm-size was left out"},
 		{title: "literal dollars", command: `docker run alpine sh -c 'echo $HOME $(date)' "\$X" a\$b "5$"`, name: "alpine", image: "alpine", args: []string{"sh", "-c", "echo $HOME $(date)", "$X", "a$b", "5$"}},
-		{title: "secret in command", command: "docker run redis redis-server --requirepass x", name: "redis", image: "redis", args: []string{"redis-server", "--requirepass", "x"}, note: "the command contains --requirepass. Commands are saved as plain text"},
+		{title: "secret in command", command: "docker run redis redis-server --requirepass x", name: "redis", image: "redis", args: []string{"redis-server", "--requirepass", "x"}, note: "contain --requirepass. Arguments are saved as plain text"},
 		{title: "comments", command: "# start it\ndocker run nginx # the web server\n", name: "nginx", image: "nginx"},
 		{title: "adminer", command: "docker run --link some_database:db -p 8080:8080 adminer", image: ""},
 	}
@@ -152,9 +153,9 @@ func TestDockerRunRefusals(t *testing.T) {
 		{"missing file", "docker run --env-file ./config/app.env x", `attach "app.env"`},
 		{"shell variable", `docker run -e DB_PASSWORD="$DB_PASSWORD" x`, "line 1: the value of DB_PASSWORD uses a shell variable"},
 		{"dollar in a secret", "docker run \\\n -e DB_PASSWORD=x$hunter2 x", "line 2: the value of DB_PASSWORD"},
-		{"dollar in an argument", "docker run x --pass abc$hunter2", "line 1: a value uses a shell variable"},
+		{"dollar in an argument", "docker run x --pass abc$hunter2", "line 1: an argument uses a shell variable"},
 		{"braces", "docker run --name=${NAME} x", "the value of --name"},
-		{"working folder", "docker run -v ${PWD}/data:/data x", "$PWD uses a shell variable"},
+		{"working folder", "docker run -v ${PWD}/data:/data x", "the value of -v uses a shell variable"},
 		{"command folder", `docker run -v "$(pwd):/data" x`, "such as data:/data"},
 		{"backticks", "docker run -e ID=`cat hunter2` x", "the value of ID uses $(...) or backticks"},
 		{"quoted backticks", "docker run -e \"ID=`cat hunter2`\" x", "never runs"},
@@ -171,9 +172,23 @@ func TestDockerRunRefusals(t *testing.T) {
 		{"no image", "docker run -d --name x", "image name is missing"},
 		{"no value", "docker run -p", "-p: a value is missing"},
 		{"typographic dash", "docker run –d nginx", "plain - characters"},
-		{"root user", "docker run --user root x", "user: use a numeric non-root UID"},
+		{"root user", "docker run --user root x", "--user: use a numeric non-root UID"},
 		{"port range", "docker run -p 80-90:80-90 x", "ranges are unsupported"},
-		{"bad platform", "docker run --platform windows/amd64 x", "platform: use linux/amd64"},
+		{"bad platform", "docker run --platform windows/amd64 x", "--platform: use linux/amd64"},
+		{"add host", "docker run --add-host=host.docker.internal:host-gateway x", "--add-host: extra host names cannot be imported. Remove the option if the application does not need it"},
+		{"named host network", "docker run --network name=host x", "--network: host"},
+		{"upper case host", "docker run --net HOST x", "--net: host"},
+		{"container network", "docker run --network=container:db x", "--network: host, none and container"},
+		{"curly quotes", "docker run \\\n -e “A=hunter2” x", "line 2: replace curly quotes with straight quotes"},
+		{"curly apostrophes", "docker run -e ‘A=hunter2’ x", "replace curly quotes with straight quotes"},
+		{"control character", "docker run x \n'a\x1b[0m'", "line 2: there is an invisible control character"},
+		{"delete character", "docker run x 'a\x7f'", "invisible control character"},
+		{"variable in an option value", "docker run --network net$hunter2 x", "the value of --network uses"},
+		{"variable with a secret name", `docker run x --requirepass "$hunter2" `, "line 1: an argument uses"},
+		{"variable after a secret", `docker run x -e "hunter2=$X"`, "line 1: an argument uses"},
+		{"variable in combined options", "docker run -dp $PORT:80 x", "the value of -p uses"},
+		{"backtick command after comment", "docker run -e A=b `date #x` y", "never runs"},
+		{"empty cpus", "docker run --cpus . x", "--cpus: use CPU cores"},
 		{"too long", "docker run x " + strings.Repeat("a", MaxDockerRunBytes), "at most 32 KiB"},
 	}
 	for _, test := range tests {
@@ -266,9 +281,141 @@ func TestDockerRunAddsToExistingApplication(t *testing.T) {
 	}
 }
 
+func TestDockerRunStoresCommonPasswordNamesAsSecrets(t *testing.T) {
+	secret := []string{"MB_DB_PASS", "MEILI_MASTER_KEY", "TYPESENSE_KEY", "DB_PASS", "WEBPASSWORD", "APIKEY", "SECRETKEYBASE", "BOT_TOKEN_MAIN", "MY_SECRET_VALUE", "KEY", "NEO4J_AUTH", "RCLONE_CREDENTIALS"}
+	command := "docker run"
+	for _, key := range secret {
+		command += " -e " + key + "=hunter2"
+	}
+	command += " -e JDBC='jdbc:postgresql://app:hunter2@db/app' -e CONN='Host=db;Password=hunter2' -e QUEUE=amqp://hunter2@mq --env-file app.env"
+	command += " -e KEYBOARD=us -e TZ=UTC -e URL=https://example.com:8443/a -e DISPLAY_KEY= x"
+	result, bound, err := importDockerRun(t, command, map[string]string{"app.env": "SMTP_PASS=hunter2\nMODE=a # comment"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret = append(secret, "JDBC", "CONN", "QUEUE", "SMTP_PASS")
+	slices.Sort(secret)
+	s := result.Spec.Services["x"]
+	if len(bound) != len(secret) || len(s.Secrets) != len(secret) || strings.Contains(result.TOML, dockerRunPrivate) {
+		t.Fatalf("wrong secrets: %v", slices.Collect(maps.Keys(s.Secrets)))
+	}
+	if want := map[string]string{"KEYBOARD": "us", "TZ": "UTC", "URL": "https://example.com:8443/a", "DISPLAY_KEY": "", "MODE": "a"}; !reflect.DeepEqual(s.Env, want) {
+		t.Fatalf("wrong plain variables: %v", s.Env)
+	}
+	notes := strings.Join(result.Warnings, "\n")
+	if !strings.Contains(notes, "saved as application secrets, so the values are not in the TOML: "+strings.Join(secret, ", ")+".") || strings.Contains(notes, dockerRunPrivate) {
+		t.Fatal("secret variables are not named:", notes)
+	}
+	// Other imports keep the shared rule.
+	plain, err := ImportComposeWithEnvironmentFiles([]byte("services: {x: {image: x, env_file: a.env}}"), "x", nil, nil, map[string]string{"a.env": "DB_PASS=b"}, nil)
+	if err != nil || plain.Spec.Services["x"].Env["DB_PASS"] != "b" {
+		t.Fatal("the Compose import changed", err)
+	}
+}
+
+func TestDockerRunNotes(t *testing.T) {
+	const placed = "put it before the image name"
+	tests := []struct{ title, command, want, reject string }{
+		{"volume after image", "docker run -d redis/redisinsight:latest -v redisinsight:/data", "including -v. If you meant a Docker option, " + placed, ""},
+		{"several after image", "docker run nginx -dp 80:80 --name web --restart=always", "including -dp, --name, --restart.", ""},
+		{"attached value after image", "docker run nginx nginx -p80:80 -eMODE=x", "including -p, -e.", ""},
+		{"program options", "docker run postgres:17 postgres -d 5 -c max_connections=200 -p 5433", "", placed},
+		{"program long options", "docker run mysql:8 --character-set-server=utf8mb4", "", placed},
+		{"program name option", "docker run nats nats-server --name one -m 8222", "", placed},
+		{"secret pair", "docker run x serve DB_PASS=hunter2 --api-key hunter2", "contain DB_PASS, --api-key. Arguments are saved as plain text", ""},
+		{"secret in a script", "docker run x sh -c 'export PASSWORD=hunter2; run'", "contain a password or token.", ""},
+		{"any web port", "docker run -p 8096:8096 jellyfin/jellyfin", "container port 8096 stays private", "Compose"},
+		{"web and udp port", "docker run -p 80:80 -p 53:53/udp x", "not copied: 53/UDP. Other services in this application connect to x", "x-hakopod"},
+		{"database port", "docker run -p 127.0.0.1:5432:5432 postgres", "not copied: 5432/TCP.", "browser"},
+		{"broker port", "docker run -p 9092:9092 apache/kafka", "not copied: 9092/TCP.", "browser"},
+		{"two ports", "docker run -p 80:80 -p 443:443 nginx", "not copied: 80/TCP, 443/TCP.", "browser"},
+		{"image name changed", "docker run 2fauth/2fauth", `services.fauth: the service name was changed from the image name "2fauth"`, ""},
+		{"image name kept", "docker run redis:7", "", "name was changed"},
+		{"restart no", "docker run --restart no x", "--restart no is not kept; Hakopod restarts the service whenever it stops", "not needed"},
+		{"restart on failure", "docker run --restart=on-failure:3 x", "--restart on-failure:3 is not kept", "not needed"},
+		{"last restart", "docker run --restart no --restart always x", "--restart is not needed", "not kept"},
+		{"network alias", "docker run --network name=app,alias=db,ip=10.0.0.2 x", "the network alias was left out", ""},
+		{"podman alias", "docker run --network app:alias=db x", "the network alias was left out", "fixed IP"},
+		{"alias option", "docker run --network app --network-alias db x", "the network alias was left out", "fixed IP"},
+		{"foreground", "docker run -d=false x", "-d=false has no effect; services always run in the background", "-d is not needed"},
+		{"background", "docker run --detach=true x", "-d is not needed", "no effect"},
+	}
+	for _, test := range tests {
+		t.Run(test.title, func(t *testing.T) {
+			result, _, err := importDockerRun(t, test.command, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			notes := strings.Join(result.Warnings, "\n")
+			if !strings.Contains(notes, test.want) || test.reject != "" && strings.Contains(notes, test.reject) || strings.Contains(notes, dockerRunPrivate) {
+				t.Fatalf("want %q and not %q in:\n%s", test.want, test.reject, notes)
+			}
+		})
+	}
+}
+
+func TestDockerRunPastedCharacters(t *testing.T) {
+	// Unicode spaces split words, but stay inside quotes.
+	result, _, err := importDockerRun(t, "\ufeffdocker\u00a0run\u2003-e\u202fMODE=a \\\u00a0\n  \u200bx 'a\u00a0b' c\\é😀", nil)
+	if s := result.Spec.Services["x"]; err != nil || s.Env["MODE"] != "a" || !slices.Equal(s.Args, []string{"a\u00a0b", "cé😀"}) {
+		t.Fatalf("spaces were not split: %q %v", s.Args, err)
+	}
+	// LinuxServer pages mark lines with an empty command substitution.
+	result, _, err = importDockerRun(t, "docker run -d \\\n  -e PASSWORD=hunter2 `#optional` \\\n  -e TZ=Etc/UTC`#optional` \\\n  -p 8443:8443 \\\n  lscr.io/linuxserver/code-server:latest", nil)
+	if s := result.Spec.Services["code-server"]; err != nil || s.Env["TZ"] != "Etc/UTC" || len(s.Secrets) != 1 || s.Port != 8443 {
+		t.Fatal("optional marks were not ignored", err)
+	}
+	result, _, err = importDockerRun(t, "docker run --cpus .5 x", nil)
+	if err != nil || result.Spec.Services["x"].Resources.CPULimit != "500m" {
+		t.Fatal("short CPU fraction refused", err)
+	}
+}
+
+func TestDockerRunReportsEveryProblem(t *testing.T) {
+	_, _, err := importDockerRun(t, "docker run --cap-add NET_ADMIN --ulimit nofile=1 -v /a:/a -v /b:/b -u root --network host -p 1-2:1-2 --privileged -e TOKEN -v /var/run/docker.sock:/s --sysctl hunter2=1 x", nil)
+	if err == nil {
+		t.Fatal("accepted")
+	}
+	lines := strings.Split(err.Error(), "\n")
+	want := []string{"docker run: 10 parts of this command cannot be imported; these are the first 5", "--privileged: ", "-v: the Docker socket", "--cap-add: ", "--ulimit: ", "-v: folders"}
+	if len(lines) != len(want) {
+		t.Fatalf("wrong number of lines: %q", lines)
+	}
+	for i := range want {
+		if !strings.HasPrefix(lines[i], want[i]) {
+			t.Errorf("line %d: want %q, got %q", i, want[i], lines[i])
+		}
+	}
+	// An unknown option may take a value, so nothing after it can be read safely.
+	_, _, err = importDockerRun(t, "docker run --gpus all --made-up hunter2 --privileged x", nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "docker run: 2 parts") || !strings.Contains(err.Error(), "\n--gpus: ") || !strings.Contains(err.Error(), "\n--made-up: ") {
+		t.Fatal("problems before an unknown option were lost", err)
+	}
+}
+
+func TestDockerRunSharesExistingVolume(t *testing.T) {
+	base, err := Normalize(Application{Name: "shop", Services: map[string]Service{"web": {Image: "nginx", Mounts: []Mount{{Volume: "data", MountPath: "/srv"}}}}, Volumes: map[string]NamedVolume{"data": {SizeGiB: 10}, "spare": {SizeGiB: 2}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ImportDockerRun("docker run -v data:/data -v spare:/spare -v fresh:/fresh redis", "shop", nil, &base, nil, nil)
+	if err != nil || result.Spec.Volumes["data"].SizeGiB != 10 {
+		t.Fatal("the existing volume changed", err)
+	}
+	notes := strings.Join(result.Warnings, "\n")
+	for _, want := range []string{"Volume data already exists in this application; it is shared with web", "Volume spare already exists in this application; no other service uses it now", "Volume fresh becomes a new 1 GiB"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("missing %q in:\n%s", want, notes)
+		}
+	}
+	if strings.Contains(notes, "Volume data becomes") {
+		t.Error("a shared volume is announced as new")
+	}
+}
+
 // Random pieces must never panic, and an accepted command must keep its words.
 func TestDockerRunRandomInput(t *testing.T) {
-	pieces := []string{"docker", "run", " ", " ", "\n", "\\", "\\\n", "`", "^\n", "'", "\"", "$", "$(", "${A}", ";", "&&", "#", "=", "-", "--", "-e", "-v", "-p", "A=b", "a:/b", "80", ":", "/", ",", "--mount", "type=volume", "--env-file", "--name", "nginx", "é", "\xff", "\x00", "docker run ", "docker run nginx "}
+	pieces := []string{"docker", "run", " ", " ", "\n", "\\", "\\\n", "`", "^\n", "'", "\"", "$", "$(", "${A}", ";", "&&", "#", "=", "-", "--", "`#optional`", "\u00a0", "“", "--network", "-e", "-v", "-p", "A=b", "a:/b", "80", ":", "/", ",", "--mount", "type=volume", "--env-file", "--name", "nginx", "é", "\xff", "\x00", "docker run ", "docker run nginx "}
 	random := rand.New(rand.NewSource(1))
 	deadline := time.Now().Add(2 * time.Second)
 	for i := 0; i < 20000 && time.Now().Before(deadline); i++ {

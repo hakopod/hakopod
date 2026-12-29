@@ -2,7 +2,7 @@ import { fieldError } from '../lib/form-errors'
 import { EnvironmentFiles, environmentFilePayload, type EnvironmentFile } from './environment-files'
 import { EnvironmentFields } from './runtime-settings-fields'
 import { parseEnvironment, type EnvironmentRow } from '../lib/service-environment'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Application } from '../lib/types'
 import type { components } from '../lib/api.generated'
 import { client, unwrap } from '../lib/client'
@@ -12,6 +12,7 @@ import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 import { Icon } from './icons'
 import { TOMLEditor } from './toml-editor'
+import { FormError } from './form-page'
 import { Note, RequestError } from './shared'
 
 export type ComposeDraft = components['schemas']['ComposeImport']
@@ -54,7 +55,7 @@ export function ImportSourceField({
   return (
     <>
       <div
-        className="segmented-control deployment-methods mb-0!"
+        className="segmented-control deployment-methods mb-0! justify-self-start"
         role="group"
         aria-label="Import from"
       >
@@ -99,6 +100,37 @@ export function ImportSourceField({
   )
 }
 
+// One command can have several problems. A list on the page stays readable while
+// people correct the command; a notification would run the lines together.
+export function ImportError({ error }: { error: string }) {
+  if (!error) return null
+  const [first, ...problems] = error.split('\n')
+  if (!problems.length) return <RequestError error={error} />
+  return (
+    <FormError className="create-issues">
+      <span>{first}:</span>
+      <ul>
+        {problems.map((problem) => (
+          <li key={problem}>{problem}</li>
+        ))}
+      </ul>
+    </FormError>
+  )
+}
+
+export function ConversionNotes({ notes }: { notes: string[] }) {
+  if (!notes.length) return null
+  return (
+    <Note>
+      <ul className="m-0 grid list-none gap-3 p-0" aria-label="Conversion notes">
+        {notes.map((note, index) => (
+          <li key={index}>{note}</li>
+        ))}
+      </ul>
+    </Note>
+  )
+}
+
 export function ComposeImport({
   application,
   project,
@@ -128,6 +160,12 @@ export function ComposeImport({
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
   const [error, setError] = useState('')
+  const resultTitle = useRef<HTMLHeadingElement>(null)
+  const resultTitleID = useId()
+  // The result appears below the button, so take keyboard and screen readers there.
+  useEffect(() => {
+    if (draft) resultTitle.current?.focus()
+  }, [draft])
   function reset() {
     setDraft(null)
     setAcknowledged(false)
@@ -251,6 +289,7 @@ export function ComposeImport({
         disabled={busy}
         onBusyChange={setBusy}
         reference={source === 'run' ? '--env-file' : 'env_file'}
+        savedAt="when you generate the configuration"
       />
       {source === 'compose' && (
         <details>
@@ -276,11 +315,11 @@ export function ComposeImport({
       )}
       <p className="field-help">
         {source === 'run'
-          ? 'The command is read as text and never run. Passwords and tokens given with -e are saved as application secrets. Folders from your computer cannot be mounted. Published ports become private until you configure HTTP or a provisioned TCP listener.'
+          ? 'The command is read as text and never run. Folders from your computer cannot be mounted. Published ports become private until you configure HTTP or a provisioned TCP listener.'
           : 'Import services with built images. Dockerfile builds, host mounts, Compose health checks and other unsupported options require explicit changes. Published ports become private until you configure HTTP or a provisioned TCP listener.'}
       </p>
-      {error && <RequestError error={error} />}
-      <div>
+      <ImportError error={error} />
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           disabled={busy || !(source === 'run' ? command : yaml).trim()}
           onClick={() => void convert()}
@@ -288,21 +327,35 @@ export function ComposeImport({
         >
           {busy ? 'Converting…' : 'Generate config.toml'}
         </Button>
+        <p className="field-help m-0! min-w-0 flex-1 basis-56">
+          {source === 'run'
+            ? 'Generating saves passwords, tokens and keys from -e and environment files as application secrets right away.'
+            : 'Generating saves passwords, tokens and keys from environment files as application secrets right away.'}{' '}
+          Nothing is deployed.
+        </p>
       </div>
+      <p className="sr-only" role="status">
+        {draft
+          ? `Configuration generated. Review ${draft.warnings.length} conversion ${draft.warnings.length === 1 ? 'note' : 'notes'}.`
+          : ''}
+      </p>
       {draft && (
-        <section className="grid min-w-0 gap-3" aria-label="Generated configuration">
-          <label className="field-stack">
+        <section className="grid min-w-0 gap-3" aria-labelledby={resultTitleID}>
+          <h2
+            ref={resultTitle}
+            id={resultTitleID}
+            tabIndex={-1}
+            className="m-0 scroll-mt-32 text-sm font-medium"
+          >
             Generated config.toml
-            <TOMLEditor
-              label="Generated TOML configuration"
-              value={draft.toml}
-              onChange={() => {}}
-              readOnly
-            />
-          </label>
-          {draft.warnings.map((warning, index) => (
-            <Note key={index}>{warning}</Note>
-          ))}
+          </h2>
+          <TOMLEditor
+            label="Generated TOML configuration"
+            value={draft.toml}
+            onChange={() => {}}
+            readOnly
+          />
+          <ConversionNotes notes={draft.warnings} />
           <label className="checkbox-label">
             <Input
               type="checkbox"

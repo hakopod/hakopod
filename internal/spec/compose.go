@@ -31,6 +31,7 @@ type composeReader struct {
 	envRefs   map[string]any
 	bind      func(string, string) string
 	secrets   map[string]string
+	dockerRun bool // The document comes from ParseDockerRun, which writes its own port notes.
 }
 
 // ImportCompose converts a bounded image-based Compose document. base is copied
@@ -40,6 +41,10 @@ func ImportCompose(data []byte, name string, variables map[string]string, base *
 }
 
 func ImportComposeWithEnvironmentFiles(data []byte, name string, variables map[string]string, base *Application, files map[string]string, bind func(string, string) string) (ComposeImport, error) {
+	return importCompose(data, name, variables, base, files, bind, false)
+}
+
+func importCompose(data []byte, name string, variables map[string]string, base *Application, files map[string]string, bind func(string, string) string, dockerRun bool) (ComposeImport, error) {
 	total := 0
 	for _, body := range files {
 		total += len(body)
@@ -74,7 +79,7 @@ func ImportComposeWithEnvironmentFiles(data []byte, name string, variables map[s
 	if len(doc.Content) != 1 {
 		return ComposeImport{}, errors.New("compose: expected a document")
 	}
-	r := &composeReader{variables: variables, warnings: []string{}, files: files, envRefs: map[string]any{}, bind: bind, secrets: map[string]string{}}
+	r := &composeReader{variables: variables, warnings: []string{}, files: files, envRefs: map[string]any{}, bind: bind, secrets: map[string]string{}, dockerRun: dockerRun}
 	root, err := composeMap(doc.Content[0], "compose", "name", "version", "services", "networks", "volumes")
 	if err != nil {
 		return ComposeImport{}, err
@@ -145,15 +150,22 @@ func ImportComposeWithEnvironmentFiles(data []byte, name string, variables map[s
 		if e != nil {
 			return ComposeImport{}, e
 		}
+		old, exists := app.Volumes[n]
 		v := NamedVolume{SizeGiB: 1, AccessMode: "ReadWriteOnce"}
+		if exists && dockerRun {
+			// A command cannot state a size, so it uses the volume as it is.
+			v = old
+		}
 		if fields["x-hakopod"] != nil {
 			if e = composeJSON(fields["x-hakopod"], &v); e != nil {
 				return ComposeImport{}, fmt.Errorf("volumes.%s.x-hakopod: use size_gib, storage_class and access_mode", n)
 			}
+		} else if exists {
+			r.warn(sharedVolumeNote(app, n))
 		} else {
 			r.warn(fmt.Sprintf("Volume %s becomes a new 1 GiB persistent volume. Existing Docker volume data is not copied; adjust size_gib before deployment.", n))
 		}
-		if old, ok := app.Volumes[n]; ok && old != v {
+		if exists && old != v {
 			return ComposeImport{}, fmt.Errorf("volumes.%s: conflicts with the existing application volume", n)
 		}
 		app.Volumes[n] = v
@@ -197,7 +209,11 @@ func ImportComposeWithEnvironmentFiles(data []byte, name string, variables map[s
 		if e != nil {
 			return ComposeImport{}, e
 		}
-		imported, e := ImportEnvironmentFiles(raw, files, bind)
+		sensitive := sensitiveEnv
+		if dockerRun {
+			sensitive = dockerSensitive
+		}
+		imported, e := importEnvironmentFiles(raw, files, bind, sensitive)
 		if e != nil {
 			return ComposeImport{}, e
 		}
@@ -218,6 +234,25 @@ func ImportComposeWithEnvironmentFiles(data []byte, name string, variables map[s
 	}
 	r.warn("Review resource sizes and container permissions before deploying. Omitted resource fields inherit the selected Hakopod size profile. Containers use non-root security defaults.")
 	return ComposeImport{Spec: app, TOML: string(encoded), Warnings: r.warnings, Secrets: r.secrets}, nil
+}
+
+// sharedVolumeNote names the services that already use a volume, because an
+// import with the same volume name gives the new service their files.
+func sharedVolumeNote(app Application, volume string) string {
+	var users []string
+	for _, name := range Names(app) {
+		for _, m := range app.Services[name].Mounts {
+			if m.Volume == volume {
+				users = append(users, name)
+				break
+			}
+		}
+	}
+	with := "no other service uses it now, but it may already hold files"
+	if len(users) > 0 {
+		with = "it is shared with " + strings.Join(users, ", ") + ", so the services read and write the same files"
+	}
+	return fmt.Sprintf("Volume %s already exists in this application; %s. Use another volume name if the new service needs its own storage.", volume, with)
 }
 
 func composeTree(n *yaml.Node, depth int, count *int) error {
@@ -779,7 +814,7 @@ func (r *composeReader) ports(s *Service, n *yaml.Node, field string, published 
 		if e != nil || port < 1 || port > 65535 || (protocol != "TCP" && protocol != "UDP") {
 			return fmt.Errorf("%s: use individual TCP/UDP ports between 1 and 65535; ranges are unsupported", field)
 		}
-		if host != "" || published {
+		if (host != "" || published) && !r.dockerRun {
 			r.warn(fmt.Sprintf("%s: Compose host publishing for container port %d/%s is not copied. Ports default to private unless x-hakopod explicitly enables HTTP or public_tcp on a provisioned self-hosted/BYO listener.", field, port, protocol))
 		}
 		duplicate := false

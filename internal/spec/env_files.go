@@ -113,6 +113,10 @@ func EnvironmentFileNames(data []byte) ([]string, error) {
 // ParseDotenv parses assignments as literal data. It never expands host values
 // or executes shell syntax. Errors contain line numbers, never source values.
 func ParseDotenv(data string) (map[string]string, error) {
+	return parseDotenv(data, sensitiveEnv)
+}
+
+func parseDotenv(data string, sensitive func(string, string) bool) (map[string]string, error) {
 	if len(data) > MaxEnvironmentFileBytes || !utf8.ValidString(data) || strings.ContainsRune(data, 0) {
 		return nil, errors.New("env_file: use UTF-8 text without NUL, at most 128 KiB")
 	}
@@ -177,7 +181,7 @@ func ParseDotenv(data string) (map[string]string, error) {
 			}
 			value = strings.TrimRight(value, " \t")
 		}
-		if len(value) > 64<<10 || (len(value) > 4096 && !sensitiveEnv(key, value)) {
+		if len(value) > 64<<10 || (len(value) > 4096 && !sensitive(key, value)) {
 			return nil, errors.New("env_file: plain values must be at most 4096 bytes and secrets at most 64 KiB")
 		}
 		values[key] = value
@@ -189,6 +193,12 @@ func ParseDotenv(data string) (map[string]string, error) {
 }
 
 func ImportEnvironmentFiles(data []byte, files map[string]string, bind func(string, string) string) (EnvironmentImport, error) {
+	return importEnvironmentFiles(data, files, bind, sensitiveEnv)
+}
+
+// sensitive decides which values are stored as secrets. It must accept every
+// value that sensitiveEnv accepts, because Parse rejects those as plain values.
+func importEnvironmentFiles(data []byte, files map[string]string, bind func(string, string) string, sensitive func(string, string) bool) (EnvironmentImport, error) {
 	document, refs, err := environmentDocument(data)
 	if err != nil {
 		return EnvironmentImport{}, err
@@ -210,7 +220,7 @@ func ImportEnvironmentFiles(data []byte, files map[string]string, bind func(stri
 		if total > MaxEnvironmentFileBytes {
 			return EnvironmentImport{}, errors.New("env_file: combined files exceed 128 KiB")
 		}
-		parsed[name], err = ParseDotenv(body)
+		parsed[name], err = parseDotenv(body, sensitive)
 		if err != nil {
 			return EnvironmentImport{}, err
 		}
@@ -259,7 +269,7 @@ func ImportEnvironmentFiles(data []byte, files map[string]string, bind func(stri
 			if _, ok := refs[key]; ok {
 				continue
 			}
-			if sensitiveEnv(key, value) {
+			if sensitive(key, value) {
 				if value == "" {
 					return EnvironmentImport{}, errors.New("env_file: sensitive variables need a nonempty value or an explicit secret reference")
 				}

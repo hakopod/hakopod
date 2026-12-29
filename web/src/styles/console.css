@@ -829,6 +829,7 @@ a.resource-note:focus-visible {
   .segmented-control.deployment-methods button {
     flex-shrink: 0;
     min-height: 44px;
+    padding-inline: 10px;
     white-space: nowrap;
   }
 }
