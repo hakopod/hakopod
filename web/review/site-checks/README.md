@@ -12,7 +12,7 @@ address names it. Choose the light theme with the account menu, or
 
 | View | Address |
 | --- | --- |
-| List with five states | `/checks?project=shop&environment=staging&fixture=ready` |
+| List with every state | `/checks?project=shop&environment=staging&fixture=ready` |
 | Empty list | `/checks?project=shop&environment=staging&fixture=empty` |
 | Read-only list | `/checks?project=shop&environment=staging&fixture=readonly` |
 | List that cannot load | `/checks?project=shop&environment=staging&fixture=error` |
@@ -23,6 +23,7 @@ address names it. Choose the light theme with the account menu, or
 | Job address shown once | `/checks/new?project=shop&environment=staging&kind=job&act=job&fixture=ready` |
 | Detail, 90 days, 3 outages | `/checks/check-down?project=shop&environment=staging&fixture=ready` |
 | Detail of a job without calls | `/checks/check-pending?project=shop&environment=staging&fixture=ready` |
+| Detail of a job that was resumed | `/checks/check-resumed?project=shop&environment=staging&fixture=ready` |
 | Edit | `/checks/check-up/edit?project=shop&environment=staging&fixture=ready` |
 | Status pages | `/checks?project=shop&environment=staging&tab=status-pages&fixture=ready` |
 | Status page editor | `/checks/status-pages/page-1?project=shop&environment=staging&fixture=ready` |

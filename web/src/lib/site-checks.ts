@@ -75,11 +75,25 @@ export function useStatusPage(id?: string) {
 export const checkStates = {
   down: { label: 'Down', tone: 'error' },
   stale: { label: 'No recent result', tone: 'warning' },
-  pending: { label: 'Waiting for first result', tone: 'neutral' },
+  pending: { label: 'Waiting for a result', tone: 'neutral' },
   up: { label: 'Working', tone: 'success' },
   paused: { label: 'Paused', tone: 'neutral' },
 } as const
-const order = Object.keys(checkStates)
+const order = Object.keys(checkStates) as SiteCheck['status'][]
+
+const counted = {
+  down: 'down',
+  stale: 'without a recent result',
+  pending: 'waiting',
+  up: 'working',
+  paused: 'paused',
+}
+/** Every state that occurs, in list order, so the counts add up to the total. */
+export const stateCounts = (checks: SiteCheck[]) =>
+  order.flatMap((status) => {
+    const count = checks.filter((item) => item.status === status).length
+    return count ? [`${count} ${counted[status]}`] : []
+  })
 
 /** Checks that are down come first, then those whose state cannot be trusted. */
 export const downFirst = (checks: SiteCheck[]) =>
@@ -92,14 +106,15 @@ const units = [
   ['day', 86400],
   ['hour', 3600],
   ['minute', 60],
+  ['second', 1],
 ] as const
 export type Unit = (typeof units)[number][0]
 export const unitSeconds = Object.fromEntries(units) as Record<Unit, number>
 
 /** Splits seconds into the largest unit that fits exactly, as a form shows it. */
 export function splitSeconds(seconds: number): { amount: string; unit: Unit } {
-  const [unit, size] = units.find(([, size]) => seconds % size === 0) || units[3]
-  return { amount: String(Math.round(seconds / size)), unit }
+  const [unit, size] = units.find(([, size]) => seconds % size === 0) || units[4]
+  return { amount: String(seconds / size), unit }
 }
 export function lengthOf(seconds: number) {
   const { amount, unit } = splitSeconds(seconds)
@@ -149,7 +164,14 @@ export const failing = (check: SiteCheck) =>
 
 /** Never rounds a share with failures up to 100%. */
 export const share = (value: number | null) =>
-  value === null ? 'No results yet' : `${Math.floor(value * 100 + 1e-6) / 100}%`
+  value === null ? 'Not measured yet' : `${Math.floor(value * 100 + 1e-6) / 100}%`
+/** A site is measured by watched time, a job by the calls it owed. */
+export const shareSentence = (kind: CheckKind, value: number | null) =>
+  value === null
+    ? share(value)
+    : kind === 'job'
+      ? `${share(value)} of expected calls arrived`
+      : `Worked ${share(value)} of the time`
 
 const sentence = (text: string) => text.trim().replace(/([^.!?])$/, '$1.')
 
@@ -167,6 +189,10 @@ export function stateSentence(check: SiteCheck) {
     case 'stale':
       return 'There is no recent result, so the last known state is not shown as current.'
     case 'pending':
+      if (check.last_checked_at)
+        return job
+          ? 'The job has not called since this check was resumed. It counts as late if the next call does not arrive in time.'
+          : 'The next look has not finished yet.'
       return job
         ? 'The job has not called its address yet. Nothing counts as late before the first call.'
         : 'The first look has not finished yet.'
@@ -309,8 +335,10 @@ export function checkFormReducer(form: CheckForm, action: CheckFormAction): Chec
   }
 }
 
+/** Cuts at whole characters, which is how the server counts. maxLength counts an emoji twice. */
+export const cut = (text: string, limit: number) => [...text].slice(0, limit).join('')
 export const checkName = (form: CheckForm) =>
-  (form.nameTyped ? form.name : form.name || hostOf(form.url)).slice(0, 80)
+  form.nameTyped ? form.name : form.name || cut(hostOf(form.url), 80)
 const seconds = ({ amount, unit }: CheckForm['every']) => Number(amount) * unitSeconds[unit]
 const whole = (value: string) => /^\d+$/.test(value.trim())
 
@@ -345,9 +373,9 @@ export function checkFields(form: CheckForm, kind: CheckKind) {
       }
     : { name, period_seconds: seconds(form.every), grace_seconds: seconds(form.late) }
 }
-/** The saved settings with only the switch changed, for pause and resume. */
+/** Pause and resume. The server keeps every setting that is not sent. */
 export const switched = (check: SiteCheck, enabled: boolean) => ({
-  ...checkFields(checkForm(check), check.kind),
+  name: check.name,
   enabled,
   expected_revision: check.revision,
 })
@@ -373,7 +401,8 @@ export async function saveProblem(
   return { error: message(cause), revision }
 }
 
-export const checkInCommand = (address: string) => `your-command && curl -fsS -X POST "${address}"`
+export const checkInCommand = (address: string) =>
+  `your-command && curl -fsS --retry 5 --retry-connrefused -X POST "${address}"`
 
 // ---- History ----
 
@@ -388,32 +417,34 @@ const dayLabel = (day: string) =>
 
 /** Exactly 90 days ending today (UTC). A day the API left out has no data; it is not a good day. */
 export function historyDays(
-  days: { day: string; share: number; detail?: string }[],
+  kind: CheckKind,
+  days: { day: string; uptime: number | null; detail?: string }[],
   today: string,
 ): HistoryDay[] {
   const known = new Map(days.map((item) => [item.day.slice(0, 10), item]))
   const end = Date.parse(`${today.slice(0, 10)}T00:00:00Z`)
   return Array.from({ length: 90 }, (_, index) => {
     const day = new Date(end - (89 - index) * 86400000).toISOString().slice(0, 10)
-    const item = known.get(day)
+    const { uptime = null, detail = '' } = known.get(day) || {}
+    const text = shareSentence(kind, uptime)
     return {
       day,
-      share: item ? item.share : null,
-      label: `${dayLabel(day)}: ${item ? `${share(item.share)} worked${item.detail || ''}` : 'no data'}`,
+      share: uptime,
+      label: `${dayLabel(day)}: ${uptime === null ? 'no data' : `${text[0].toLowerCase()}${text.slice(1)}${detail}`}`,
     }
   })
 }
-export const checkDays = (days: SiteCheckDay[]) =>
-  days
-    .filter((item) => item.successes + item.failures > 0)
-    .map((item) => {
-      const total = item.successes + item.failures
-      return {
-        day: item.day,
-        share: (item.successes / total) * 100,
-        detail: `, ${item.failures} of ${total} failed${item.average_latency_ms > 0 ? `, ${item.average_latency_ms} ms on average` : ''}`,
-      }
-    })
+export const checkDays = (kind: CheckKind, days: SiteCheckDay[]) =>
+  days.map(({ day, uptime, successes, failures, average_latency_ms: latency }) => ({
+    day,
+    uptime,
+    detail:
+      kind === 'job'
+        ? failures > 0
+          ? `, ${failures} failed or missing`
+          : ''
+        : `${failures > 0 ? `, ${failures} of ${successes + failures} looks failed` : ''}${latency > 0 ? `, ${latency} ms on average` : ''}`,
+  }))
 export function historySummary(days: HistoryDay[]) {
   const known = days.filter((item) => item.share !== null)
   if (!known.length) return 'No results in the last 90 days.'

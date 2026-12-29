@@ -3,16 +3,19 @@ import { Menu, MenuItem } from '@hakopod/hatch-ui/components/dropdown-menu'
 import { Button } from './button'
 
 export function RowActions({
+  id,
   label,
   actions,
 }: {
+  /** Lets a dialog opened from this menu give focus back to it. */
+  id?: string
   label: string
   actions: { label: string; run: () => void; destructive?: boolean; disabled?: boolean }[]
 }) {
   return (
     <Menu
       trigger={
-        <Button variant="ghost" size="icon" aria-label={`Actions for ${label}`}>
+        <Button id={id} variant="ghost" size="icon" aria-label={`Actions for ${label}`}>
           <Ellipsis />
         </Button>
       }

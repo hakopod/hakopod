@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Status as HatchStatus } from '@hakopod/hatch-ui/components/status'
 import {
   checkInCommand,
@@ -34,6 +34,12 @@ const barState = (share: number | null) =>
 export function HistoryStrip({ days, name }: { days: HistoryDay[]; name: string }) {
   const [chosen, setChosen] = useState<number | null>(null)
   const last = days.length - 1
+  // A bar is only a few pixels wide on a phone, so the whole strip decides which day is meant.
+  const point = (event: PointerEvent<HTMLUListElement>) => {
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    const index = Math.floor(((event.clientX - left) / width) * days.length)
+    setChosen(Math.min(last, Math.max(0, index)))
+  }
   const move = (event: KeyboardEvent<HTMLUListElement>) => {
     const from = chosen ?? last
     const to = {
@@ -55,7 +61,25 @@ export function HistoryStrip({ days, name }: { days: HistoryDay[]; name: string 
       <ul
         aria-label={`${name}, last 90 days`}
         onKeyDown={move}
-        onPointerLeave={() => setChosen(null)}
+        onPointerDown={point}
+        onPointerMove={point}
+        onPointerUp={(event) => {
+          // A drag does not focus anything by itself, and only focus can leave again.
+          if (event.pointerType !== 'mouse' && chosen !== null)
+            event.currentTarget.querySelectorAll('button')[chosen].focus({ preventScroll: true })
+        }}
+        // The finger turned out to scroll the page.
+        onPointerCancel={() => setChosen(null)}
+        onPointerLeave={(event) => {
+          // Lifting a finger keeps the day; a mouse that leaves gives way to the focused day.
+          if (event.pointerType !== 'mouse') return
+          const bars = [...event.currentTarget.querySelectorAll('button')]
+          const focused = bars.indexOf(document.activeElement as HTMLButtonElement)
+          setChosen(focused < 0 ? null : focused)
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setChosen(null)
+        }}
       >
         {days.map((item, index) => (
           <li key={item.day}>
@@ -65,7 +89,6 @@ export function HistoryStrip({ days, name }: { days: HistoryDay[]; name: string 
               aria-label={item.label}
               title={item.label}
               data-day={barState(item.share)}
-              onPointerEnter={() => setChosen(index)}
               onFocus={() => setChosen(index)}
               onClick={() => setChosen(index)}
             >

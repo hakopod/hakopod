@@ -1,4 +1,4 @@
-import { useReducer, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { message } from '../lib/api'
@@ -13,6 +13,8 @@ import {
   checkFormReducer,
   checkName,
   completeAddress,
+  cut,
+  every,
   periodPresets,
   saveProblem,
   testKey,
@@ -123,14 +125,31 @@ function CheckEditor({
   const [form, dispatch] = useReducer(checkFormReducer, undefined, () => checkForm(check, url))
   // Background refreshes must not move the revision this edit started from.
   const [revision, setRevision] = useState(check?.revision || 0)
-  const [enabled] = useState(check?.enabled ?? true)
-  const [submitted, setSubmitted] = useState(false)
+  // A test looks only at the fields it uses; saving looks at all of them.
+  const [attempt, setAttempt] = useState<{ for: 'test' | 'save' } | null>(null)
+  const flow = useRef<HTMLFormElement>(null)
   const [created, setCreated] = useOneTimeSecret<{ id: string; name: string; address: string }>()
   const testing = useRef<AbortController | null>(null)
   const search = { project, environment }
-  const problems = submitted ? checkFormProblems(form, kind) : {}
+  const all = checkFormProblems(form, kind)
+  const tested = { url: all.url, exact: all.exact }
+  const problems = !attempt ? {} : attempt.for === 'save' ? all : tested
+
+  // Every refused attempt leads to the first wrong field, even inside closed options.
+  useEffect(() => {
+    if (!attempt) return
+    const field = flow.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    const options = field?.closest('details')
+    if (options) options.open = true
+    field?.focus()
+  }, [attempt])
 
   async function test() {
+    if (form.saving || form.test.state === 'busy') return
+    if (tested.url || tested.exact) {
+      setAttempt({ for: 'test' })
+      return
+    }
     const key = testKey(form)
     testing.current?.abort()
     const controller = new AbortController()
@@ -154,8 +173,10 @@ function CheckEditor({
   async function save(event: FormEvent) {
     event.preventDefault()
     if (form.saving) return
-    setSubmitted(true)
-    if (Object.keys(checkFormProblems(form, kind)).length) return
+    if (Object.keys(all).length) {
+      setAttempt({ for: 'save' })
+      return
+    }
     dispatch({ type: 'save' })
     const fields = checkFields(form, kind)
     try {
@@ -163,7 +184,7 @@ function CheckEditor({
         await unwrap(
           client.PUT('/site-checks/{id}', {
             params: { path: { id: check.id } },
-            body: { ...fields, enabled, expected_revision: revision },
+            body: { ...fields, enabled: check.enabled, expected_revision: revision },
           }),
         )
         void cache.invalidateQueries({ queryKey: ['site-checks'] })
@@ -179,12 +200,15 @@ function CheckEditor({
       if (result.check_in_url) setCreated({ id, name, address: result.check_in_url })
       else void navigate({ to: '/checks/$checkId', params: { checkId: id }, search })
     } catch (cause) {
-      const problem = await saveProblem(cause, revision, async () =>
-        check
-          ? (await unwrap(client.GET('/site-checks/{id}', { params: { path: { id: check.id } } })))
-              .check.revision
-          : revision,
-      )
+      const problem = await saveProblem(cause, revision, async () => {
+        if (!check) return revision
+        const latest = await unwrap(
+          client.GET('/site-checks/{id}', { params: { path: { id: check.id } } }),
+        )
+        // The switch is not part of this form, so the next save keeps its latest position.
+        cache.setQueryData(['site-check', check.id], latest)
+        return latest.check.revision
+      })
       setRevision(problem.revision)
       dispatch({ type: 'failed', error: problem.error })
     }
@@ -216,7 +240,8 @@ function CheckEditor({
       breadcrumbs={[]}
     >
       <form
-        className="settings-task-form min-w-0"
+        ref={flow}
+        className="check-flow settings-task-form min-w-0"
         noValidate
         onSubmit={(event) => void save(event)}
       >
@@ -293,11 +318,10 @@ export function SiteCheckFields({
       Name
       <Input
         value={checkName(form)}
-        maxLength={80}
         autoComplete="off"
         disabled={busy}
         error={problems.name}
-        onChange={(event) => change({ name: event.target.value })}
+        onChange={(event) => change({ name: cut(event.target.value, 80) })}
       />
     </label>
   )
@@ -375,11 +399,8 @@ export function SiteCheckFields({
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <Button
             type="button"
-            disabled={
-              busy ||
-              form.test.state === 'busy' ||
-              Boolean(checkFormProblems(form, 'http').url || checkFormProblems(form, 'http').exact)
-            }
+            disabled={busy}
+            aria-disabled={form.test.state === 'busy' || undefined}
             onClick={onTest}
           >
             {form.test.state === 'busy' ? 'Testing…' : 'Test now'}
@@ -430,9 +451,7 @@ export function SiteCheckFields({
               disabled={busy}
               onValueChange={(interval) => change({ interval })}
               options={withCurrent(form.interval, [60, 300, 900, 3600], (value) =>
-                value === 3600
-                  ? 'Every hour'
-                  : `Every ${value === 60 ? 'minute' : `${value / 60} minutes`}`,
+                every(value).replace('e', 'E'),
               )}
             />
           </label>
@@ -475,6 +494,8 @@ function Duration({
   disabled?: boolean
   onChange: (value: CheckForm['every']) => void
 }) {
+  // The API accepts seconds. They are offered only where a saved value needs them.
+  const [odd] = useState(value.unit === 'second')
   return (
     <div className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-1">
       <label>
@@ -497,7 +518,7 @@ function Duration({
           value={value.unit}
           disabled={disabled}
           onValueChange={(unit) => onChange({ ...value, unit: unit as Unit })}
-          options={units.map((unit) => ({
+          options={(odd ? (['second', ...units] as Unit[]) : units).map((unit) => ({
             value: unit,
             label: `${unit[0].toUpperCase()}${unit.slice(1)}s`,
           }))}

@@ -59,7 +59,9 @@ export function StatusPageRows({ pages, scope }: { pages: StatusPage[]; scope: C
             page.published ? (
               <ExternalEndpoint url={page.url} label={page.title} />
             ) : (
-              <span className="check-target">{page.url.replace(/^https?:\/\//, '')}</span>
+              <span className="check-target" title={page.url}>
+                {page.url.replace(/^https?:\/\//, '')}
+              </span>
             )
           }
           status={page.published ? 'Published' : 'Not published'}
