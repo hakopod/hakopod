@@ -50,7 +50,7 @@ const check = (id: string, patch: Partial<Check>): Check => ({
   last_error: '',
   certificate_expires_at: ago(-41 * 86400),
   next_check_at: ago(-50),
-  uptime_30d: 99.982,
+  uptime_30d: 99.98,
   created_at: ago(100 * 86400),
   updated_at: ago(130),
   can_manage: scenario !== 'readonly',
@@ -70,7 +70,7 @@ const checks: Check[] =
           last_ok_at: ago(1980),
           last_status_code: 502,
           last_latency_ms: 88,
-          last_error: 'Answered 502, expected 200-399.',
+          last_error: 'The site answered with status 502.',
           uptime_30d: 97.41,
         }),
         check('check-pending', {
@@ -83,6 +83,22 @@ const checks: Check[] =
           next_check_at: null,
           certificate_expires_at: null,
           uptime_30d: null,
+          last_status_code: 0,
+          last_latency_ms: 0,
+        }),
+        // Called before, then resumed. Its period does not fit a whole minute.
+        check('check-resumed', {
+          kind: 'job',
+          name: 'Search index rebuild',
+          url: '',
+          status: 'pending',
+          period_seconds: 301,
+          grace_seconds: 90,
+          last_checked_at: ago(7200),
+          last_ok_at: ago(7200),
+          next_check_at: ago(-380),
+          certificate_expires_at: null,
+          uptime_30d: 99,
           last_status_code: 0,
           last_latency_ms: 0,
         }),
@@ -111,7 +127,7 @@ const checks: Check[] =
         }),
       ]
 const outages: Schemas['SiteCheckOutage'][] = [
-  { started_at: ago(1800), ended_at: null, reason: 'Answered 502, expected 200-399.' },
+  { started_at: ago(1800), ended_at: null, reason: 'The site answered with status 502.' },
   {
     started_at: ago(6 * 86400),
     ended_at: ago(6 * 86400 - 5400),
@@ -128,10 +144,19 @@ const days: Schemas['SiteCheckDay'][] = Array.from({ length: 90 }, (_, index) =>
   .filter((back) => back < 60 || back > 66)
   .map((back) => ({
     day: day(back),
+    // The API measures time, so this is not the share of looks.
+    uptime: back === 6 ? 76.38 : back === 31 ? 99.72 : back === 0 ? 95.9 : 100,
     successes: back === 6 ? 1100 : back === 31 ? 1436 : back === 0 ? 700 : 1440,
     failures: back === 6 ? 340 : back === 31 ? 4 : back === 0 ? 30 : 0,
     average_latency_ms: 180 + (back % 7) * 9,
   }))
+const jobDays: Schemas['SiteCheckDay'][] = days.map(({ day }, index) => ({
+  day,
+  uptime: index === 70 ? 96 : 100,
+  successes: index === 70 ? 23 : 24,
+  failures: index === 70 ? 1 : 0,
+  average_latency_ms: 0,
+}))
 const page = (id: string, patch: Partial<Schemas['StatusPage']>): Schemas['StatusPage'] => ({
   id,
   ...scope,
@@ -164,10 +189,7 @@ const pages =
           url: `${location.origin}/status/shop-internal`,
         }),
       ]
-const publicDays = days.map((item) => ({
-  day: item.day,
-  uptime: (item.successes / (item.successes + item.failures)) * 100,
-}))
+const publicDays = days.map(({ day, uptime }) => ({ day, uptime: uptime! }))
 const good = publicDays.map((item) => ({ ...item, uptime: 100 }))
 const publicPage = (status: 'up' | 'down' | 'unknown'): Schemas['PublicStatusPage'] => ({
   title: 'Shop status',
@@ -177,6 +199,7 @@ const publicPage = (status: 'up' | 'down' | 'unknown'): Schemas['PublicStatusPag
   checks: [
     {
       label: 'Website',
+      kind: 'http',
       status: status === 'unknown' ? 'unknown' : 'up',
       uptime_90d: status === 'unknown' ? null : 100,
       days: status === 'unknown' ? [] : good,
@@ -184,12 +207,22 @@ const publicPage = (status: 'up' | 'down' | 'unknown'): Schemas['PublicStatusPag
     },
     {
       label: 'Payments',
+      kind: 'http',
       status,
       uptime_90d: status === 'unknown' ? 98.77 : 99.71,
       days: publicDays,
       outages: outages
         .filter((item) => status === 'down' || item.ended_at)
         .map(({ started_at, ended_at }) => ({ started_at, ended_at })),
+    },
+    {
+      label: 'Nightly invoices',
+      kind: 'job',
+      status: status === 'unknown' ? 'unknown' : 'up',
+      uptime_90d: status === 'unknown' ? null : 99,
+      days:
+        status === 'unknown' ? [] : jobDays.map(({ day, uptime }) => ({ day, uptime: uptime! })),
+      outages: [],
     },
   ],
 })
@@ -204,7 +237,7 @@ const alarm = (id: string, patch: object) => ({
   application_id: '',
   service: '',
   status: 'active',
-  summary: 'Answered 502, expected 200-399.',
+  summary: 'The site answered with status 502.',
   first_observed_at: ago(1980),
   fired_at: ago(1800),
   recovered_at: null,
@@ -361,7 +394,7 @@ function answer(
             ok: false,
             status_code: 502,
             latency_ms: 91,
-            error: 'Answered 502, expected 200-399.',
+            error: 'The site answered with status 502.',
             certificate_expires_at: null,
           }
         : {
@@ -407,7 +440,12 @@ function answer(
     if (method === 'GET')
       return {
         data: target.last_checked_at
-          ? { check: target, days, outages: target.status === 'down' ? outages : outages.slice(1) }
+          ? {
+              check: target,
+              days: target.kind === 'job' ? jobDays : days,
+              outages:
+                target.kind === 'job' ? [] : target.status === 'down' ? outages : outages.slice(1),
+            }
           : { check: target, days: [], outages: [] },
       }
     if (method === 'PUT') {
@@ -546,7 +584,7 @@ const button = (label: string) =>
 if (act === 'test') (await button('Test now')).click()
 if (act === 'job') {
   const input = await until(() =>
-    document.querySelector<HTMLInputElement>('form input[maxlength="80"]'),
+    document.querySelector<HTMLInputElement>('.check-flow .hako-form-section input'),
   )
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
     input,

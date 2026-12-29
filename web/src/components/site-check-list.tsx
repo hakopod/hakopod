@@ -6,7 +6,8 @@ import {
   downFirst,
   failing,
   lastLook,
-  share,
+  shareSentence,
+  stateCounts,
   useSiteChecks,
   watches,
   type CheckScope,
@@ -61,6 +62,8 @@ export function SiteChecks({ scope, tab }: { scope: CheckScope; tab?: 'status-pa
             key={label}
             to="/checks"
             search={{ ...scope, tab: value }}
+            // Both tabs share a path, and the first one is only the absence of "tab".
+            activeOptions={{ exact: true, includeSearch: true, explicitUndefined: true }}
             className={`tab-trigger ${tab === value ? 'selected' : ''}`}
             data-state={tab === value ? 'active' : 'inactive'}
             aria-current={tab === value ? 'page' : undefined}
@@ -147,16 +150,14 @@ export function SiteCheckRows({
         action={canManage && <AddCheck scope={scope} />}
       />
     )
-  const count = (status: SiteCheck['status']) =>
-    checks.filter((item) => item.status === status).length
   return (
     <>
       <p className="db-list-summary" role="status">
         <span>
-          {checks.length} {checks.length === 1 ? 'check' : 'checks'}
+          {checks.length} {checks.length === 1 ? 'check' : 'checks'}:{' '}
+          {stateCounts(checks).join(', ')}
         </span>
-        {count('down') > 0 && <span>{count('down')} down</span>}
-        <span>{count('up')} working</span>
+        <span>Shares cover the last 30 days.</span>
         {checks.length >= limit && <span>This environment has reached its limit of {limit}.</span>}
       </p>
       <ResourceRows label="Site checks" className="check-rows">
@@ -186,11 +187,7 @@ export function SiteCheckRows({
             status={<CheckState status={check.status} />}
             meta={
               <>
-                <span>
-                  {check.uptime_30d === null
-                    ? 'No results yet'
-                    : `${share(check.uptime_30d)} in 30 days`}
-                </span>
+                <span>{shareSentence(check.kind, check.uptime_30d)}</span>
                 <span>{lastLook(check)}</span>
               </>
             }

@@ -1,6 +1,6 @@
 /* Site checks: list rows, the 90-day strip, and the public status page. */
 .check-rows {
-  --resource-row-meta: 176px;
+  --resource-row-meta: 208px;
 }
 .check-rows .resource-row-meta > span {
   @apply block;
@@ -48,18 +48,27 @@
   @apply grid min-w-0 gap-1;
 }
 .history-strip > ul {
-  @apply m-0 grid list-none gap-px p-0;
-  @variant sm {
-    @apply gap-0.5;
-  }
+  @apply m-0 grid list-none p-0;
   grid-template-columns: repeat(90, minmax(0, 1fr));
   height: 36px;
+  /* Dragging sideways picks a day; dragging up or down still scrolls the page. */
+  touch-action: pan-y;
+}
+@media (pointer: coarse) {
+  .history-strip > ul {
+    height: 44px;
+  }
 }
 .history-strip li {
   @apply min-w-0;
 }
 .history-strip button {
   @apply flex h-full min-h-0 w-full min-w-0 cursor-default items-end border-0 bg-transparent p-0;
+  /* The space between bars belongs to a bar, so no spot of the strip is dead. */
+  padding-inline: 0.5px;
+  @variant sm {
+    padding-inline: 1px;
+  }
 }
 .history-strip button > span {
   @apply block w-full;
@@ -98,6 +107,21 @@
 @media (forced-colors: active) {
   .history-strip button > span {
     forced-color-adjust: none;
+  }
+}
+
+.check-flow .button[aria-disabled='true'],
+.check-workspace .button[aria-disabled='true'] {
+  @apply cursor-default border-border;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+@media (max-width: 639px) {
+  .hako-form-page .check-flow .deploy-footer-actions {
+    @apply grid w-full grid-flow-row grid-cols-1;
+  }
+  .hako-form-page .check-flow .deploy-footer-actions > .button {
+    @apply h-auto min-h-11 w-full whitespace-normal;
   }
 }
 
@@ -151,7 +175,7 @@
   border-top: 1px solid var(--hairline);
 }
 .public-status-check {
-  @apply flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1;
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1;
 }
 .public-status h2 {
   font-size: 16px;

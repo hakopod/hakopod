@@ -13,7 +13,7 @@ import {
   lastLook,
   lengthOf,
   outageLength,
-  share,
+  shareSentence,
   stateSentence,
   switched,
   useSiteCheck,
@@ -42,6 +42,13 @@ import { ReviewFacts } from './task-review'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { RowActions } from './ui/row-actions'
+
+const actionsID = 'site-check-actions'
+/** Both dialogs open from the menu, which no longer exists when they close. */
+const focusActions = (event: Event) => {
+  event.preventDefault()
+  document.getElementById(actionsID)?.focus()
+}
 
 export function SiteCheckDetail({ id }: { id: string }) {
   const query = useSiteCheck(id)
@@ -129,10 +136,15 @@ export function SiteCheckDetail({ id }: { id: string }) {
                 Edit
               </Link>
             </Button>
-            <Button disabled={busy} aria-busy={busy || undefined} onClick={() => void toggle()}>
+            <Button
+              aria-disabled={busy || undefined}
+              aria-busy={busy || undefined}
+              onClick={() => void toggle()}
+            >
               {check.enabled ? 'Pause' : 'Resume'}
             </Button>
             <RowActions
+              id={actionsID}
               label={check.name}
               actions={[
                 ...(check.kind === 'job'
@@ -174,7 +186,7 @@ export function SiteCheckReport({ detail }: { detail: components['schemas']['Sit
     : check.next_check_at
       ? ahead(check.next_check_at)
       : job
-        ? 'After the first call'
+        ? `After the ${check.last_checked_at ? 'next' : 'first'} call`
         : 'Soon'
   return (
     <div className="app-workspace-overview pt-4">
@@ -186,7 +198,7 @@ export function SiteCheckReport({ detail }: { detail: components['schemas']['Sit
         <ReviewFacts
           label="Facts"
           items={[
-            ['Worked in the last 30 days', share(check.uptime_30d)],
+            ['Last 30 days', shareSentence(check.kind, check.uptime_30d)],
             [
               job ? 'Last call' : 'Last look',
               <span title={timestamp(check.last_checked_at)}>{lastLook(check)}</span>,
@@ -210,7 +222,7 @@ export function SiteCheckReport({ detail }: { detail: components['schemas']['Sit
         </div>
         <HistoryStrip
           name={check.name}
-          days={historyDays(checkDays(days), new Date().toISOString())}
+          days={historyDays(check.kind, checkDays(check.kind, days), new Date().toISOString())}
         />
       </section>
       <section className="app-workspace-section" aria-labelledby="check-outages-heading">
@@ -267,6 +279,7 @@ function DeleteCheck({ check, onClose }: { check: SiteCheck; onClose: () => void
     <Dialog
       open
       className={focusedDialog}
+      onCloseAutoFocus={focusActions}
       onOpenChange={(open) => !open && !busy && onClose()}
       title={`Delete ${check.name}?`}
       description="This cannot be undone."
@@ -322,6 +335,7 @@ function ReplaceAddress({ check, onClose }: { check: SiteCheck; onClose: () => v
     <Dialog
       open
       className={focusedDialog}
+      onCloseAutoFocus={focusActions}
       onOpenChange={(open) => {
         if (open || busy) return
         if (address) setClosing(true)
@@ -337,7 +351,8 @@ function ReplaceAddress({ check, onClose }: { check: SiteCheck; onClose: () => v
           <OneTimeAddress name={check.name} address={address} />
         ) : (
           <p>
-            Until you put the new address into the job, its calls are refused and it counts as late.
+            Until you put the new address into the job, its calls are refused
+            {check.enabled && check.last_checked_at ? ' and it soon counts as late' : ''}.
           </p>
         )}
         {error && <RequestError error={error} />}

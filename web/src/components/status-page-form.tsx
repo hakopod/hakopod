@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { message } from '../lib/api'
@@ -7,6 +7,7 @@ import { projectRouteScopeMatches } from '../lib/projects'
 import { useResourceScope, useScope } from '../lib/scope'
 import {
   canManageChecks,
+  cut,
   moved,
   saveProblem,
   slugProblem,
@@ -156,7 +157,7 @@ function StatusPageEditor({ scope, page }: { scope: CheckScope; page?: StatusPag
   return (
     <FormPage title={page ? page.title : 'Add a status page'} breadcrumbs={[]}>
       <form
-        className="settings-task-form min-w-0"
+        className="check-flow settings-task-form min-w-0"
         noValidate
         onSubmit={(event) => void save(event)}
       >
@@ -168,6 +169,7 @@ function StatusPageEditor({ scope, page }: { scope: CheckScope; page?: StatusPag
           problems={submitted ? problems : {}}
           disabled={state === 'saving' || page?.can_manage === false}
           restricted={page?.network_restricted}
+          wasPublished={page?.published}
           onChange={(fields) => {
             if (fields.slug !== undefined) setSlugTyped(true)
             setState('')
@@ -241,6 +243,7 @@ export function StatusPageFields({
   problems,
   disabled,
   restricted,
+  wasPublished = false,
   onChange,
 }: {
   draft: StatusPageDraft
@@ -249,17 +252,50 @@ export function StatusPageFields({
   loadError?: string
   problems: Partial<ReturnType<typeof statusPageProblems>>
   disabled?: boolean
+  /** Unknown until a page is saved. */
   restricted?: boolean
+  wasPublished?: boolean
   onChange: (fields: Partial<StatusPageDraft>) => void
 }) {
   const [announcement, setAnnouncement] = useState('')
   const rest = (available || []).filter(
     (check) => !draft.checks.some((item) => item.check_id === check.id),
   )
+  const status = useRef<HTMLSpanElement>(null)
+  // Moving or removing a row drops focus, so it is placed again once the new order is rendered.
+  const focusNext = useRef<{ id?: string; action: string } | null>(null)
+  useEffect(() => {
+    const next = focusNext.current
+    if (!next) return
+    focusNext.current = null
+    const section = status.current?.parentElement
+    const row = [...(section?.querySelectorAll('li') || [])].find(
+      (item) => item.dataset.check === next.id,
+    )
+    const controls = [
+      row?.querySelector<HTMLElement>(`[data-action="${next.action}"]:not(:disabled)`),
+      row?.querySelector<HTMLElement>('[data-action]:not(:disabled)'),
+      section?.querySelector<HTMLElement>('[role="combobox"]:not(:disabled)'),
+    ]
+    controls.find(Boolean)?.focus()
+  }, [draft.checks])
   const move = (from: number, to: number) => {
+    const { check_id: id, label } = draft.checks[from]
+    focusNext.current = { id, action: to < from ? 'up' : 'down' }
     onChange({ checks: moved(draft.checks, from, to) })
-    setAnnouncement(`${draft.checks[from].label} is now number ${to + 1}.`)
+    setAnnouncement(`${label} is now number ${to + 1} of ${draft.checks.length}.`)
   }
+  const remove = (index: number) => {
+    const next = draft.checks[index + 1] || draft.checks[index - 1]
+    focusNext.current = { id: next?.check_id, action: 'remove' }
+    onChange({ checks: draft.checks.filter((_, position) => position !== index) })
+    setAnnouncement(`${draft.checks[index].label} is no longer on this page.`)
+  }
+  const visibility = !draft.published
+    ? 'The address answers "This page does not exist."'
+    : restricted
+      ? 'Only visitors from the listed networks can open the page. They do not sign in.'
+      : `Anyone ${restricted === undefined ? 'who can reach this installation' : 'with the address'} can open the page without signing in.`
   return (
     <>
       {restricted && (
@@ -273,11 +309,10 @@ export function StatusPageFields({
           Title
           <Input
             value={draft.title}
-            maxLength={80}
             autoComplete="off"
             disabled={disabled}
             error={problems.title}
-            onChange={(event) => onChange({ title: event.target.value })}
+            onChange={(event) => onChange({ title: cut(event.target.value, 80) })}
           />
         </label>
         <label>
@@ -302,9 +337,8 @@ export function StatusPageFields({
           <Textarea
             rows={3}
             value={draft.message}
-            maxLength={1000}
             disabled={disabled}
-            onChange={(event) => onChange({ message: event.target.value })}
+            onChange={(event) => onChange({ message: cut(event.target.value, 1000) })}
           />
         </label>
       </FormSection>
@@ -319,22 +353,23 @@ export function StatusPageFields({
             {draft.checks.map((item, index) => {
               const check = available?.find((entry) => entry.id === item.check_id)
               return (
-                <li key={item.check_id}>
+                <li key={item.check_id} data-check={item.check_id}>
                   <label>
                     Public label{check && ` for ${check.name}`}
                     <Input
                       value={item.label}
-                      maxLength={80}
                       autoComplete="off"
                       disabled={disabled}
                       error={item.label.trim() ? undefined : problems.labels}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const label = cut(event.target.value, 80)
+                        setAnnouncement('')
                         onChange({
                           checks: draft.checks.map((entry) =>
-                            entry === item ? { ...entry, label: event.target.value } : entry,
+                            entry === item ? { ...entry, label } : entry,
                           ),
                         })
-                      }
+                      }}
                     />
                   </label>
                   <div className="status-page-check-actions">
@@ -343,6 +378,7 @@ export function StatusPageFields({
                       size="sm"
                       variant="ghost"
                       disabled={disabled || index === 0}
+                      data-action="up"
                       aria-label={`Move ${item.label} up`}
                       onClick={() => move(index, index - 1)}
                     >
@@ -353,6 +389,7 @@ export function StatusPageFields({
                       size="sm"
                       variant="ghost"
                       disabled={disabled || index === draft.checks.length - 1}
+                      data-action="down"
                       aria-label={`Move ${item.label} down`}
                       onClick={() => move(index, index + 1)}
                     >
@@ -363,10 +400,9 @@ export function StatusPageFields({
                       size="sm"
                       variant="ghost"
                       disabled={disabled}
+                      data-action="remove"
                       aria-label={`Remove ${item.label} from this page`}
-                      onClick={() =>
-                        onChange({ checks: draft.checks.filter((entry) => entry !== item) })
-                      }
+                      onClick={() => remove(index)}
                     >
                       Remove
                     </Button>
@@ -376,7 +412,7 @@ export function StatusPageFields({
             })}
           </ol>
         )}
-        <span className="sr-only" role="status">
+        <span ref={status} className="sr-only" role="status">
           {announcement}
         </span>
         {loadError ? (
@@ -393,13 +429,15 @@ export function StatusPageFields({
             <SelectField
               label="Add a check"
               value=""
-              disabled={disabled || !rest.length}
+              // Stays usable after the last check was added, because it holds the focus then.
+              disabled={disabled || !available}
               onValueChange={(id) => {
                 const check = rest.find((item) => item.id === id)
-                if (check)
-                  onChange({
-                    checks: [...draft.checks, { check_id: check.id, label: check.name }],
-                  })
+                if (!check) return
+                // The list of checks to add disappears with the last free place.
+                if (draft.checks.length === 19) focusNext.current = { id, action: 'up' }
+                onChange({ checks: [...draft.checks, { check_id: check.id, label: check.name }] })
+                setAnnouncement(`${check.name} is now on this page.`)
               }}
               options={[
                 {
@@ -427,9 +465,9 @@ export function StatusPageFields({
           <span>
             Published
             <small>
-              {draft.published
-                ? 'Anyone with the address can open the page without signing in.'
-                : 'The address answers "This page does not exist."'}
+              {draft.published === wasPublished
+                ? visibility
+                : `After you save, ${visibility[0].toLowerCase()}${visibility.slice(1)}`}
             </small>
           </span>
         </label>

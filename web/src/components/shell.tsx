@@ -42,6 +42,7 @@ import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { SelectField } from './ui/select'
 import { Tooltip } from './ui/surfaces'
+import { MainNavigation } from './main-navigation'
 import { ParentBackLink } from './parent-navigation'
 import { Bot, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Copy, Empty, ErrorState, Loading, Note, RequestError } from './shared'
@@ -56,13 +57,6 @@ const WorkspaceGuidance = lazy(() => import('./workspace-guidance'))
 const AppearanceSettings = lazy(() =>
   import('./appearance-settings').then((module) => ({ default: module.AppearanceSettings })),
 )
-
-function revealNavigationItem(nav: HTMLElement, item: HTMLElement) {
-  const bounds = nav.getBoundingClientRect()
-  const rect = item.getBoundingClientRect()
-  if (rect.left < bounds.left + 4) nav.scrollLeft -= bounds.left + 4 - rect.left
-  if (rect.right > bounds.right - 4) nav.scrollLeft += rect.right - bounds.right + 4
-}
 
 export function DashboardShell({ children }: { children: ReactNode }) {
   useEditionAuth()
@@ -304,30 +298,6 @@ function Workspace({
   const [preferencesOpen, setPreferencesOpen] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
   const navigationTrigger = useRef<HTMLButtonElement>(null)
-  const desktopNavigation = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const nav = desktopNavigation.current
-    if (!nav) return
-    const revealActive = () => {
-      const active = nav.querySelector<HTMLElement>('[data-active]')
-      if (!active) return
-      revealNavigationItem(nav, active)
-    }
-    const resize = new ResizeObserver(revealActive)
-    const observeLinks = () => {
-      resize.disconnect()
-      resize.observe(nav)
-      nav.querySelectorAll('a').forEach((link) => resize.observe(link))
-      revealActive()
-    }
-    const changes = new MutationObserver(observeLinks)
-    changes.observe(nav, { childList: true, subtree: true })
-    observeLinks()
-    return () => {
-      resize.disconnect()
-      changes.disconnect()
-    }
-  }, [location.pathname])
   const accountTrigger = useRef<HTMLButtonElement>(null)
   const environmentTrigger = useRef<HTMLButtonElement>(null)
   const [sessionError, setSessionError] = useState('')
@@ -441,7 +411,7 @@ function Workspace({
     { to: '/models', search: { project, environment }, icon: 'cpu', label: 'Models' },
     { to: '/networks', icon: 'network', label: 'Networks' },
     { to: '/requests', icon: 'activity', label: 'Requests' },
-    { to: '/checks', search: { project, environment }, icon: 'check', label: 'Site checks' },
+    { to: '/checks', search: { project, environment }, icon: 'check', label: 'Checks' },
     { to: '/infrastructure', icon: 'server', label: 'Infrastructure' },
     ...(identity.admin ? [{ to: '/approvals', icon: 'shield', label: 'Approvals' }] : []),
     ...(identity.can_manage_backups || identity.admin
@@ -473,31 +443,36 @@ function Workspace({
       setSessionError(message(error))
     }
   }
-  const links = (mobile = false) =>
-    navigation
-      .filter(
-        ({ to }) =>
-          dashboardEdition.navigation(to, features) &&
-          (scopedNavigation || to === dashboardEdition.home || to === '/settings'),
-      )
-      .map(({ to, search, icon, label }) => (
-        <Link
-          key={to}
-          to={to}
-          search={search}
-          className="hako-nav-link interactive"
-          aria-label={label}
-          title={label}
-          data-active={isActive(to) || undefined}
-          aria-current={isActive(to) ? 'page' : undefined}
-          onClick={() => setMobileOpen(false)}
-        >
-          {mobile && <Icon name={icon} size={18} />}
-          <span>{label}</span>
-          {to === '/approvals' && <PendingApprovals />}
-          {dashboardEdition.cloud && <Brackets />}
-        </Link>
-      ))
+  const pages = navigation
+    .filter(
+      ({ to }) =>
+        dashboardEdition.navigation(to, features) &&
+        (scopedNavigation || to === dashboardEdition.home || to === '/settings'),
+    )
+    .map((item) => ({
+      ...item,
+      active: isActive(item.to),
+      badge: item.to === '/approvals' ? <PendingApprovals /> : undefined,
+    }))
+  const links = () =>
+    pages.map(({ to, search, icon, label, active, badge }) => (
+      <Link
+        key={to}
+        to={to}
+        search={search}
+        className="hako-nav-link interactive"
+        aria-label={label}
+        title={label}
+        data-active={active || undefined}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => setMobileOpen(false)}
+      >
+        <Icon name={icon} size={18} />
+        <span>{label}</span>
+        {badge}
+        {dashboardEdition.cloud && <Brackets />}
+      </Link>
+    ))
   return (
     <ScopeContext.Provider value={{ project, environment, identity, can, syncScope }}>
       <a href="#main-content" className="skip-link">
@@ -514,7 +489,7 @@ function Workspace({
                 {sidebarCollapsed ? <Logo size={24} /> : <Brand />}
               </Link>
             </div>
-            <nav id="cloud-sidebar-navigation" aria-label="Cloud main navigation">{links(true)}</nav>
+            <nav id="cloud-sidebar-navigation" aria-label="Cloud main navigation">{links()}</nav>
             <div className="hako-cloud-sidebar-bottom">
               <Button variant="ghost" onClick={toggleTheme}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</Button>
               <Button variant="ghost" onClick={() => setPreferencesOpen(true)}>Appearance</Button>
@@ -624,17 +599,7 @@ function Workspace({
               </>
             )}
           </div>
-          <nav
-            className="hako-global-nav"
-            aria-label="Main navigation"
-            ref={desktopNavigation}
-            onFocusCapture={(event) => {
-              const link = (event.target as HTMLElement).closest('a')
-              if (link) revealNavigationItem(event.currentTarget, link)
-            }}
-          >
-            {links()}
-          </nav>
+          <MainNavigation pages={pages} />
           <div className="hako-header-tools">
             {!dashboardEdition.cloud && <InstallationUpdateNotice />}
             <Tooltip content="Quick navigation · ⌘ K">
@@ -803,10 +768,10 @@ function Workspace({
             if (navigationTrigger.current?.getClientRects().length)
               navigationTrigger.current.focus()
             else {
+              const nav = document.querySelector('.hako-global-nav')
               const link =
-                desktopNavigation.current?.querySelector<HTMLAnchorElement>(
-                  'a[aria-current="page"]',
-                ) || desktopNavigation.current?.querySelector<HTMLAnchorElement>('a')
+                nav?.querySelector<HTMLElement>('[data-active]:not([data-overflow])') ||
+                nav?.querySelector<HTMLElement>('a')
               link?.focus()
             }
           }}
@@ -825,7 +790,7 @@ function Workspace({
               className="hako-mobile-links"
               aria-label="Workspace navigation"
             >
-              {links(true)}
+              {links()}
               <Button
                 variant="ghost"
                 onClick={() => {

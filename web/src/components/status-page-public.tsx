@@ -7,7 +7,7 @@ import {
   type PublicStatusPage,
   type PublicStatusResult,
 } from '../lib/public-status'
-import { historyDays, outageLength, share } from '../lib/site-checks'
+import { historyDays, outageLength, shareSentence } from '../lib/site-checks'
 import { HistoryStrip } from './site-check-parts'
 
 const words = {
@@ -74,7 +74,7 @@ function PublicReport({ page }: { page: PublicStatusPage }) {
           <Status tone={words[page.status].tone}>{publicHeadline[page.status]}</Status>
         </p>
         <p className="public-status-time">
-          Checked at <LocalTime value={page.generated_at} />
+          Page updated at <LocalTime value={page.generated_at} />
         </p>
       </header>
       {page.message && <p className="public-status-message">{page.message}</p>}
@@ -87,15 +87,11 @@ function PublicReport({ page }: { page: PublicStatusPage }) {
           </div>
           <HistoryStrip
             name={check.label}
-            days={historyDays(
-              check.days.map((item) => ({ day: item.day, share: item.uptime })),
-              page.generated_at,
-            )}
+            days={historyDays(check.kind, check.days, page.generated_at)}
           />
           <p className="public-status-share">
-            {check.uptime_90d === null
-              ? 'No results yet'
-              : `Worked ${share(check.uptime_90d)} of the time in 90 days`}
+            {shareSentence(check.kind, check.uptime_90d)}
+            {check.uptime_90d !== null && ' in 90 days'}
           </p>
           {check.outages.length > 0 && (
             <>
