@@ -18,6 +18,10 @@ const (
 
 var statusPageSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
 
+// Visitors trust the dashboard's own address, so nobody may use it for a page
+// that looks official.
+var reservedStatusPageSlugs = map[string]bool{"hakopod": true, "status": true, "login": true, "admin": true, "api": true, "support": true, "security": true, "billing": true, "account": true, "help": true, "settings": true}
+
 type StatusPageCheck struct {
 	CheckID string `json:"check_id"`
 	Label   string `json:"label"`
@@ -50,6 +54,8 @@ func (in StatusPageInput) validate() (StatusPageInput, error) {
 	switch {
 	case !statusPageSlug.MatchString(in.Slug):
 		return in, fmt.Errorf("%w: use an address of 3 to 63 lowercase letters, digits and hyphens, without a hyphen at either end", ErrInput)
+	case reservedStatusPageSlugs[in.Slug]:
+		return in, fmt.Errorf("%w: the address %s is reserved for Hakopod; choose a different one", ErrInput, in.Slug)
 	case !validLabel(in.Title, 80):
 		return in, fmt.Errorf("%w: use a title of 1 to 80 characters on one line", ErrInput)
 	case !utf8.ValidString(in.Message) || strings.ContainsRune(in.Message, 0) || utf8.RuneCountInString(in.Message) > 1000:
@@ -258,6 +264,7 @@ type PublicStatusOutage struct {
 
 type PublicStatusCheck struct {
 	Label     string               `json:"label"`
+	Kind      string               `json:"kind"`
 	Status    string               `json:"status"`
 	Uptime90d *float64             `json:"uptime_90d"`
 	Days      []PublicStatusDay    `json:"days"`
@@ -317,6 +324,7 @@ func (s *Store) PublicStatusPage(ctx context.Context, slug string) (PublicStatus
 			rows.Close()
 			return out, err
 		}
+		item.Kind = c.Kind
 		if item.Status = siteCheckStatus(c, out.GeneratedAt); item.Status != "up" && item.Status != "down" {
 			item.Status = "unknown"
 		}
@@ -327,30 +335,30 @@ func (s *Store) PublicStatusPage(ctx context.Context, slug string) (PublicStatus
 		return out, err
 	}
 	out.Status = publicStatus(out.Checks)
-	rows, err = tx.Query(ctx, `SELECT check_id,to_char(day,'YYYY-MM-DD'),successes,failures FROM site_check_days
-		WHERE check_id=ANY($1) AND day>(now() AT TIME ZONE 'UTC')::date-90 AND successes+failures>0 ORDER BY check_id,day LIMIT $2`, ids, statusPageChecks*91)
+	rows, err = tx.Query(ctx, "SELECT check_id,to_char(day,'YYYY-MM-DD'),good,bad FROM (SELECT d.check_id,d.day,"+siteShareCols+` FROM site_check_days d JOIN site_checks c ON c.id=d.check_id
+		WHERE d.check_id=ANY($1) AND d.day>(now() AT TIME ZONE 'UTC')::date-90) days WHERE good+bad>0 ORDER BY check_id,day LIMIT $2`, ids, statusPageChecks*91)
 	if err != nil {
 		return out, err
 	}
-	successes, failures := make([]int64, len(ids)), make([]int64, len(ids))
+	good, bad := make([]int64, len(ids)), make([]int64, len(ids))
 	for rows.Next() {
 		var check string
 		var day PublicStatusDay
-		var ok, bad int64
-		if err = rows.Scan(&check, &day.Day, &ok, &bad); err != nil {
+		var worked, failed int64
+		if err = rows.Scan(&check, &day.Day, &worked, &failed); err != nil {
 			rows.Close()
 			return out, err
 		}
 		i := index[check]
-		day.Uptime = *siteUptime(ok, bad)
-		successes[i], failures[i] = successes[i]+ok, failures[i]+bad
+		day.Uptime = *siteUptime(worked, failed)
+		good[i], bad[i] = good[i]+worked, bad[i]+failed
 		out.Checks[i].Days = append(out.Checks[i].Days, day)
 	}
 	if err = rows.Err(); err != nil {
 		return out, err
 	}
 	for i := range out.Checks {
-		out.Checks[i].Uptime90d = siteUptime(successes[i], failures[i])
+		out.Checks[i].Uptime90d = siteUptime(good[i], bad[i])
 	}
 	rows, err = tx.Query(ctx, `SELECT i.id,o.started_at,o.ended_at FROM unnest($1::text[]) i(id) CROSS JOIN LATERAL (
 		SELECT started_at,ended_at FROM site_check_outages WHERE check_id=i.id AND (ended_at IS NULL OR ended_at>now()-interval '90 days') ORDER BY started_at DESC,id DESC LIMIT 10) o ORDER BY i.id,o.started_at DESC`, ids)

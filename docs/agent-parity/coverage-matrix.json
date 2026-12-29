@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "83c980ae26848a85d39d33bdfd9b3d7bccfa486baa0c0cd992f8c42c3a061574",
+  "contract_sha256": "8d4a3c5b331677aa864af3e65e77ad2e6a72a0aa1d73bd2c3cf996d7763d19f9",
   "contract_operation_count": 448,
   "literal_dashboard_call_count": 484,
   "dashboard_contract_gaps": [],
@@ -1787,7 +1787,7 @@
       "method": "POST",
       "path": "/site-checks",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:175"
+        "web/src/components/site-check-form.tsx:196"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1844,7 +1844,7 @@
       "method": "POST",
       "path": "/status-pages",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:139"
+        "web/src/components/status-page-form.tsx:140"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2702,7 +2702,7 @@
       "method": "DELETE",
       "path": "/site-checks/{id}",
       "dashboard_calls": [
-        "web/src/components/site-check-detail.tsx:255"
+        "web/src/components/site-check-detail.tsx:267"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2714,7 +2714,9 @@
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "site-checks",
+        "resource_parameter": "id"
       },
       "request_media": [],
       "response_media": [
@@ -2726,7 +2728,7 @@
       "method": "DELETE",
       "path": "/status-pages/{id}",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:451"
+        "web/src/components/status-page-form.tsx:489"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2738,7 +2740,9 @@
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "status-pages",
+        "resource_parameter": "id"
       },
       "request_media": [],
       "response_media": [
@@ -3689,7 +3693,7 @@
       "path": "/applications/{id}",
       "dashboard_calls": [
         "web/src/components/backend-certificate-form.tsx:79",
-        "web/src/components/shell.tsx:246",
+        "web/src/components/shell.tsx:240",
         "web/src/components/model-connect.tsx:135",
         "web/src/components/build-form.tsx:114",
         "web/src/components/service-environment-form.tsx:72",
@@ -4217,7 +4221,7 @@
       "method": "GET",
       "path": "/deployments/{id}",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:214",
+        "web/src/components/shell.tsx:208",
         "web/src/components/application-workspace.tsx:70",
         "web/src/components/application-workspace.tsx:270",
         "web/src/components/parent-navigation.tsx:28",
@@ -4445,7 +4449,7 @@
       "method": "GET",
       "path": "/me",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:75"
+        "web/src/components/shell.tsx:69"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5167,11 +5171,11 @@
       "method": "GET",
       "path": "/public/status-pages/{slug}",
       "dashboard_calls": [],
-      "current_interface": "gap: unclassified",
+      "current_interface": "human or protocol prerequisite",
       "policy": {
         "boundary": "none",
         "category": "read",
-        "exposure": "unavailable",
+        "exposure": "prerequisite",
         "permissions": [],
         "prerequisite": "Read the page settings with getStatusPage.",
         "review": "none",
@@ -5418,7 +5422,7 @@
       "method": "GET",
       "path": "/site-checks/{id}",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:184",
+        "web/src/components/site-check-form.tsx:206",
         "web/src/lib/site-checks.ts:49"
       ],
       "current_interface": "generic scoped invocation",
@@ -5431,7 +5435,9 @@
         ],
         "prerequisite": "",
         "review": "none",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "site-checks",
+        "resource_parameter": "id"
       },
       "request_media": [],
       "response_media": [
@@ -5494,7 +5500,7 @@
       "method": "GET",
       "path": "/builds/{id}",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:235",
+        "web/src/components/shell.tsx:229",
         "web/src/routes/builds.$buildId.edit.tsx:17",
         "web/src/routes/builds.$buildId.tsx:62"
       ],
@@ -5520,7 +5526,7 @@
       "method": "GET",
       "path": "/status-pages/{id}",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:146",
+        "web/src/components/status-page-form.tsx:147",
         "web/src/lib/site-checks.ts:67"
       ],
       "current_interface": "generic scoped invocation",
@@ -5533,7 +5539,9 @@
         ],
         "prerequisite": "",
         "review": "none",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "status-pages",
+        "resource_parameter": "id"
       },
       "request_media": [],
       "response_media": [
@@ -10209,7 +10217,7 @@
       "method": "POST",
       "path": "/site-checks/{id}/check-in-url",
       "dashboard_calls": [
-        "web/src/components/site-check-detail.tsx:311"
+        "web/src/components/site-check-detail.tsx:324"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -10223,7 +10231,9 @@
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "site-checks",
+        "resource_parameter": "id"
       },
       "request_media": [],
       "response_media": [
@@ -11162,7 +11172,7 @@
       "method": "POST",
       "path": "/site-checks/test",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:142"
+        "web/src/components/site-check-form.tsx:161"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11453,8 +11463,8 @@
       "method": "PUT",
       "path": "/site-checks/{id}",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:164",
-        "web/src/components/site-check-detail.tsx:77"
+        "web/src/components/site-check-form.tsx:185",
+        "web/src/components/site-check-detail.tsx:84"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11466,7 +11476,9 @@
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "site-checks",
+        "resource_parameter": "id"
       },
       "request_media": [
         "application/json"
@@ -11509,7 +11521,7 @@
       "method": "PUT",
       "path": "/status-pages/{id}",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:130"
+        "web/src/components/status-page-form.tsx:131"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11521,7 +11533,9 @@
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": []
+        "sensitive_fields": [],
+        "resource": "status-pages",
+        "resource_parameter": "id"
       },
       "request_media": [
         "application/json"

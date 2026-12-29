@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -192,7 +193,7 @@ func TestStatusPageHTTPPublishesOnlyLabelsAndStates(t *testing.T) {
 		}
 		return map[string]any{"project": "demo", "environment": "development", "slug": slug, "title": "Acme status", "message": "All times in UTC.", "published": false, "checks": items}
 	}
-	for _, bad := range []map[string]any{page("Acme", shop), page("a", shop), page("-acme", shop), page("acme", shop, shop), page("acme", shop, theirs), page("acme", "missing")} {
+	for _, bad := range []map[string]any{page("Acme", shop), page("a", shop), page("-acme", shop), page("acme", shop, shop), page("acme", shop, theirs), page("acme", "missing"), page("login", shop)} {
 		h.call("POST", "/status-pages", writer, bad, 400)
 	}
 	h.call("POST", "/status-pages", foreign, page("acme", shop), 403)
@@ -209,19 +210,25 @@ func TestStatusPageHTTPPublishesOnlyLabelsAndStates(t *testing.T) {
 	h.call("DELETE", "/status-pages/"+id, foreign, nil, 404)
 	h.raw("GET", "/public/status-pages/acme", "", 404)
 
-	claims, err := h.db.ClaimSiteChecks(ctx, 16)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, claim := range claims {
-		look := store.SiteCheckLook{OK: true, StatusCode: 200, LatencyMS: 20}
-		if claim.ID == shop {
-			look = store.SiteCheckLook{Error: "The connection was refused."}
+	for range 2 { // The second look, a minute later, adds the time between them.
+		claims, err := h.db.ClaimSiteChecks(ctx, 16)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err = h.db.FinishSiteCheckLook(ctx, claim, look, false); err != nil {
+		for _, claim := range claims {
+			look := store.SiteCheckLook{OK: true, StatusCode: 200, LatencyMS: 20}
+			if claim.ID == shop {
+				look = store.SiteCheckLook{Error: "The connection was refused."}
+			}
+			if err = h.db.FinishSiteCheckLook(ctx, claim, look, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err = h.db.Pool.Exec(ctx, "UPDATE site_checks SET next_check_at=now(),last_checked_at=last_checked_at-interval '1 minute'"); err != nil {
 			t.Fatal(err)
 		}
 	}
+	show(t, "site detail", h.raw("GET", "/site-checks/"+api, writer, 200))
 	publish := page("acme", shop, api)
 	delete(publish, "project")
 	delete(publish, "environment")
@@ -238,22 +245,34 @@ func TestStatusPageHTTPPublishesOnlyLabelsAndStates(t *testing.T) {
 	var view struct {
 		Status string
 		Checks []struct {
-			Label, Status string
-			Uptime        *float64 `json:"uptime_90d"`
-			Days          []struct{ Uptime float64 }
-			Outages       []map[string]any
+			Label, Kind, Status string
+			Uptime              *float64 `json:"uptime_90d"`
+			Days                []struct{ Uptime float64 }
+			Outages             []map[string]any
 		}
 	}
-	if err = json.Unmarshal([]byte(public), &view); err != nil {
+	if err := json.Unmarshal([]byte(public), &view); err != nil {
 		t.Fatal(err)
 	}
-	if view.Status != "down" || view.Checks[0].Label != "Shop" || view.Checks[0].Status != "down" || *view.Checks[0].Uptime != 0 || len(view.Checks[0].Days) != 1 || len(view.Checks[0].Outages) != 1 || len(view.Checks[0].Outages[0]) != 2 || view.Checks[1].Status != "up" || !strings.HasSuffix(view.Checks[0].Outages[0]["started_at"].(string), "Z") || *view.Checks[1].Uptime != 100 || len(view.Checks[1].Outages) != 0 {
+	if view.Status != "down" || view.Checks[0].Label != "Shop" || view.Checks[0].Kind != "http" || view.Checks[0].Status != "down" || *view.Checks[0].Uptime != 0 || len(view.Checks[0].Days) != 1 || len(view.Checks[0].Outages) != 1 || len(view.Checks[0].Outages[0]) != 2 || view.Checks[1].Status != "up" || !strings.HasSuffix(view.Checks[0].Outages[0]["started_at"].(string), "Z") || *view.Checks[1].Uptime != 100 || len(view.Checks[1].Outages) != 0 {
 		t.Fatalf("%+v", view)
 	}
 	// Without a recent look nobody knows, and the page says so.
-	if _, err = h.db.Pool.Exec(ctx, "UPDATE site_checks SET last_checked_at=now()-interval '1 day'"); err != nil {
+	if _, err := h.db.Pool.Exec(ctx, "UPDATE site_checks SET last_checked_at=now()-interval '1 day'"); err != nil {
 		t.Fatal(err)
 	}
+	// The page is served from memory for a few seconds, and a change drops it.
+	if h.raw("GET", "/public/status-pages/acme", "", 200) != public {
+		t.Fatal("the page was not cached")
+	}
+	publish["title"], publish["slug"], publish["expected_revision"] = "Acme renamed", "acme-live", 2
+	h.call("PUT", "/status-pages/"+id, writer, publish, 200)
+	h.raw("GET", "/public/status-pages/acme", "", 404)
+	if renamed := h.raw("GET", "/public/status-pages/acme-live", "", 200); !strings.Contains(renamed, "Acme renamed") {
+		t.Fatal(renamed)
+	}
+	publish["slug"], publish["expected_revision"] = "acme", 3
+	h.call("PUT", "/status-pages/"+id, writer, publish, 200)
 	if stale := h.raw("GET", "/public/status-pages/acme", "", 200); strings.Contains(stale, `"up"`) || strings.Contains(stale, `"down"`) {
 		t.Fatal(stale)
 	}
@@ -261,12 +280,77 @@ func TestStatusPageHTTPPublishesOnlyLabelsAndStates(t *testing.T) {
 	if left := h.call("GET", "/status-pages/"+id, writer, nil, 200)["checks"].([]any); len(left) != 1 {
 		t.Fatal(left)
 	}
-	publish["published"], publish["expected_revision"], publish["checks"] = false, 2, []any{}
+	publish["published"], publish["expected_revision"], publish["checks"] = false, 4, []any{}
 	h.call("PUT", "/status-pages/"+id, writer, publish, 200)
 	h.raw("GET", "/public/status-pages/acme", "", 404)
+	publish["published"], publish["expected_revision"] = true, 5
+	h.call("PUT", "/status-pages/"+id, writer, publish, 200)
+	h.raw("GET", "/public/status-pages/acme", "", 200)
 	h.call("DELETE", "/status-pages/"+id, writer, nil, 200)
+	h.raw("GET", "/public/status-pages/acme", "", 404)
 	if items := h.call("GET", "/status-pages?project=demo&environment=development", admin, nil, 200)["items"].([]any); len(items) != 0 {
 		t.Fatal(items)
+	}
+}
+
+// Strangers must not be able to use up what sign-in, the API and jobs need.
+func TestPublicVisitorsNeverLockOutOthers(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	const office = "203.0.113.20"
+	page := map[string]any{"project": "demo", "environment": "development", "slug": "acme", "title": "Acme", "message": "", "published": true, "checks": []any{}}
+	if code, body := h.accessCall("POST", "/api/v1/status-pages", owner, office, page); code != 201 {
+		t.Fatal(code, body)
+	}
+	code, job := h.accessCall("POST", "/api/v1/site-checks", owner, office, map[string]any{"project": "demo", "environment": "development", "kind": "job", "name": "backup"})
+	if code != 201 {
+		t.Fatal(code, job)
+	}
+	address := strings.TrimPrefix(job["check_in_url"].(string), "http://localhost:4173")
+	unknown := "/api/v1/webhooks/check-ins/" + strings.Repeat("0", 64)
+	for i := range 2000 {
+		visitor := fmt.Sprintf("198.18.%d.%d", i/250, i%250+1)
+		for _, c := range []struct {
+			method, path string
+			want         int
+		}{{"GET", "/api/v1/public/status-pages/acme", 200}, {"GET", "/api/v1/public/status-pages/missing", 404}, {"POST", unknown, 404}} {
+			if code, body := h.accessCall(c.method, c.path, "", visitor, nil); code != c.want {
+				t.Fatalf("visitor %d, %s: %d %v", i, c.path, code, body)
+			}
+		}
+	}
+	if code, body := h.accessCall("GET", "/api/v1/auth/status", "", "198.51.100.1", nil); code != 200 {
+		t.Fatal("sign-in is locked out", code, body)
+	}
+	if code, body := h.accessCall("GET", "/api/v1/status-pages?project=demo&environment=development", owner, "198.51.100.2", nil); code != 200 {
+		t.Fatal("the API is locked out", code, body)
+	}
+	// One noisy caller is stopped, but a job behind the same proxy still gets in.
+	const proxy = "198.51.100.3"
+	refused := map[string]bool{}
+	for range 100 {
+		for name, path := range map[string]string{"page": "/api/v1/public/status-pages/missing", "check-in": unknown} {
+			method := map[string]string{"page": "GET", "check-in": "POST"}[name]
+			code, _ := h.accessCall(method, path, "", proxy, nil)
+			refused[name] = refused[name] || code == 429
+		}
+	}
+	if !refused["page"] || !refused["check-in"] {
+		t.Fatal("one caller has no limit", refused)
+	}
+	if code, body := h.accessCall("POST", address, "", proxy, nil); code != 204 {
+		t.Fatal("a job behind the same proxy is locked out", code, body)
+	}
+	if code, _ := h.accessCall("GET", "/api/v1/public/status-pages/acme", "", proxy, nil); code != 200 {
+		t.Fatal("a cached page needs no limit", code)
+	}
+	limited := false
+	for range 100 {
+		code, _ := h.accessCall("POST", address, "", proxy, nil)
+		limited = limited || code == 429
+	}
+	if !limited {
+		t.Fatal("one check has no limit")
 	}
 }
 

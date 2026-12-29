@@ -379,7 +379,7 @@ func preflight(ctx context.Context, r RequestFunc, s Scope, o Operation, p map[s
 		}
 	}
 	if resource == "" { // Collections and named scoped resources need explicit scope on the canonical request.
-		if o.Path == "/applications" || o.Path == "/databases" || o.Path == "/external-databases" || o.Path == "/models" || o.Path == "/managed-platforms" || o.Path == "/builds" || o.Path == "/virtual-networks" || o.Path == "/dns-providers" || o.Path == "/registries" || o.Path == "/secrets" || o.Path == "/alarms" || o.Path == "/alarm-settings" || o.Path == "/requests" || o.Path == "/storage/retained" || o.Path == "/placement/nodes" || o.Path == "/database-placement/nodes" || o.Path == "/actions/capabilities" || o.Path == "/cloud/capabilities" || strings.HasPrefix(o.Path, "/virtual-networks/") || strings.HasPrefix(o.Path, "/registries/") || strings.HasPrefix(o.Path, "/dns-providers/") || strings.HasPrefix(o.Path, "/secrets/") {
+		if o.Path == "/applications" || o.Path == "/databases" || o.Path == "/external-databases" || o.Path == "/models" || o.Path == "/managed-platforms" || o.Path == "/builds" || o.Path == "/virtual-networks" || o.Path == "/dns-providers" || o.Path == "/registries" || o.Path == "/secrets" || o.Path == "/alarms" || o.Path == "/alarm-settings" || o.Path == "/requests" || o.Path == "/storage/retained" || o.Path == "/placement/nodes" || o.Path == "/database-placement/nodes" || o.Path == "/actions/capabilities" || o.Path == "/cloud/capabilities" || o.Path == "/site-checks" || o.Path == "/status-pages" || strings.HasPrefix(o.Path, "/virtual-networks/") || strings.HasPrefix(o.Path, "/registries/") || strings.HasPrefix(o.Path, "/dns-providers/") || strings.HasPrefix(o.Path, "/secrets/") {
 			q.Set("project", s.Project)
 			q.Set("environment", s.Environment)
 		}
@@ -426,6 +426,9 @@ func resourceScope(ctx context.Context, r RequestFunc, s Scope, resource, id str
 	}
 	if app, ok := out["application_id"].(string); ok && resource == "deployments" {
 		return resourceScope(ctx, r, s, "applications", app)
+	}
+	if check, ok := out["check"].(map[string]any); ok && resource == "site-checks" {
+		out = check
 	}
 	if out["project"] != s.Project || out["environment"] != s.Environment {
 		return errors.New("resource is outside the configured scope")

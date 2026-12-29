@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -99,11 +100,13 @@ func (s *Server) updateStatusPage(w http.ResponseWriter, r *http.Request) {
 		failure(w, fmt.Errorf("%w: expected_revision is required", store.ErrInput))
 		return
 	}
+	defer s.statusPages.clear()
 	page, err := s.Store.UpdateStatusPage(r.Context(), who(r), r.PathValue("id"), in.StatusPageInput, *in.ExpectedRevision)
 	s.writeStatusPage(w, r, 200, page, err)
 }
 
 func (s *Server) deleteStatusPage(w http.ResponseWriter, r *http.Request) {
+	defer s.statusPages.clear()
 	if err := s.Store.DeleteStatusPage(r.Context(), who(r), r.PathValue("id")); err != nil {
 		failure(w, err)
 		return
@@ -112,19 +115,36 @@ func (s *Server) deleteStatusPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicStatusPage needs no sign-in, but the installation access policy still
-// applies. Unpublished and missing pages look the same.
+// applies. Unpublished and missing pages look the same, and neither is cached.
 func (s *Server) publicStatusPage(w http.ResponseWriter, r *http.Request) {
-	if !s.rate("status-page:" + requestIP(r)) {
-		w.Header().Set("Retry-After", "5")
-		problem(w, 429, "rate_limit", "too many requests; retry in a few seconds")
-		return
+	slug := r.PathValue("slug")
+	body, generation := s.statusPages.get(slug)
+	if body == nil {
+		if !s.statusPageVisits.allow(requestIP(r)) {
+			w.Header().Set("Retry-After", "5")
+			problem(w, 429, "rate_limit", "too many requests; retry in a few seconds")
+			return
+		}
+		// Visitors who arrive together share one read.
+		out, err, _ := s.statusPageReads.Do(fmt.Sprintf("%d/%s", generation, slug), func() (any, error) {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+			defer cancel()
+			page, err := s.Store.PublicStatusPage(ctx, slug)
+			if err != nil {
+				return nil, err
+			}
+			body, err := json.Marshal(page)
+			if err == nil {
+				s.statusPages.put(slug, body, generation)
+			}
+			return body, err
+		})
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		body = out.([]byte)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	page, err := s.Store.PublicStatusPage(ctx, r.PathValue("slug"))
-	if err != nil {
-		failure(w, err)
-		return
-	}
-	write(w, 200, page)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }

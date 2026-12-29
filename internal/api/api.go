@@ -29,6 +29,7 @@ import (
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/hakopod/hakopod/internal/store"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/singleflight"
 )
 
 type Server struct {
@@ -70,6 +71,11 @@ type Server struct {
 	neonProxyConcurrent              chan struct{}
 	nativeProbes                     chan struct{}
 	siteCheckTests                   chan struct{}
+	siteCheckTesting                 map[string]bool // identities with a running test, under mu
+	jobCalls, unknownCalls           *visitorLimit
+	statusPageVisits                 *visitorLimit
+	statusPages                      statusPageCache
+	statusPageReads                  singleflight.Group
 	// CheckPrivateCIDRs are the private networks site checks may reach on a
 	// self-hosted installation. See ParseCheckPrivateCIDRs.
 	CheckPrivateCIDRs []netip.Prefix
@@ -130,6 +136,8 @@ func (s *Server) Handler() http.Handler {
 	s.neonProxyConcurrent = make(chan struct{}, 32)
 	s.nativeProbes = make(chan struct{}, 1)
 	s.siteCheckTests = make(chan struct{}, siteCheckTests)
+	s.siteCheckTesting = map[string]bool{}
+	s.jobCalls, s.unknownCalls, s.statusPageVisits = newVisitorLimit(4096, 60, 3), newVisitorLimit(4096, 60, 3), newVisitorLimit(4096, 60, 3)
 	s.databaseImports = make(chan struct{}, 2)
 	s.tlsIssuerChanges = make(chan struct{}, 2)
 	s.sessionCalls = make(chan struct{}, 2)
