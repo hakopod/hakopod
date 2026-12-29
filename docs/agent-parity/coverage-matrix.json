@@ -1787,7 +1787,7 @@
       "method": "POST",
       "path": "/site-checks",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:196"
+        "web/src/components/site-check-form.tsx:198"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1844,7 +1844,7 @@
       "method": "POST",
       "path": "/status-pages",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:140"
+        "web/src/components/status-page-form.tsx:142"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2728,7 +2728,7 @@
       "method": "DELETE",
       "path": "/status-pages/{id}",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:489"
+        "web/src/components/status-page-form.tsx:497"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5422,7 +5422,7 @@
       "method": "GET",
       "path": "/site-checks/{id}",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:206",
+        "web/src/components/site-check-form.tsx:208",
         "web/src/lib/site-checks.ts:49"
       ],
       "current_interface": "generic scoped invocation",
@@ -5526,7 +5526,7 @@
       "method": "GET",
       "path": "/status-pages/{id}",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:147",
+        "web/src/components/status-page-form.tsx:151",
         "web/src/lib/site-checks.ts:67"
       ],
       "current_interface": "generic scoped invocation",
@@ -11172,7 +11172,7 @@
       "method": "POST",
       "path": "/site-checks/test",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:161"
+        "web/src/components/site-check-form.tsx:162"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11463,7 +11463,7 @@
       "method": "PUT",
       "path": "/site-checks/{id}",
       "dashboard_calls": [
-        "web/src/components/site-check-form.tsx:185",
+        "web/src/components/site-check-form.tsx:187",
         "web/src/components/site-check-detail.tsx:84"
       ],
       "current_interface": "generic scoped invocation",
@@ -11521,7 +11521,7 @@
       "method": "PUT",
       "path": "/status-pages/{id}",
       "dashboard_calls": [
-        "web/src/components/status-page-form.tsx:131"
+        "web/src/components/status-page-form.tsx:133"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {

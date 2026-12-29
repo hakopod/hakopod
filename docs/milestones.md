@@ -4,6 +4,21 @@ The first milestone's acceptance contract was written before implementation in
 docs/IMPLEMENTATION-CONTRACT.md. Implementation, individual verification and
 the full acceptance gate are recorded separately below.
 
+## Site checks and status pages — 2026-12-30
+
+Hakopod can look at a public URL on a schedule, wait for check-ins from cron
+jobs, raise alarms through the existing notification channels, and publish a
+status page that needs no sign-in. See [site checks](site-checks.md).
+
+Verified locally with the real server, PostgreSQL and public websites: up, down
+and failed name lookups, refused private addresses, job check-ins and failures,
+alarms and recovery, the public page and its check-in address through the built
+dashboard, and that check-in tokens reach no log, audit entry or list response.
+
+Not verified: delivery to a live notification channel, and long-running uptime
+history. Checks run from the Hakopod server, so they cannot report an outage of
+that server or its network.
+
 ## Import a docker run command — 2026-12-30
 
 The Compose import also accepts a pasted `docker run` command. It is parsed as

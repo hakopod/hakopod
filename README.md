@@ -30,7 +30,7 @@ and limits, so check it before relying on one.
 | Sentry | GlitchTip |
 | Google Analytics | Umami |
 | Zapier | n8n |
-| Pingdom, Better Stack | Uptime Kuma |
+| Pingdom, Better Stack | Built-in [site checks](docs/site-checks.md), or Uptime Kuma |
 | Airtable | NocoDB |
 | A shared password manager | Vaultwarden |
 | ChatGPT team seats | Open WebUI with your own model keys |
@@ -45,6 +45,9 @@ and limits, so check it before relying on one.
   what will change. Rollback creates a new, auditable revision.
 - **Bring your Compose file or `docker run` command.** Paste it, review the converted
   configuration and the plan, then deploy.
+- **Know when a site or a job stops.** Look at any public URL on a schedule, have
+  cron jobs check in, get an alarm, and publish a status page. See
+  [site checks](docs/site-checks.md).
 - **Give agents a key, not your cluster.** The CLI and MCP endpoint use scoped,
   short-lived machine keys. CI and agents never need Kubernetes credentials.
 - **Private by default.** Services share a private network; only the ones you
