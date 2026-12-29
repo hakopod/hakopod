@@ -1,0 +1,174 @@
+/* Site checks: list rows, the 90-day strip, and the public status page. */
+.check-rows {
+  --resource-row-meta: 176px;
+}
+.check-rows .resource-row-meta > span {
+  @apply block;
+}
+.check-rows .resource-row-actions {
+  @apply hidden;
+}
+.check-target {
+  @apply min-w-0 max-w-full truncate;
+}
+.check-error {
+  @apply basis-full;
+  color: var(--error-text);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .check-rows .resource-row {
+    grid-template-areas: 'identity status meta';
+    grid-template-columns: minmax(0, 1fr) 176px var(--resource-row-meta);
+  }
+}
+/* These rows have no actions, so phones do not reserve a column for them. */
+@media (max-width: 639px) {
+  .check-rows .resource-row {
+    grid-template-areas: 'identity' 'status' 'meta';
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.check-workspace > .app-workspace-head {
+  @apply -mx-4 border-b border-border px-4;
+  @variant sm {
+    @apply -mx-6 px-6;
+  }
+}
+.check-state-line {
+  @apply m-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1;
+}
+.check-state-line > span:last-child {
+  @apply min-w-0;
+  overflow-wrap: anywhere;
+}
+
+/* Bars differ in height as well as colour, and a day without data is only a stub. */
+.history-strip {
+  @apply grid min-w-0 gap-1;
+}
+.history-strip > ul {
+  @apply m-0 grid list-none gap-px p-0;
+  @variant sm {
+    @apply gap-0.5;
+  }
+  grid-template-columns: repeat(90, minmax(0, 1fr));
+  height: 36px;
+}
+.history-strip li {
+  @apply min-w-0;
+}
+.history-strip button {
+  @apply flex h-full min-h-0 w-full min-w-0 cursor-default items-end border-0 bg-transparent p-0;
+}
+.history-strip button > span {
+  @apply block w-full;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--state);
+}
+.history-strip button[data-day='some'] > span {
+  height: 72%;
+  background: var(--warn);
+}
+.history-strip button[data-day='bad'] > span {
+  height: 44%;
+  background: var(--destructive);
+}
+.history-strip button[data-day='none'] > span {
+  height: 4px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+.history-strip button:hover > span {
+  filter: brightness(1.2);
+}
+.history-strip-scale {
+  @apply m-0 flex justify-between;
+}
+.history-strip-scale,
+.history-strip-text {
+  color: var(--muted);
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line);
+}
+.history-strip-text {
+  @apply m-0;
+}
+@media (forced-colors: active) {
+  .history-strip button > span {
+    forced-color-adjust: none;
+  }
+}
+
+.status-page-checks {
+  @apply m-0 grid min-w-0 list-none gap-3 p-0;
+}
+.status-page-checks > li {
+  @apply flex min-w-0 flex-wrap items-end gap-2;
+}
+.status-page-checks > li > label {
+  @apply min-w-0 flex-1 basis-60;
+}
+.status-page-check-actions {
+  @apply flex gap-1;
+}
+
+/* The public page has no dashboard shell, so it owns its frame. Phone width comes first. */
+.public-status {
+  @apply mx-auto grid min-h-dvh w-full content-start gap-6 px-4 py-6;
+  max-width: 760px;
+  @variant sm {
+    @apply px-6 py-12;
+  }
+}
+.public-status :is(h1, h2, h3, p) {
+  @apply m-0 min-w-0;
+  overflow-wrap: anywhere;
+}
+.public-status h1 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.public-status > header {
+  @apply grid gap-2;
+}
+.public-status-overall .ui-status {
+  @apply font-medium;
+  font-size: 18px;
+}
+.public-status-time,
+.public-status-share,
+.public-status-outages {
+  color: var(--muted);
+  font-size: 13px;
+}
+.public-status-message {
+  white-space: pre-line;
+}
+.public-status > section {
+  @apply grid min-w-0 gap-3 pt-6;
+  border-top: 1px solid var(--hairline);
+}
+.public-status-check {
+  @apply flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1;
+}
+.public-status h2 {
+  font-size: 16px;
+}
+.public-status h3 {
+  font-size: 13px;
+}
+.public-status-outages {
+  @apply m-0 grid list-none gap-1 p-0;
+}
+.public-status-outages > li {
+  @apply flex flex-wrap justify-between gap-x-4;
+}
+.public-status > footer {
+  @apply mt-auto pt-6 text-xs;
+}
+.public-status > footer a {
+  @apply inline-flex min-h-6 items-center underline underline-offset-2;
+  color: var(--muted);
+}

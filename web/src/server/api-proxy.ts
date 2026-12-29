@@ -5,6 +5,8 @@ import { authenticatedResponse, oauth } from './auth.ts'
 import { forwardNamedGitWebhook } from './git-webhook.ts'
 import { forwardGitHubWebhook } from './github-webhook.ts'
 import { forwardGitLabWebhook } from './gitlab-webhook.ts'
+import { forwardCheckIn } from './check-in-webhook.ts'
+import { forwardPublicStatus } from './public-status.ts'
 import {
   apiURL,
   boundedBody,
@@ -44,6 +46,8 @@ export const allowed = [
   /^placement\/nodes$/,
   /^database-placement\/nodes$/,
   /^requests$/,
+  /^site-checks(?:\/(?:test|[A-Za-z0-9_-]+(?:\/check-in-url)?))?$/,
+  /^status-pages(?:\/[A-Za-z0-9_-]+)?$/,
   /^applications\/[A-Za-z0-9_-]+\/services\/[A-Za-z0-9_-]+\/requests\/routing$/,
   /^applications\/[A-Za-z0-9_-]+\/services\/[A-Za-z0-9_-]+\/bindings\/[A-Za-z_][A-Za-z0-9_]{0,127}(?:\/test)?$/,
   /^applications\/[A-Za-z0-9_-]+\/notifications(?:\/[A-Za-z0-9_-]+(?:\/test)?)?$/,
@@ -163,6 +167,9 @@ export async function proxy({
       return forwardNamedGitWebhook(request)
     if (params._splat === 'v1/webhooks/github') return forwardGitHubWebhook(request)
     if (params._splat === 'v1/webhooks/gitlab') return forwardGitLabWebhook(request)
+    if ((params._splat || '').startsWith('v1/webhooks/check-ins/')) return forwardCheckIn(request)
+    if (/^(?:v1\/)?public\/status-pages\//.test(params._splat || ''))
+      return forwardPublicStatus(request)
     if ((params._splat || '').startsWith('v1/') && !(params._splat || '').startsWith('v1/auth/'))
       return forwardAutomationAPI(request)
     if (request.method !== 'GET') {

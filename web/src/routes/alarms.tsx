@@ -246,6 +246,14 @@ function AlarmRow({ alarm }: { alarm: Alarm }) {
             <Link to="/infrastructure" search={{ tab: 'nodes' }}>
               Inspect node
             </Link>
+          ) : alarm.resource_type === 'check' ? (
+            <Link
+              to="/checks/$checkId"
+              params={{ checkId: alarm.resource_id }}
+              search={{ project: alarm.project, environment: alarm.environment }}
+            >
+              Site check
+            </Link>
           ) : (
             <Link
               to="/applications/$applicationId"

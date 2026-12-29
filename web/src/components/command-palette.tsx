@@ -92,6 +92,17 @@ export default function CommandPalette({
           action: () => void navigate({ to, search: { project, environment } }),
         }))
       : []),
+    ...(project && environment && dashboardEdition.navigation('/checks', features)
+      ? [
+          {
+            id: '/checks',
+            label: 'Site checks',
+            icon: 'check',
+            group: 'Navigate',
+            action: () => void navigate({ to: '/checks', search: { project, environment } }),
+          },
+        ]
+      : []),
     ...[
       ...(identity.admin ? [{ to: '/models/gateway', icon: 'cpu', label: 'Model gateway' }] : []),
       { to: '/templates', icon: 'box', label: 'Catalog' },
