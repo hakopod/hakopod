@@ -1036,6 +1036,10 @@ html[data-accent] .button-primary:hover {
     grid-auto-flow: column;
     width: 100%;
   }
+  /* Equal columns can be narrower than a label, so labels wrap inside their button. */
+  .hako-form-page .deploy-footer-actions > button {
+    @apply h-auto min-h-11 min-w-0 px-3 py-2 whitespace-normal;
+  }
 }
 .hako-form-page .form-footer {
   border-radius: 3px;

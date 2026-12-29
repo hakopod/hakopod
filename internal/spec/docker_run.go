@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -24,6 +26,7 @@ type DockerRun struct {
 	YAML     []byte
 	EnvFiles map[string]string
 	Notes    []string
+	Service  string
 }
 
 // ImportDockerRun converts one pasted docker run command through the Compose
@@ -33,11 +36,15 @@ func ImportDockerRun(command, name string, variables map[string]string, base *Ap
 	if err != nil {
 		return ComposeImport{}, err
 	}
-	result, err := ImportComposeWithEnvironmentFiles(run.YAML, name, variables, base, run.EnvFiles, bind)
+	result, err := importCompose(run.YAML, name, variables, base, run.EnvFiles, bind, true)
 	if err != nil {
 		return ComposeImport{}, err
 	}
-	result.Warnings = append(run.Notes, result.Warnings...)
+	notes := run.Notes
+	if secrets := slices.Sorted(maps.Keys(result.Spec.Services[run.Service].Secrets)); len(secrets) > 0 {
+		notes = append(notes, "services."+run.Service+": saved as application secrets, so the values are not in the TOML: "+strings.Join(secrets, ", ")+".")
+	}
+	result.Warnings = append(notes, result.Warnings...)
 	return result, nil
 }
 
@@ -50,7 +57,14 @@ func ParseDockerRun(command string, files map[string]string) (DockerRun, error) 
 	if !utf8.ValidString(command) || strings.ContainsRune(command, 0) {
 		return DockerRun{}, errors.New("docker run: use UTF-8 text without NUL characters")
 	}
-	commands, err := splitDockerCommands(command)
+	command = strings.ReplaceAll(strings.ReplaceAll(command, "\r\n", "\n"), "\r", "\n")
+	// YAML and TOML cannot carry these. They are never typed on purpose.
+	for i, c := range command {
+		if unicode.IsControl(c) && c != '\n' && c != '\t' || c == '\ufeff' && i > 0 || c == '\ufffe' || c == '\uffff' {
+			return DockerRun{}, fmt.Errorf("line %d: there is an invisible control character; delete it or type the line again", 1+strings.Count(command[:i], "\n"))
+		}
+	}
+	commands, err := splitDockerCommands(strings.TrimPrefix(command, "\ufeff"))
 	if err != nil {
 		return DockerRun{}, err
 	}
@@ -137,7 +151,7 @@ func (l *dockerLexer) endCommand() {
 // continuation accepts the POSIX, PowerShell and cmd markers. Spaces after a
 // marker are a common copy mistake with no other sensible meaning.
 func (l *dockerLexer) continuation() (matched bool, err error) {
-	rest := strings.TrimLeft(l.source[l.at+1:], " \t")
+	rest := strings.TrimLeftFunc(l.source[l.at+1:], func(c rune) bool { return c != '\n' && dockerSpace(c) })
 	if rest == "" && (l.source[l.at] != '^' || !l.open) {
 		return false, fmt.Errorf("line %d: the command ends with a line continuation; paste the missing lines or remove it", l.line)
 	}
@@ -154,30 +168,70 @@ func (l *dockerLexer) continuation() (matched bool, err error) {
 }
 
 var (
-	dockerVariable    = regexp.MustCompile(`^\$\{?([A-Z_][A-Z0-9_]*)`)
 	dockerVariableUse = regexp.MustCompile(`^\$(?:[A-Za-z0-9_{(?!@*#$-])`)
 	dockerFolderUse   = regexp.MustCompile(`^(?:\$\{?(?:PWD|HOME)\b|\$\(\s*pwd|` + "`" + `\s*pwd)`)
 	dockerLongFlag    = regexp.MustCompile(`^--[A-Za-z][A-Za-z0-9-]{0,63}$`)
 	dockerKey         = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,127}$`)
 )
 
-// expansion describes an unsupported substitution by variable or option name.
-// Anything else in the word may belong to a secret, so only the line is given.
+// dockerValueOption returns the option in word that takes the next word as its
+// value: --name, or -p in -dp.
+func dockerValueOption(word string) string {
+	if name, long := strings.CutPrefix(word, "--"); long {
+		if alone, known := dockerFlag(name); known && !alone {
+			return word
+		}
+		return ""
+	}
+	for i := 1; i < len(word); i++ {
+		alone, known := dockerFlag(dockerShortFlags[word[i]])
+		if !known || !alone && i+1 < len(word) {
+			return ""
+		}
+		if !alone {
+			return "-" + word[i:i+1]
+		}
+	}
+	return ""
+}
+
+// openOption returns the option before the image that still needs its value.
+func (l *dockerLexer) openOption() (label string, options bool) {
+	words := l.current.words
+	at := slices.Index(words, "run")
+	if at < 0 {
+		return "", false
+	}
+	for _, word := range words[at+1:] {
+		if label != "" {
+			label = ""
+			continue
+		}
+		if len(word) < 2 || word[0] != '-' {
+			return "", false
+		}
+		label = dockerValueOption(word)
+	}
+	return label, true
+}
+
+// expansion describes an unsupported substitution by option and variable name.
+// Anything else in the word may belong to a secret, so it is not repeated.
 func (l *dockerLexer) expansion() error {
 	rest := l.source[l.at:]
-	part := "a value"
-	previous := ""
-	if n := len(l.current.words); n > 0 {
-		previous = l.current.words[n-1]
-	}
-	word := l.word.String()
-	inline, isEnv := strings.CutPrefix(word, "--env=")
-	isEnv = isEnv || previous == "-e" || previous == "--env"
-	key, _, hasValue := strings.Cut(inline, "=")
-	if hasValue && (isEnv && dockerKey.MatchString(key) || dockerLongFlag.MatchString(key)) {
-		part = "the value of " + key
-	} else if match := dockerVariable.FindStringSubmatch(rest); match != nil && word == "" {
-		part = "$" + match[1]
+	part := "an argument"
+	if label, options := l.openOption(); options {
+		value := l.word.String()
+		if label == "" {
+			label, value, _ = strings.Cut(value, "=")
+		}
+		if dockerValueOption(label) != "" {
+			part = "the value of " + label
+			key, _, ok := strings.Cut(value, "=")
+			if ok && (label == "-e" || label == "--env") && dockerKey.MatchString(key) {
+				part = "the value of " + key
+			}
+		}
 	}
 	message := fmt.Sprintf("line %d: %s uses a shell variable, which Hakopod cannot read; write the real value, or put it in single quotes if the $ belongs to it", l.line, part)
 	if rest[0] == '`' || strings.HasPrefix(rest, "$(") {
@@ -189,8 +243,10 @@ func (l *dockerLexer) expansion() error {
 	return errors.New(message)
 }
 
+// dockerSpace includes the spaces that web pages and chat apps put into text.
+func dockerSpace(c rune) bool { return unicode.IsSpace(c) }
+
 func splitDockerCommands(source string) ([]dockerCommand, error) {
-	source = strings.ReplaceAll(strings.ReplaceAll(source, "\r\n", "\n"), "\r", "\n")
 	l := &dockerLexer{source: source, line: 1}
 	quote, quoteLine := byte(0), 0
 	for l.at < len(source) {
@@ -243,11 +299,17 @@ func splitDockerCommands(source string) ([]dockerCommand, error) {
 		}
 		switch c {
 		case '`':
+			// Install pages mark lines as `#optional`, which a shell turns into nothing.
+			if end := strings.IndexAny(source[l.at+1:], "`\n"); next == '#' && end >= 0 && source[l.at+1+end] == '`' {
+				l.at += end + 2
+				continue
+			}
 			return nil, l.expansion()
 		case '\\':
-			l.word.WriteByte(next)
+			_, size := utf8.DecodeRuneInString(source[l.at+1:])
+			l.word.WriteString(source[l.at+1 : l.at+1+size])
 			l.open = true
-			l.at++
+			l.at += size
 		case '\'', '"':
 			quote, quoteLine = c, l.line
 			l.open = true
@@ -276,8 +338,18 @@ func splitDockerCommands(source string) ([]dockerCommand, error) {
 			}
 			fallthrough
 		default:
-			l.word.WriteByte(c)
-			l.open = true
+			r, size := utf8.DecodeRuneInString(source[l.at:])
+			switch {
+			case strings.ContainsRune("\u2018\u2019\u201a\u201b\u201c\u201d\u201e\u201f", r):
+				return nil, fmt.Errorf("line %d: replace curly quotes with straight quotes, \" or '", l.line)
+			case dockerSpace(r):
+				l.endWord()
+			case r != '\u200b' && r != '\u2060': // Zero-width characters have no meaning here.
+				l.word.WriteRune(r)
+				l.open = true
+			}
+			l.at += size
+			continue
 		}
 		l.at++
 	}
@@ -288,7 +360,7 @@ func splitDockerCommands(source string) ([]dockerCommand, error) {
 	return l.commands, nil
 }
 
-var dockerShortFlags = map[byte]string{'d': "detach", 'e': "env", 'h': "hostname", 'i': "interactive", 'l': "label", 'm': "memory", 'p': "publish", 't': "tty", 'u': "user", 'v': "volume", 'w': "workdir"}
+var dockerShortFlags = map[byte]string{'P': "publish-all", 'a': "attach", 'c': "cpu-shares", 'd': "detach", 'e': "env", 'h': "hostname", 'i': "interactive", 'l': "label", 'm': "memory", 'p': "publish", 't': "tty", 'u': "user", 'v': "volume", 'w': "workdir"}
 
 // True marks options that work without a value, such as --rm.
 var dockerFlags = map[string]bool{
@@ -296,7 +368,23 @@ var dockerFlags = map[string]bool{
 	"name": false, "publish": false, "expose": false, "env": false, "env-file": false, "volume": false, "mount": false,
 	"workdir": false, "user": false, "entrypoint": false, "restart": false, "pull": false, "platform": false,
 	"hostname": false, "label": false, "network": false, "net": false, "shm-size": false, "memory": false, "cpus": false,
-	"stop-timeout": false, "cap-add": false, "device": false, "gpus": false, "pid": false, "ipc": false, "security-opt": false,
+	"stop-timeout": false, "network-alias": false, "add-host": false, "cap-add": false, "device": false, "gpus": false, "pid": false, "ipc": false, "security-opt": false,
+}
+
+// These options are known only so that one error can list every problem: their
+// values must be skipped to find the next option.
+var (
+	dockerUnsupported      = strings.Fields("annotation attach blkio-weight cap-drop cgroup-parent cgroupns cidfile cpu-period cpu-quota cpu-shares cpuset-cpus cpuset-mems device-cgroup-rule dns dns-option dns-search domainname group-add health-cmd health-interval health-retries health-start-period health-timeout ip ip6 label-file link log-driver log-opt mac-address memory-reservation memory-swap memory-swappiness oom-score-adj pids-limit runtime stop-signal storage-opt sysctl tmpfs ulimit userns uts volume-driver volumes-from")
+	dockerUnsupportedAlone = strings.Fields("no-healthcheck oom-kill-disable publish-all")
+)
+
+// dockerFlag reports whether an option is known and works without a value.
+func dockerFlag(name string) (alone, known bool) {
+	if alone, known = dockerFlags[name]; known {
+		return alone, true
+	}
+	alone = slices.Contains(dockerUnsupportedAlone, name)
+	return alone, alone || slices.Contains(dockerUnsupported, name)
 }
 
 var dockerRefused = map[string]string{
@@ -311,16 +399,19 @@ var dockerRefused = map[string]string{
 
 // These options do not change the generated service, so people are told why.
 var dockerNotes = map[string]string{
-	"detach":      "-d is not needed; services always run in the background.",
-	"interactive": "-i and -t were left out; a service runs without an attached terminal.",
-	"rm":          "--rm was left out; Hakopod removes replaced containers itself and keeps named volumes.",
-	"init":        "--init was left out; Hakopod does not add an init process.",
-	"pull":        "--pull was left out; Hakopod resolves the image tag when you deploy.",
-	"hostname":    "--hostname was left out; other services reach this one by its service name.",
-	"label":       "--label was left out; container labels are not copied.",
-	"network":     "--network is not needed; services in one application already share a private network.",
-	"shm-size":    "--shm-size was left out; the shared memory size is not converted. Check the image documentation if it needs more than the default.",
-	"restart":     "--restart is not needed; Hakopod restarts long-running services. Use Stop service to suspend them.",
+	"detach":          "-d is not needed; services always run in the background.",
+	"foreground":      "-d=false has no effect; services always run in the background.",
+	"network-alias":   "the network alias was left out; other services reach this one by its service name. Update the ones that use the alias.",
+	"network-details": "--network details such as a fixed IP address were left out.",
+	"interactive":     "-i and -t were left out; a service runs without an attached terminal.",
+	"rm":              "--rm was left out; Hakopod removes replaced containers itself and keeps named volumes.",
+	"init":            "--init was left out; Hakopod does not add an init process.",
+	"pull":            "--pull was left out; Hakopod resolves the image tag when you deploy.",
+	"hostname":        "--hostname was left out; other services reach this one by its service name.",
+	"label":           "--label was left out; container labels are not copied.",
+	"network":         "--network is not needed; services in one application already share a private network.",
+	"shm-size":        "--shm-size was left out; the shared memory size is not converted. Check the image documentation if it needs more than the default.",
+	"restart":         "--restart is not needed; Hakopod restarts long-running services. Use Stop service to suspend them.",
 }
 
 type dockerRunReader struct {
@@ -331,6 +422,8 @@ type dockerRunReader struct {
 	env      map[string]string
 	envFiles []string
 	name     string
+	restart  string
+	problems []error
 	ports    []string
 	expose   []string
 	mounts   []any
@@ -351,8 +444,8 @@ func dockerLiterals(values []string) []string {
 }
 
 func (r *dockerRunReader) convert(args []string) (DockerRun, error) {
-	args, err := r.flags(args)
-	if err != nil {
+	args = r.flags(args)
+	if err := r.problem(); err != nil {
 		return DockerRun{}, err
 	}
 	if len(args) == 0 {
@@ -373,23 +466,22 @@ func (r *dockerRunReader) convert(args []string) (DockerRun, error) {
 	}
 	name := dockerName(source, "app")
 	field := "services." + name + ": "
-	if r.name != "" && name != r.name {
-		r.notes = append(r.notes, field+"the name was changed from "+strconv.Quote(r.name)+" to fit Hakopod names. Update other services that use the old name.")
+	if name != source {
+		from := "the image name "
+		if r.name != "" {
+			from = "--name "
+		}
+		r.notes = append(r.notes, field+"the service name was changed from "+from+strconv.Quote(source)+" to fit Hakopod names. Use the new name in services that connect to this one.")
 	}
 	for _, option := range r.options {
-		r.notes = append(r.notes, field+dockerNotes[option])
-	}
-	if port := dockerWebPort(r.ports); port != "" {
-		r.notes = append(r.notes, field+"container port "+port+" usually serves HTTP, but it stays private. To open it in a browser, turn on Public HTTP endpoint for the service or set public = true in the generated TOML.")
-	}
-	for _, arg := range args[1:] {
-		if option := dockerSecretOption.FindString(arg); option != "" || sensitiveEnv("", arg) {
-			if option == "" {
-				option = "a password or token"
-			}
-			r.notes = append(r.notes, field+"the command contains "+strings.TrimSuffix(option, "=")+". Commands are saved as plain text, so use an application secret instead if the image can read one.")
-			break
+		note := dockerNotes[option]
+		if option == "restart" && (r.restart == "no" || strings.HasPrefix(r.restart, "on-failure")) {
+			note = "--restart " + r.restart + " is not kept; Hakopod restarts the service whenever it stops, also after a normal exit. Use Stop service to suspend it."
 		}
+		r.notes = append(r.notes, field+note)
+	}
+	for _, note := range append(dockerPortNotes(name, r.ports), dockerArgumentNotes(args[1:])...) {
+		r.notes = append(r.notes, field+note)
 	}
 	if len(r.reserved) > 0 {
 		r.service["deploy"] = map[string]any{"resources": map[string]any{"reservations": r.reserved}}
@@ -419,15 +511,17 @@ func (r *dockerRunReader) convert(args []string) (DockerRun, error) {
 	if err != nil {
 		return DockerRun{}, errors.New("docker run: could not convert the command")
 	}
-	return DockerRun{YAML: data, EnvFiles: files, Notes: r.notes}, nil
+	return DockerRun{YAML: data, EnvFiles: files, Notes: r.notes, Service: name}, nil
 }
 
 var (
-	dockerImage        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`)
-	dockerVolume       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
-	dockerDrivePath    = regexp.MustCompile(`^[A-Za-z]:[^:]*:[/\\]`)
-	dockerSecretOption = regexp.MustCompile(`(?i)^-{1,2}[a-z0-9_.-]*(?:pass|passwd|password|secret|token|api-?key)(?:=|$)`)
-	dockerRestart      = regexp.MustCompile(`^(?:no|always|unless-stopped|on-failure(?::[0-9]+)?)$`)
+	dockerImage      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`)
+	dockerVolume     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+	dockerDrivePath  = regexp.MustCompile(`^[A-Za-z]:[^:]*:[/\\]`)
+	dockerHostPort   = regexp.MustCompile(`:[0-9]+:[0-9]+(?:/[a-z]+)?$`)
+	dockerSecretKey  = regexp.MustCompile(`(?i)PASS|PWD|TOKEN|SECRET|CREDENTIAL|(?:^|_)(?:KEY|AUTH)$|(?:API|ACCESS|MASTER|PRIVATE|ENCRYPTION|SIGNING|AUTH|ADMIN|LICENSE)_?KEY`)
+	dockerSecretText = regexp.MustCompile(`(?i)://[^/\s]*@|://[^/\s:]+:[^\s]*@|(?:password|passwd|pwd|secret|token|api_?key)["']?\s*[=:]\s*["']?[^\s"']`)
+	dockerRestart    = regexp.MustCompile(`^(?:no|always|unless-stopped|on-failure(?::[0-9]+)?)$`)
 )
 
 // dockerName makes a name valid for Hakopod, or returns the fallback.
@@ -447,84 +541,222 @@ func dockerName(value, fallback string) string {
 	return name
 }
 
-// dockerWebPort returns the only published TCP port if it is a usual HTTP port.
-func dockerWebPort(ports []string) string {
-	found := ""
+// dockerSensitive is wider than sensitiveEnv: install pages use many names for
+// passwords, and the application still receives a value that is a secret by mistake.
+func dockerSensitive(key, value string) bool {
+	return sensitiveEnv(key, value) || value != "" && (dockerSecretKey.MatchString(key) || dockerSecretText.MatchString(value))
+}
+
+// Databases and brokers do not open in a browser, so they get no such advice.
+var dockerDataPorts = strings.Fields("1433 1521 1883 2181 2379 3306 4222 5432 5433 5671 5672 6379 6432 7687 8883 9042 9092 9093 9094 11211 26257 27017 27018 33060")
+
+// dockerPortNotes says what happens to published ports and how to open the only
+// port that can serve a web page.
+func dockerPortNotes(service string, ports []string) []string {
+	var tcp, private, notes []string
 	for _, port := range ports {
 		port, protocol, _ := strings.Cut(port[strings.LastIndexByte(port, ':')+1:], "/")
-		if strings.EqualFold(protocol, "udp") || port == found {
-			continue
+		if protocol = strings.ToUpper(protocol); protocol == "" {
+			protocol = "TCP"
 		}
-		if found != "" || !slices.Contains([]string{"80", "3000", "3001", "5000", "5678", "8000", "8080", "8081", "8888", "9000"}, port) {
-			return ""
+		if label := port + "/" + protocol; !slices.Contains(private, label) {
+			private = append(private, label)
+			if protocol == "TCP" {
+				tcp = append(tcp, port)
+			}
 		}
-		found = port
 	}
-	return found
+	if len(tcp) == 1 && !slices.Contains(dockerDataPorts, tcp[0]) {
+		notes = append(notes, "container port "+tcp[0]+" stays private and the host port is not copied. If it serves a web page or an API, turn on Public HTTP endpoint for the service or set public = true in the generated TOML to open it in a browser.")
+		private = slices.DeleteFunc(private, func(label string) bool { return label == tcp[0]+"/TCP" })
+	}
+	if len(private) > 0 {
+		notes = append(notes, "container ports stay private and host ports are not copied: "+strings.Join(private, ", ")+". Other services in this application connect to "+service+" on these ports.")
+	}
+	return notes
+}
+
+// dockerArgumentNotes finds Docker options placed after the image, which Docker
+// itself passes on without a warning, and arguments that look like secrets.
+func dockerArgumentNotes(args []string) []string {
+	var options, secrets, notes []string
+	add := func(list *[]string, name string) {
+		if len(*list) < 5 && !slices.Contains(*list, name) {
+			*list = append(*list, name)
+		}
+	}
+	leading := len(args) > 0 && strings.HasPrefix(args[0], "-")
+	for i, arg := range args {
+		next := ""
+		if i+1 < len(args) {
+			next = args[i+1]
+		}
+		label, value, inline := strings.Cut(arg, "=")
+		long := strings.HasPrefix(arg, "--")
+		if inline && long {
+			next = value
+		} else if len(arg) > 2 && !long && slices.Contains([]string{"-v", "-e", "-p"}, arg[:2]) { // -p80:80
+			label, next = arg[:2], arg[2:]
+		}
+		_, mount, hasMount := strings.Cut(next, ":")
+		key, _, hasKey := strings.Cut(next, "=")
+		_, known := dockerFlags[strings.TrimPrefix(label, "--")]
+		switch {
+		case (label == "-v" || label == "--volume") && hasMount && strings.HasPrefix(mount, "/"),
+			(label == "-e" || label == "--env") && hasKey && envPattern.MatchString(key),
+			(label == "-p" || label == "--publish") && dockerHostPort.MatchString(":"+next),
+			// Without a command before them, these can hardly be meant for the program.
+			leading && (long && known || len(arg) > 1 && arg[0] == '-' && strings.Trim(arg[1:], "ditpve") == ""):
+			add(&options, label)
+		}
+		label, _, _ = strings.Cut(arg, "=")
+		name := strings.ReplaceAll(strings.ReplaceAll(strings.TrimLeft(label, "-"), "-", "_"), ".", "_")
+		if (inline || strings.HasPrefix(arg, "-")) && len(label) <= 64 && envPattern.MatchString(name) && (dockerSecretKey.MatchString(name) || sensitiveEnv(name, value)) {
+			add(&secrets, label)
+		} else if sensitiveEnv("", arg) || dockerSecretText.MatchString(arg) {
+			add(&secrets, "a password or token")
+		}
+	}
+	if len(options) > 0 {
+		notes = append(notes, "after the image name, everything is passed to the program in the container, including "+strings.Join(options, ", ")+". If you meant a Docker option, put it before the image name and convert again.")
+	}
+	if len(secrets) > 0 {
+		notes = append(notes, "the arguments after the image name contain "+strings.Join(secrets, ", ")+". Arguments are saved as plain text, so use an application secret instead if the image can read one.")
+	}
+	return notes
+}
+
+// dockerFatal marks a problem that no change to the command can solve.
+type dockerFatal struct{ error }
+
+// problem returns everything that has to change as one error, the problems that
+// rule out the image first.
+func (r *dockerRunReader) problem() error {
+	var fatal, other []string
+	for _, err := range r.problems {
+		list := &other
+		if _, ok := err.(dockerFatal); ok {
+			list = &fatal
+		}
+		if !slices.Contains(*list, err.Error()) {
+			*list = append(*list, err.Error())
+		}
+	}
+	lines := append(fatal, other...)
+	if len(lines) == 0 {
+		return nil
+	}
+	if len(lines) == 1 {
+		return errors.New(lines[0])
+	}
+	first := fmt.Sprintf("docker run: %d parts of this command cannot be imported", len(lines))
+	if len(lines) > 5 {
+		first += "; these are the first 5"
+		lines = lines[:5]
+	}
+	return errors.New(first + "\n" + strings.Join(lines, "\n"))
+}
+
+func (r *dockerRunReader) fail(err error) {
+	if err != nil {
+		r.problems = append(r.problems, err)
+	}
 }
 
 // flags applies the options before the image and returns the image and command.
-func (r *dockerRunReader) flags(args []string) ([]string, error) {
+// It records problems and goes on, unless the next option cannot be found.
+func (r *dockerRunReader) flags(args []string) []string {
 	for len(args) > 0 {
 		arg := args[0]
 		if arg == "--" {
-			return args[1:], nil
+			return args[1:]
 		}
 		if len(arg) < 2 || arg[0] != '-' {
-			return args, nil
+			return args
 		}
 		args = args[1:]
 		if strings.HasPrefix(arg, "--") {
 			label, value, inline := strings.Cut(arg, "=")
-			alone, known := dockerFlags[label[2:]]
+			alone, known := dockerFlag(label[2:])
 			if !known {
 				if !dockerLongFlag.MatchString(label) {
-					return nil, errors.New("docker run: an option name is not valid; check the quotes around the values")
+					r.fail(errors.New("docker run: an option name is not valid; check the quotes around the values"))
+				} else {
+					r.fail(dockerCannotImport(label))
 				}
-				return nil, fmt.Errorf("%s: this option cannot be imported; remove it or set up the equivalent in Hakopod after importing", label)
+				return nil
 			}
 			if !inline && !alone {
 				if len(args) == 0 {
-					return nil, fmt.Errorf("%s: a value is missing", label)
+					r.fail(fmt.Errorf("%s: a value is missing", label))
+					return nil
 				}
 				value, args = args[0], args[1:]
 			}
 			if !inline && alone {
 				value = "true"
 			}
-			if err := r.apply(label[2:], label, value); err != nil {
-				return nil, err
-			}
+			r.fail(r.apply(label[2:], label, value))
 			continue
 		}
 		for i := 1; i < len(arg); i++ {
 			name, known := dockerShortFlags[arg[i]]
 			if !known {
 				if !dockerLongFlag.MatchString("--" + arg[i:i+1]) {
-					return nil, errors.New("docker run: a short option is not a letter; check the quotes around the values")
+					r.fail(errors.New("docker run: a short option is not a letter; check the quotes around the values"))
+				} else {
+					r.fail(dockerCannotImport("-" + arg[i:i+1]))
 				}
-				return nil, fmt.Errorf("-%c: this option cannot be imported; remove it or set up the equivalent in Hakopod after importing", arg[i])
+				return nil
 			}
 			label, value := "-"+arg[i:i+1], "true"
-			if !dockerFlags[name] {
+			if alone, _ := dockerFlag(name); !alone {
 				if value = strings.TrimPrefix(arg[i+1:], "="); i+1 == len(arg) {
 					if len(args) == 0 {
-						return nil, fmt.Errorf("%s: a value is missing", label)
+						r.fail(fmt.Errorf("%s: a value is missing", label))
+						return nil
 					}
 					value, args = args[0], args[1:]
 				}
 				i = len(arg)
+			} else if i+1 < len(arg) && arg[i+1] == '=' {
+				value = arg[i+2:]
+				i = len(arg)
 			}
-			if err := r.apply(name, label, value); err != nil {
-				return nil, err
-			}
+			r.fail(r.apply(name, label, value))
 		}
 	}
-	return nil, nil
+	return nil
+}
+
+func dockerCannotImport(label string) error {
+	return fmt.Errorf("%s: this option cannot be imported; remove it or set up the equivalent in Hakopod after importing", label)
+}
+
+// note records an option that is left out, once and in the order of the command.
+func (r *dockerRunReader) note(option string) {
+	if !r.noted[option] {
+		r.noted[option] = true
+		r.options = append(r.options, option)
+	}
+}
+
+// check asks the Compose importer about one setting, so that its refusals can be
+// listed with the others.
+func (r *dockerRunReader) check(label, field string, value any) error {
+	var node yaml.Node
+	if err := node.Encode(map[string]any{"image": "x", field: value}); err != nil {
+		return fmt.Errorf("%s: the value is not valid", label)
+	}
+	_, err := (&composeReader{dockerRun: true}).service("x", &node)
+	if err != nil {
+		return fmt.Errorf("%s: %s", label, strings.TrimPrefix(err.Error(), "services.x."+field+": "))
+	}
+	return nil
 }
 
 func (r *dockerRunReader) apply(name, label, value string) error {
-	if dockerFlags[name] {
+	if alone, _ := dockerFlag(name); alone {
 		on, err := strconv.ParseBool(value)
 		if err != nil {
 			return fmt.Errorf("%s: use true or false", label)
@@ -534,15 +766,27 @@ func (r *dockerRunReader) apply(name, label, value string) error {
 			return nil
 		}
 		if !on {
+			if name == "detach" {
+				r.note("foreground")
+			}
 			return nil
 		}
 	}
 	if reason := dockerRefused[name]; reason != "" {
-		return fmt.Errorf("%s: not available, because %s. Remove it if the image works without it", label, reason)
+		err := fmt.Errorf("%s: not available, because %s. Remove it if the image works without it", label, reason)
+		if name == "privileged" {
+			return dockerFatal{err}
+		}
+		return err
+	}
+	if _, known := dockerFlags[name]; !known {
+		return dockerCannotImport(label)
 	}
 	switch name {
-	case "net":
-		name = "network"
+	case "add-host":
+		return fmt.Errorf("%s: extra host names cannot be imported. Remove the option if the application does not need it", label)
+	case "network", "net":
+		return r.network(label, value)
 	case "tty":
 		name = "interactive"
 	case "name":
@@ -552,8 +796,10 @@ func (r *dockerRunReader) apply(name, label, value string) error {
 		r.name = value
 	case "publish":
 		r.ports = append(r.ports, value)
+		return r.check(label, "ports", dockerLiterals([]string{value}))
 	case "expose":
 		r.expose = append(r.expose, value)
+		return r.check(label, "expose", dockerLiterals([]string{value}))
 	case "env":
 		return r.variable(label, value)
 	case "env-file":
@@ -566,14 +812,17 @@ func (r *dockerRunReader) apply(name, label, value string) error {
 		r.service["working_dir"] = dockerLiteral(value)
 	case "user":
 		r.service["user"] = dockerLiteral(value)
+		return r.check(label, "user", dockerLiteral(value))
 	case "entrypoint":
 		// Docker treats this as one executable, not as a command line.
 		r.service["entrypoint"] = []string{}
 		if value != "" {
 			r.service["entrypoint"] = []string{dockerLiteral(value)}
 		}
+		return r.check(label, "entrypoint", r.service["entrypoint"])
 	case "platform":
 		r.service["platform"] = dockerLiteral(value)
+		return r.check(label, "platform", dockerLiteral(value))
 	case "memory", "cpus":
 		return r.limit(name, label, value)
 	case "stop-timeout":
@@ -586,14 +835,34 @@ func (r *dockerRunReader) apply(name, label, value string) error {
 		if !dockerRestart.MatchString(value) {
 			return fmt.Errorf("%s: use no, always, unless-stopped or on-failure", label)
 		}
+		r.restart = value
 	}
-	if name == "network" && (value == "host" || value == "none" || strings.HasPrefix(value, "container:")) {
+	if dockerNotes[name] != "" {
+		r.note(name)
+	}
+	return nil
+}
+
+// network reads NAME, name=NAME,alias=X from Docker and NAME:alias=X from Podman.
+func (r *dockerRunReader) network(label, value string) error {
+	name := ""
+	for i, part := range strings.FieldsFunc(value, func(c rune) bool { return c == ',' || c == ':' }) {
+		key, detail, hasDetail := strings.Cut(part, "=")
+		switch {
+		case !hasDetail && i == 0:
+			name = part
+		case hasDetail && strings.EqualFold(key, "name"):
+			name = detail
+		case hasDetail && strings.EqualFold(key, "alias"):
+			r.note("network-alias")
+		default:
+			r.note("network-details")
+		}
+	}
+	if slices.Contains([]string{"host", "none", "container", "ns"}, strings.ToLower(name)) {
 		return fmt.Errorf("%s: host, none and container networks are not available, because every service has its own private network address. Remove it if the image works without it", label)
 	}
-	if dockerNotes[name] != "" && !r.noted[name] {
-		r.noted[name] = true
-		r.options = append(r.options, name)
-	}
+	r.note("network")
 	return nil
 }
 
@@ -603,6 +872,9 @@ func (r *dockerRunReader) limit(name, label, value string) error {
 	key, limit, reserved := "mem_limit", "memory_limit", Profiles["small"].MemoryRequest
 	if name == "cpus" {
 		key, limit, reserved = "cpus", "cpu_limit", Profiles["small"].CPURequest
+	}
+	if strings.HasPrefix(value, ".") { // Docker accepts .5
+		value = "0" + value
 	}
 	var s Service
 	node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: dockerLiteral(value)}
@@ -635,7 +907,7 @@ func (r *dockerRunReader) variable(label, assignment string) error {
 	if value == "" && sensitiveEnv(key, value) {
 		return fmt.Errorf("%s %s: write a value; secrets cannot be empty", label, key)
 	}
-	if len(value) > 4096 && !sensitiveEnv(key, value) {
+	if len(value) > 4096 && !dockerSensitive(key, value) {
 		return fmt.Errorf("%s %s: use a value of at most 4096 bytes", label, key)
 	}
 	r.env[key] = value // As in Docker, the last value wins.
@@ -723,7 +995,7 @@ func (r *dockerRunReader) volume(label, value string) error {
 		mount += ":" + mode
 	}
 	r.mounts = append(r.mounts, dockerLiteral(mount))
-	return nil
+	return r.check(label, "volumes", []string{dockerLiteral(mount)})
 }
 
 // dockerPath accepts the trailing slash that install pages often add.
@@ -736,7 +1008,7 @@ func dockerPath(target string) string {
 
 func (r *dockerRunReader) hostPath(label string, socket bool) error {
 	if socket {
-		return fmt.Errorf("%s: the Docker socket is not available, because it gives the container control of the whole machine. An image that needs it cannot run in Hakopod", label)
+		return dockerFatal{fmt.Errorf("%s: the Docker socket is not available, because it gives the container control of the whole machine. An image that needs it cannot run in Hakopod", label)}
 	}
 	return fmt.Errorf("%s: folders and files from your computer cannot be mounted. Remove the option or use a named volume instead, such as data:/data. It starts empty; existing files are not copied", label)
 }

@@ -7,7 +7,7 @@ import { prepareEnvironment, saveEnvironment } from '../lib/save-environment'
 import { EnvironmentFields, RunCommandFields } from './runtime-settings-fields'
 import { environmentRows, type EnvironmentRow } from '../lib/service-environment'
 import { formatProcessCommand, parseProcessCommand } from '../lib/process-command'
-import { ComposeImport, type ComposeDraft } from './compose-import'
+import { ComposeImport, ConversionNotes, type ComposeDraft } from './compose-import'
 import { useEditionFeatures } from '../lib/dashboard-edition'
 import { useGitConnections } from '../lib/git-connections'
 import { withoutService } from '../lib/remove-service'
@@ -528,7 +528,7 @@ export function DeploymentForm({
           ? 'Choose project'
           : chosenSource === 'file'
             ? fileFormat === 'compose'
-              ? 'Import Compose or docker run'
+              ? 'Import'
               : 'Write hakopod.toml'
             : 'Configure services'
       : plan
@@ -568,7 +568,9 @@ export function DeploymentForm({
               ? 'New application'
               : mode === 'form'
                 ? 'Configure services'
-                : 'Import configuration'
+                : mode === 'compose'
+                  ? 'Import Compose or docker run'
+                  : 'Import configuration'
       }
       description={
         plan
@@ -596,11 +598,7 @@ export function DeploymentForm({
             application networks and volumes retain their accepted configuration.
           </Note>
         )}
-        {composeDraft &&
-          mode !== 'compose' &&
-          composeDraft.warnings.map((warning, index) => (
-            <Note key={`compose-${index}`}>{warning}</Note>
-          ))}
+        {composeDraft && mode !== 'compose' && <ConversionNotes notes={composeDraft.warnings} />}
         {step === 'source' ? (
           <SourceStep
             source={chosenSource}
@@ -707,10 +705,11 @@ export function DeploymentForm({
                     disabled={busy}
                     aria-pressed={mode === 'compose'}
                     className={mode === 'compose' ? 'selected' : ''}
+                    title="Import a Compose file or a docker run command"
                     onClick={() => void changeMode('compose')}
                   >
                     <Icon name="code" size={15} />
-                    Compose or docker run
+                    Import
                   </button>
                 )}
               </div>
@@ -1006,7 +1005,9 @@ export function DeploymentForm({
               ? 'Only reviewed changes will be submitted'
               : tomlOnlyReason
                 ? 'Review validates the configuration before deployment'
-                : 'Nothing deploys until you review. Secrets save at review or on switching to TOML.'}
+                : mode === 'compose'
+                  ? 'Nothing deploys until you review the generated configuration'
+                  : 'Nothing deploys until you review. Secrets save at review or on switching to TOML.'}
         </span>
         <div className="deploy-footer-actions">
           <Button

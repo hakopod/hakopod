@@ -1,7 +1,7 @@
 # Import Docker Compose or a docker run command
 
 Choose **New application → Compose, docker run or TOML**, or open an application's
-configuration and choose **Compose or docker run** to add services. Under
+configuration and choose **Import** to add services. Under
 **Compose file**, paste a Compose document or upload one YAML file. Under
 **docker run command**, paste the command from a project's install page. Then
 select **Generate config.toml**. Switching between the two keeps what you typed.
@@ -62,14 +62,25 @@ and line continuations for POSIX shells (`\`), PowerShell (`` ` ``) and cmd (`^`
   value, or use single quotes when a `$` belongs to the value.
 - The service name comes from `--name`, or from the last part of the image name.
   It is also the default application name. Names are changed to fit Hakopod names
-  when needed, with a note. The same applies to volume names.
-- Values from `-e` follow the environment file rules: passwords, tokens and URLs
-  with credentials become scoped application secrets and are not returned in the
-  generated configuration. `-e NAME` without a value is rejected. Arguments after
-  the image are saved as plain text, so do not pass passwords there.
+  when needed, with a note. The same applies to volume names. When you add to an
+  existing application, a volume name that already exists there is shared, and a
+  note names the services that use it.
+- Values from `-e` and `--env-file` that look like passwords, tokens or keys, and
+  URLs with credentials, are saved as scoped application secrets as soon as you
+  generate the configuration. A note lists the variable names. The rule is wider
+  than for Compose files, for example `DB_PASS` and `MEILI_MASTER_KEY` count too.
+  The application still receives every value. `-e NAME` without a value is rejected.
+- Everything after the image name is passed to the program in the container, as in
+  Docker. A note points out Docker options in that place, and names arguments that
+  look like passwords, because arguments are saved as plain text.
 - For `--env-file`, attach a file with the same base name under **Environment
   files**. Values from `-e` override file values. Unlike Docker, quotes around a
-  value in the file are removed.
+  value in the file are removed, and an unquoted value ends at a space followed by
+  `#`. Put a value that contains ` #` in quotes.
+- Spaces copied from web pages work. Curly quotes and invisible control characters
+  are rejected. Marks such as `` `#optional` `` are ignored.
+- When several options cannot be imported, one error lists the first five. The ones
+  that rule out the image, such as the Docker socket, come first.
 
 | Options | Result |
 | --- | --- |
@@ -78,8 +89,9 @@ and line continuations for POSIX shells (`\`), PowerShell (`` ` ``) and cmd (`^`
 | `-v`, `--mount type=volume` | Named volumes are converted and start empty. |
 | `--memory`, `--cpus` | Converted to limits. A limit below the default reservation also lowers the reservation. |
 | `--stop-timeout` | Converted to `termination_grace_seconds`. |
-| `-d`, `-i`, `-t`, `--rm`, `--restart`, `--pull`, `--init`, `--hostname`, `--label`, `--shm-size`, `--network` with a network name | Left out, with a note. |
-| `--privileged`, `--cap-add`, `--device`, `--gpus`, `--pid`, `--ipc`, `--security-opt`, `--network host`, host folders, the Docker socket | Rejected with a reason. |
+| `--restart no`, `--restart on-failure` | Not kept, with a note. Hakopod restarts the service whenever it stops. |
+| `-d`, `-i`, `-t`, `--rm`, `--restart`, `--pull`, `--init`, `--hostname`, `--label`, `--shm-size`, `--network` with a network name, network aliases | Left out, with a note. |
+| `--privileged`, `--cap-add`, `--device`, `--gpus`, `--pid`, `--ipc`, `--security-opt`, `--network host`, `--add-host`, host folders, the Docker socket | Rejected with a reason. |
 
 Any other option is rejected by name, so nothing is dropped without telling you.
 

@@ -27,12 +27,14 @@ export function EnvironmentFiles({
   disabled,
   onBusyChange,
   reference = 'env_file',
+  savedAt = 'at review',
 }: {
   files: EnvironmentFile[]
   onChange: (files: EnvironmentFile[]) => void
   disabled?: boolean
   onBusyChange: (busy: boolean) => void
   reference?: string
+  savedAt?: string
 }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
@@ -52,7 +54,7 @@ export function EnvironmentFiles({
           <h3 id="env-files-title">Environment files</h3>
           <p className="field-help">
             Match the paths in <code>{reference}</code>. Later files override earlier ones; explicit
-            variables override files. Sensitive values become secret references at review.
+            variables override files. Sensitive values become secret references {savedAt}.
           </p>
         </div>
         <div className="env-files-actions">
