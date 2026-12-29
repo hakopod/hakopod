@@ -2,7 +2,7 @@
 nullable_time = {"anyOf": [T, {"type": "null"}]}
 schemas["Observation"]["properties"]["revision"] = I
 schemas["Alarm"] = obj({
-    "id": S, "rule": S, "resource_type": {"type": "string", "enum": ["application", "service", "node"]},
+    "id": S, "rule": S, "resource_type": {"type": "string", "enum": ["application", "service", "node", "check"]},
     "resource_id": S, "resource_name": S, "project": S, "environment": S, "application_id": S, "service": S,
     "status": {"type": "string", "enum": ["active", "recovered"]}, "summary": S,
     "first_observed_at": T, "fired_at": T, "recovered_at": nullable_time, "last_observed_at": T,

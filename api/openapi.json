@@ -24000,6 +24000,704 @@
         "summary": "Save the dashboard appearance settings."
       }
     },
+    "/site-checks": {
+      "get": {
+        "operationId": "listSiteChecks",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheckList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List site checks",
+        "description": "Requires deployments:read in the environment.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      },
+      "post": {
+        "operationId": "createSiteCheck",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheckCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteCheckCreate"
+              }
+            }
+          }
+        },
+        "summary": "Create a site check",
+        "description": "An http check looks at an address from the Hakopod server. A job check waits for a job to call its secret address, which is returned once. Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "credentials",
+          "credential_required": true,
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write",
+            "agent:credentials"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/site-checks/test": {
+      "post": {
+        "operationId": "testSiteCheck",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheckTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteCheckTestInput"
+              }
+            }
+          }
+        },
+        "summary": "Look at an address once",
+        "description": "Stores nothing and returns no page content. Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/site-checks/{id}": {
+      "get": {
+        "operationId": "getSiteCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheckDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Show a site check with its history",
+        "description": "Requires deployments:read.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      },
+      "put": {
+        "operationId": "updateSiteCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheck"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteCheckUpdate"
+              }
+            }
+          }
+        },
+        "summary": "Change a site check",
+        "description": "The kind cannot change. A changed address starts from pending. Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      },
+      "delete": {
+        "operationId": "deleteSiteCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a site check and its history",
+        "description": "Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/site-checks/{id}/check-in-url": {
+      "post": {
+        "operationId": "rotateSiteCheckURL",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheckCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replace a job's secret address",
+        "description": "The old address stops working at once. The new one is returned once. Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "credentials",
+          "credential_required": true,
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write",
+            "agent:credentials"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/status-pages": {
+      "get": {
+        "operationId": "listStatusPages",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPageList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List status pages",
+        "description": "Requires deployments:read in the environment.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      },
+      "post": {
+        "operationId": "createStatusPage",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusPageCreate"
+              }
+            }
+          }
+        },
+        "summary": "Create a status page",
+        "description": "Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/status-pages/{id}": {
+      "get": {
+        "operationId": "getStatusPage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Show a status page's settings",
+        "description": "Requires deployments:read.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      },
+      "put": {
+        "operationId": "updateStatusPage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusPageUpdate"
+              }
+            }
+          }
+        },
+        "summary": "Change a status page",
+        "description": "Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      },
+      "delete": {
+        "operationId": "deleteStatusPage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a status page",
+        "description": "Its checks stay. Requires deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/public/status-pages/{slug}": {
+      "get": {
+        "operationId": "getPublicStatusPage",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStatusPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Read a published status page",
+        "description": "Needs no sign-in. It returns labels, states, daily uptime and outage times, never addresses or errors.",
+        "x-hakopod-agent": {
+          "boundary": "none",
+          "category": "read",
+          "exposure": "unavailable",
+          "permissions": [],
+          "prerequisite": "Read the page settings with getStatusPage.",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      }
+    },
     "/integrations/slack": {
       "get": {
         "operationId": "getSlackIntegration",
@@ -32770,7 +33468,8 @@
             "enum": [
               "application",
               "service",
-              "node"
+              "node",
+              "check"
             ]
           },
           "resource_id": {
@@ -47211,6 +47910,812 @@
         },
         "required": [
           "accent_color"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheck": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "http",
+              "job"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "description": "http only. An http or https address without credentials or a fragment."
+          },
+          "expected_status": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 599,
+            "description": "http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed."
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600,
+            "description": "http only. Time between looks while the site works. A failing site is looked at every minute."
+          },
+          "failures_to_alarm": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "http only. Failed looks in a row before the site counts as down."
+          },
+          "period_seconds": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 2678400,
+            "description": "job only. How often the job calls."
+          },
+          "grace_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "job only. How late a call may be."
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "up",
+              "down",
+              "paused",
+              "stale"
+            ],
+            "description": "pending has no result yet; paused is switched off; stale has no recent result, so its last state is not trusted."
+          },
+          "consecutive_failures": {
+            "type": "integer"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_status_code": {
+            "type": "integer"
+          },
+          "last_latency_ms": {
+            "type": "integer"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "certificate_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_check_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uptime_30d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of results in the last 30 days that worked, 0 to 100; null without results."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "environment",
+          "kind",
+          "name",
+          "enabled",
+          "url",
+          "expected_status",
+          "interval_seconds",
+          "failures_to_alarm",
+          "period_seconds",
+          "grace_seconds",
+          "revision",
+          "status",
+          "consecutive_failures",
+          "last_checked_at",
+          "last_ok_at",
+          "last_status_code",
+          "last_latency_ms",
+          "last_error",
+          "certificate_expires_at",
+          "next_check_at",
+          "uptime_30d",
+          "created_at",
+          "updated_at",
+          "can_manage"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheck"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "can_manage",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "successes": {
+            "type": "integer"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "average_latency_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "successes",
+          "failures",
+          "average_latency_ms"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckOutage": {
+        "type": "object",
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "started_at",
+          "ended_at",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckDetail": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/SiteCheck"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckDay"
+            },
+            "description": "Up to 90 days, oldest first. Days without a result are left out."
+          },
+          "outages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckOutage"
+            },
+            "description": "The newest 50 outages, newest first."
+          }
+        },
+        "required": [
+          "check",
+          "days",
+          "outages"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckCreate": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "http",
+              "job"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "description": "http only. An http or https address without credentials or a fragment."
+          },
+          "expected_status": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 599,
+            "description": "http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed."
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600,
+            "description": "http only. Time between looks while the site works. A failing site is looked at every minute."
+          },
+          "failures_to_alarm": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "http only. Failed looks in a row before the site counts as down."
+          },
+          "period_seconds": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 2678400,
+            "description": "job only. How often the job calls."
+          },
+          "grace_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "job only. How late a call may be."
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "kind",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckCreated": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/SiteCheck"
+          },
+          "check_in_url": {
+            "type": "string",
+            "description": "job only, otherwise empty. The secret address the job calls. It is shown once."
+          }
+        },
+        "required": [
+          "check",
+          "check_in_url"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "description": "http only. An http or https address without credentials or a fragment."
+          },
+          "expected_status": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 599,
+            "description": "http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed."
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600,
+            "description": "http only. Time between looks while the site works. A failing site is looked at every minute."
+          },
+          "failures_to_alarm": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "http only. Failed looks in a row before the site counts as down."
+          },
+          "period_seconds": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 2678400,
+            "description": "job only. How often the job calls."
+          },
+          "grace_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "job only. How late a call may be."
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "expected_revision"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckTestInput": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "http only. An http or https address without credentials or a fragment."
+          },
+          "expected_status": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 599,
+            "description": "http only. The exact status code that counts as working; 0 accepts any answer from 200 to 399. Redirects are not followed."
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "SiteCheckTestResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "status_code": {
+            "type": "integer"
+          },
+          "latency_ms": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "certificate_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "status_code",
+          "latency_ms",
+          "error",
+          "certificate_expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "StatusPageCheck": {
+        "type": "object",
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "check_id",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "StatusPage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$",
+            "description": "The last part of the public address. Unique in the installation."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusPageCheck"
+            },
+            "maxItems": 20
+          },
+          "url": {
+            "type": "string"
+          },
+          "network_restricted": {
+            "type": "boolean",
+            "description": "The installation only admits listed networks, so other visitors cannot open the page."
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "environment",
+          "slug",
+          "title",
+          "message",
+          "published",
+          "checks",
+          "url",
+          "network_restricted",
+          "revision",
+          "created_at",
+          "updated_at",
+          "can_manage"
+        ],
+        "additionalProperties": false
+      },
+      "StatusPageList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusPage"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "StatusPageCreate": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$",
+            "description": "The last part of the public address. Unique in the installation."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusPageCheck"
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "slug",
+          "title",
+          "message",
+          "published",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "StatusPageUpdate": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$",
+            "description": "The last part of the public address. Unique in the installation."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusPageCheck"
+            },
+            "maxItems": 20
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "message",
+          "published",
+          "checks",
+          "expected_revision"
+        ],
+        "additionalProperties": false
+      },
+      "PublicStatusCheck": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ]
+          },
+          "uptime_90d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "uptime": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "day",
+                "uptime"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "outages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "started_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ended_at": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "started_at",
+                "ended_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "label",
+          "status",
+          "uptime_90d",
+          "days",
+          "outages"
+        ],
+        "additionalProperties": false
+      },
+      "PublicStatusPage": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ]
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicStatusCheck"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "message",
+          "status",
+          "generated_at",
+          "checks"
         ],
         "additionalProperties": false
       },

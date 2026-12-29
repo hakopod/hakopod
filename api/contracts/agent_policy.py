@@ -2913,6 +2913,16 @@ for operation in ('listPlatformMigrations', 'getPlatformMigration'):
     POLICIES[operation] = {'boundary':'project','category':'read','exposure':'generic','permissions':['deployments:read'],'review':'none','prerequisite':'','sensitive_fields':[]}
 for operation, fields in (('listMigrationSourceProjects', ['token']), ('createPlatformMigration', ['token']), ('setPlatformMigrationVariables', ['values']), ('startPlatformMigration', []), ('cancelPlatformMigration', [])):
     POLICIES[operation] = {'boundary':'project','category':'human','exposure':'prerequisite','permissions':['deployments:write'],'review':'canonical','prerequisite':'Use the dashboard migration flow under New application. It takes a Railway or Vercel token, which agents must not handle.','sensitive_fields':fields}
+# Site checks and status pages: scoped reads and writes. A job's secret address is a credential.
+for operation in ['listSiteChecks','getSiteCheck','listStatusPages','getStatusPage']:
+    POLICIES[operation] = {'boundary':'project','category':'read','exposure':'generic','permissions':['deployments:read'],'prerequisite':'','review':'none','sensitive_fields':[]}
+for operation in ['updateSiteCheck','deleteSiteCheck','createStatusPage','updateStatusPage','deleteStatusPage']:
+    POLICIES[operation] = {'boundary':'project','category':'write','exposure':'generic','permissions':['deployments:write'],'prerequisite':'','review':'canonical','sensitive_fields':[]}
+POLICIES['testSiteCheck'] = {'boundary':'project','category':'write','exposure':'generic','permissions':['deployments:write'],'prerequisite':'','review':'none','sensitive_fields':[]}
+for operation in ['createSiteCheck','rotateSiteCheckURL']:
+    POLICIES[operation] = {'boundary':'project','category':'credentials','credential_required':True,'exposure':'generic','permissions':['deployments:write','agent:credentials'],'prerequisite':'','review':'canonical','sensitive_fields':[]}
+POLICIES['getPublicStatusPage'] = {'boundary':'none','category':'read','exposure':'unavailable','permissions':[],'prerequisite':'Read the page settings with getStatusPage.','review':'none','sensitive_fields':[]}
+
 for method_map in paths.values():
     for operation in method_map.values():
         if isinstance(operation, dict) and "operationId" in operation:

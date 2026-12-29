@@ -936,6 +936,21 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "getPublicStatusPage",
+    "method": "GET",
+    "path": "/public/status-pages/{slug}",
+    "policy": {
+      "boundary": "none",
+      "category": "read",
+      "exposure": "unavailable",
+      "permissions": [],
+      "prerequisite": "Read the page settings with getStatusPage.",
+      "review": "none",
+      "sensitive_fields": []
+    },
+    "reason": "Read the page settings with getStatusPage."
+  },
+  {
     "operation": "getSandboxSession",
     "method": "GET",
     "path": "/applications/{id}/services/{service}/sessions/{session}",

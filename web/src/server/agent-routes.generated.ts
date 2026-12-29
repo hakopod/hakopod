@@ -1877,6 +1877,90 @@ export const agentRoutes = [
     "boundary": "installation"
   },
   {
+    "id": "listSiteChecks",
+    "method": "GET",
+    "path": "/site-checks",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "createSiteCheck",
+    "method": "POST",
+    "path": "/site-checks",
+    "category": "credentials",
+    "boundary": "project"
+  },
+  {
+    "id": "testSiteCheck",
+    "method": "POST",
+    "path": "/site-checks/test",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "getSiteCheck",
+    "method": "GET",
+    "path": "/site-checks/{id}",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "updateSiteCheck",
+    "method": "PUT",
+    "path": "/site-checks/{id}",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "deleteSiteCheck",
+    "method": "DELETE",
+    "path": "/site-checks/{id}",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "rotateSiteCheckURL",
+    "method": "POST",
+    "path": "/site-checks/{id}/check-in-url",
+    "category": "credentials",
+    "boundary": "project"
+  },
+  {
+    "id": "listStatusPages",
+    "method": "GET",
+    "path": "/status-pages",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "createStatusPage",
+    "method": "POST",
+    "path": "/status-pages",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "getStatusPage",
+    "method": "GET",
+    "path": "/status-pages/{id}",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "updateStatusPage",
+    "method": "PUT",
+    "path": "/status-pages/{id}",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
+    "id": "deleteStatusPage",
+    "method": "DELETE",
+    "path": "/status-pages/{id}",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
     "id": "getSlackIntegration",
     "method": "GET",
     "path": "/integrations/slack",
