@@ -1,6 +1,6 @@
 import { dashboardEdition } from '../lib/dashboard-edition'
 import { useState } from 'react'
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, Outlet, Scripts, useLocation } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DashboardShell } from '../components/shell'
 import { APIError } from '../lib/api'
@@ -42,7 +42,11 @@ export const Route = createRootRoute({
   ),
 })
 
+// A published status page is for visitors: no shell, no session check, no way into the dashboard.
+const publicPage = /^\/status\/[^/]+\/?$/
+
 function Root() {
+  const visitor = publicPage.test(useLocation().pathname)
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -71,15 +75,19 @@ function Root() {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(()=>{let t='dark';try{if(localStorage.getItem('hakopod-theme')==='light')t='light'}catch{}const r=document.documentElement;r.dataset.theme=t;r.classList.remove('dark','light');r.classList.add(t)})()",
+              "(()=>{let t='dark';if(/^\\/status\\//.test(location.pathname)&&matchMedia('(prefers-color-scheme: light)').matches)t='light';try{const s=localStorage.getItem('hakopod-theme');if(s==='light'||s==='dark')t=s}catch{}const r=document.documentElement;r.dataset.theme=t;r.classList.remove('dark','light');r.classList.add(t)})()",
           }}
         />
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
-          <DashboardShell>
+          {visitor ? (
             <Outlet />
-          </DashboardShell>
+          ) : (
+            <DashboardShell>
+              <Outlet />
+            </DashboardShell>
+          )}
         </QueryClientProvider>
         <Scripts />
       </body>

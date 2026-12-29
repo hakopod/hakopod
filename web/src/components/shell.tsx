@@ -1,5 +1,6 @@
 import { useDatabase } from '../lib/databases'
 import { useModel } from '../lib/models'
+import { useSiteCheck, useStatusPage } from '../lib/site-checks'
 import { useManagedPlatform } from '../lib/managed-platforms'
 import AccountSettings from './account-settings'
 import { Brand, brandLabel } from './brand'
@@ -222,6 +223,10 @@ function Workspace({
   const platform = useManagedPlatform(platformPath)
   const modelPath = /^\/models\/([a-f0-9]{32})(?:\/|$)/.exec(location.pathname)?.[1]
   const model = useModel(modelPath)
+  const statusPagePath = /^\/checks\/status-pages\/(?!new$)([^/]+)$/.exec(location.pathname)?.[1]
+  const statusPage = useStatusPage(statusPagePath)
+  const checkPath = /^\/checks\/(?!new$|status-pages(?:\/|$))([^/]+)/.exec(location.pathname)?.[1]
+  const check = useSiteCheck(checkPath)
   const buildPath = /^\/builds\/([^/]+)/.exec(location.pathname)?.[1]
   const buildId = buildPath && buildPath !== 'new' ? buildPath : undefined
   const build = useQuery({
@@ -358,7 +363,7 @@ function Workspace({
   try {
     routeProject = projectPath ? decodeURIComponent(projectPath[1]) : ''
   } catch {}
-  const scopedListPage = /^\/(?:databases(?:\/(?:new|import))?|platforms(?:\/new(?:\/[^/]+)?)?|models(?:\/(?:new|catalog))?)$/.test(location.pathname)
+  const scopedListPage = /^\/(?:databases(?:\/(?:new|import))?|platforms(?:\/new(?:\/[^/]+)?)?|models(?:\/(?:new|catalog))?|checks(?:\/(?:new|status-pages\/new))?)$/.test(location.pathname)
   const routeScope = (scopedListPage || location.pathname === '/settings/keys/new')
     ? resolveProjectRouteScope(
         projects.data?.items,
@@ -368,8 +373,16 @@ function Workspace({
     : projectPath
       ? resolveProjectRouteScope(projects.data?.items, routeProject, location.search.environment)
       : undefined
-  const resourcePage = Boolean(applicationId || deploymentId || buildId || databasePath || platformPath || modelPath)
-  const resourceData = modelPath
+  const resourcePage = Boolean(applicationId || deploymentId || buildId || databasePath || platformPath || modelPath || checkPath || statusPagePath)
+  const resourceData = checkPath
+    ? check.isError
+      ? undefined
+      : check.data?.check
+    : statusPagePath
+    ? statusPage.isError
+      ? undefined
+      : statusPage.data
+    : modelPath
     ? model.isError
       ? undefined
       : model.data
@@ -428,6 +441,7 @@ function Workspace({
     { to: '/models', search: { project, environment }, icon: 'cpu', label: 'Models' },
     { to: '/networks', icon: 'network', label: 'Networks' },
     { to: '/requests', icon: 'activity', label: 'Requests' },
+    { to: '/checks', search: { project, environment }, icon: 'check', label: 'Site checks' },
     { to: '/infrastructure', icon: 'server', label: 'Infrastructure' },
     ...(identity.admin ? [{ to: '/approvals', icon: 'shield', label: 'Approvals' }] : []),
     ...(identity.can_manage_backups || identity.admin

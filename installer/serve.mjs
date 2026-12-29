@@ -15,9 +15,9 @@ if (Boolean(cert) !== Boolean(key)) throw new Error('Dashboard TLS needs a certi
 
 // Private management access. Every request is checked against the
 // installation access policy before anything renders; Go makes the decision.
-// Signed provider webhooks are the only exemption.
+// Signed provider webhooks and secret job check-in addresses are the only exemptions.
 const apiOrigin = new URL(process.env.HAKOPOD_API_URL || 'http://127.0.0.1:8080').origin
-const webhook = /^\/api\/v1\/webhooks\/(?:github|gitlab|git\/[A-Za-z0-9_-]+|github-app\/[1-9][0-9]*|nodes\/[a-f0-9]{32}\/git\/[a-f0-9]{32})$/
+const webhook = /^\/api\/v1\/webhooks\/(?:github|gitlab|git\/[A-Za-z0-9_-]+|github-app\/[1-9][0-9]*|nodes\/[a-f0-9]{32}\/git\/[a-f0-9]{32}|check-ins\/[A-Za-z0-9_-]+(?:\/fail)?)$/
 const forwardedHeaders = ['X-Forwarded-For', 'X-Real-IP', 'CF-Connecting-IP']
 const peerContext = new AsyncLocalStorage()
 const decisions = new Map()

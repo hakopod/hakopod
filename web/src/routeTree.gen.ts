@@ -14,6 +14,7 @@ import { Route as AlarmsRouteImport } from './routes/alarms'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as BackupsRouteImport } from './routes/backups'
 import { Route as BuildsRouteImport } from './routes/builds'
+import { Route as ChecksRouteImport } from './routes/checks'
 import { Route as DatabasesRouteImport } from './routes/databases'
 import { Route as InfrastructureRouteImport } from './routes/infrastructure'
 import { Route as ModelsRouteImport } from './routes/models'
@@ -35,6 +36,8 @@ import { Route as BackupsJobIdRouteImport } from './routes/backups.$jobId'
 import { Route as BackupsNewRouteImport } from './routes/backups.new'
 import { Route as BuildsBuildIdRouteImport } from './routes/builds.$buildId'
 import { Route as BuildsNewRouteImport } from './routes/builds.new'
+import { Route as ChecksCheckIdRouteImport } from './routes/checks.$checkId'
+import { Route as ChecksNewRouteImport } from './routes/checks.new'
 import { Route as DatabasesDatabaseIdRouteImport } from './routes/databases.$databaseId'
 import { Route as DatabasesImportRouteImport } from './routes/databases.import'
 import { Route as DatabasesNewRouteImport } from './routes/databases.new'
@@ -64,6 +67,7 @@ import { Route as SettingsIntegrationsRouteImport } from './routes/settings.inte
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as SettingsSecretProvidersRouteImport } from './routes/settings.secret-providers'
 import { Route as SettingsSmtpRouteImport } from './routes/settings.smtp'
+import { Route as StatusSlugRouteImport } from './routes/status.$slug'
 import { Route as TemplatesTemplateIdRouteImport } from './routes/templates.$templateId'
 import { Route as ApplicationsApplicationIdCertificatesRouteImport } from './routes/applications.$applicationId.certificates'
 import { Route as ApplicationsApplicationIdConfigureRouteImport } from './routes/applications.$applicationId.configure'
@@ -74,6 +78,9 @@ import { Route as ApplicationsApplicationIdSourceRouteImport } from './routes/ap
 import { Route as BackupsDestinationsNewRouteImport } from './routes/backups.destinations.new'
 import { Route as BackupsSchedulesNewRouteImport } from './routes/backups.schedules.new'
 import { Route as BuildsBuildIdEditRouteImport } from './routes/builds.$buildId.edit'
+import { Route as ChecksCheckIdEditRouteImport } from './routes/checks.$checkId.edit'
+import { Route as ChecksStatusPagesPageIdRouteImport } from './routes/checks.status-pages.$pageId'
+import { Route as ChecksStatusPagesNewRouteImport } from './routes/checks.status-pages.new'
 import { Route as DatabasesDatabaseIdConnectRouteImport } from './routes/databases.$databaseId.connect'
 import { Route as DatabasesDatabaseIdMigrationLockRecoveryRouteImport } from './routes/databases.$databaseId.migration-lock-recovery'
 import { Route as DatabasesDatabaseIdPrivateAccessRouteImport } from './routes/databases.$databaseId.private-access'
@@ -150,6 +157,11 @@ const BackupsRoute = BackupsRouteImport.update({
 const BuildsRoute = BuildsRouteImport.update({
   id: '/builds',
   path: '/builds',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChecksRoute = ChecksRouteImport.update({
+  id: '/checks',
+  path: '/checks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DatabasesRoute = DatabasesRouteImport.update({
@@ -257,6 +269,16 @@ const BuildsNewRoute = BuildsNewRouteImport.update({
   id: '/new',
   path: '/new',
   getParentRoute: () => BuildsRoute,
+} as any)
+const ChecksCheckIdRoute = ChecksCheckIdRouteImport.update({
+  id: '/$checkId',
+  path: '/$checkId',
+  getParentRoute: () => ChecksRoute,
+} as any)
+const ChecksNewRoute = ChecksNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => ChecksRoute,
 } as any)
 const DatabasesDatabaseIdRoute = DatabasesDatabaseIdRouteImport.update({
   id: '/$databaseId',
@@ -403,6 +425,11 @@ const SettingsSmtpRoute = SettingsSmtpRouteImport.update({
   path: '/smtp',
   getParentRoute: () => SettingsRoute,
 } as any)
+const StatusSlugRoute = StatusSlugRouteImport.update({
+  id: '/status/$slug',
+  path: '/status/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TemplatesTemplateIdRoute = TemplatesTemplateIdRouteImport.update({
   id: '/$templateId',
   path: '/$templateId',
@@ -458,6 +485,21 @@ const BuildsBuildIdEditRoute = BuildsBuildIdEditRouteImport.update({
   id: '/edit',
   path: '/edit',
   getParentRoute: () => BuildsBuildIdRoute,
+} as any)
+const ChecksCheckIdEditRoute = ChecksCheckIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => ChecksCheckIdRoute,
+} as any)
+const ChecksStatusPagesPageIdRoute = ChecksStatusPagesPageIdRouteImport.update({
+  id: '/status-pages/$pageId',
+  path: '/status-pages/$pageId',
+  getParentRoute: () => ChecksRoute,
+} as any)
+const ChecksStatusPagesNewRoute = ChecksStatusPagesNewRouteImport.update({
+  id: '/status-pages/new',
+  path: '/status-pages/new',
+  getParentRoute: () => ChecksRoute,
 } as any)
 const DatabasesDatabaseIdConnectRoute =
   DatabasesDatabaseIdConnectRouteImport.update({
@@ -765,6 +807,7 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof ApprovalsRoute
   '/backups': typeof BackupsRouteWithChildren
   '/builds': typeof BuildsRouteWithChildren
+  '/checks': typeof ChecksRouteWithChildren
   '/databases': typeof DatabasesRouteWithChildren
   '/infrastructure': typeof InfrastructureRouteWithChildren
   '/models': typeof ModelsRouteWithChildren
@@ -786,6 +829,8 @@ export interface FileRoutesByFullPath {
   '/backups/new': typeof BackupsNewRoute
   '/builds/$buildId': typeof BuildsBuildIdRouteWithChildren
   '/builds/new': typeof BuildsNewRoute
+  '/checks/$checkId': typeof ChecksCheckIdRouteWithChildren
+  '/checks/new': typeof ChecksNewRoute
   '/databases/$databaseId': typeof DatabasesDatabaseIdRouteWithChildren
   '/databases/import': typeof DatabasesImportRoute
   '/databases/new': typeof DatabasesNewRoute
@@ -815,6 +860,7 @@ export interface FileRoutesByFullPath {
   '/settings/profile': typeof SettingsProfileRoute
   '/settings/secret-providers': typeof SettingsSecretProvidersRouteWithChildren
   '/settings/smtp': typeof SettingsSmtpRoute
+  '/status/$slug': typeof StatusSlugRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/applications/$applicationId/certificates': typeof ApplicationsApplicationIdCertificatesRoute
   '/applications/$applicationId/configure': typeof ApplicationsApplicationIdConfigureRoute
@@ -825,6 +871,9 @@ export interface FileRoutesByFullPath {
   '/backups/destinations/new': typeof BackupsDestinationsNewRoute
   '/backups/schedules/new': typeof BackupsSchedulesNewRoute
   '/builds/$buildId/edit': typeof BuildsBuildIdEditRoute
+  '/checks/$checkId/edit': typeof ChecksCheckIdEditRoute
+  '/checks/status-pages/$pageId': typeof ChecksStatusPagesPageIdRoute
+  '/checks/status-pages/new': typeof ChecksStatusPagesNewRoute
   '/databases/$databaseId/connect': typeof DatabasesDatabaseIdConnectRoute
   '/databases/$databaseId/migration-lock-recovery': typeof DatabasesDatabaseIdMigrationLockRecoveryRoute
   '/databases/$databaseId/private-access': typeof DatabasesDatabaseIdPrivateAccessRoute
@@ -884,6 +933,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof ApprovalsRoute
   '/backups': typeof BackupsRouteWithChildren
   '/builds': typeof BuildsRouteWithChildren
+  '/checks': typeof ChecksRouteWithChildren
   '/databases': typeof DatabasesRouteWithChildren
   '/infrastructure': typeof InfrastructureRouteWithChildren
   '/models': typeof ModelsRouteWithChildren
@@ -905,6 +955,8 @@ export interface FileRoutesByTo {
   '/backups/new': typeof BackupsNewRoute
   '/builds/$buildId': typeof BuildsBuildIdRouteWithChildren
   '/builds/new': typeof BuildsNewRoute
+  '/checks/$checkId': typeof ChecksCheckIdRouteWithChildren
+  '/checks/new': typeof ChecksNewRoute
   '/databases/$databaseId': typeof DatabasesDatabaseIdRouteWithChildren
   '/databases/import': typeof DatabasesImportRoute
   '/databases/new': typeof DatabasesNewRoute
@@ -934,6 +986,7 @@ export interface FileRoutesByTo {
   '/settings/profile': typeof SettingsProfileRoute
   '/settings/secret-providers': typeof SettingsSecretProvidersRouteWithChildren
   '/settings/smtp': typeof SettingsSmtpRoute
+  '/status/$slug': typeof StatusSlugRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/applications/$applicationId/certificates': typeof ApplicationsApplicationIdCertificatesRoute
   '/applications/$applicationId/configure': typeof ApplicationsApplicationIdConfigureRoute
@@ -944,6 +997,9 @@ export interface FileRoutesByTo {
   '/backups/destinations/new': typeof BackupsDestinationsNewRoute
   '/backups/schedules/new': typeof BackupsSchedulesNewRoute
   '/builds/$buildId/edit': typeof BuildsBuildIdEditRoute
+  '/checks/$checkId/edit': typeof ChecksCheckIdEditRoute
+  '/checks/status-pages/$pageId': typeof ChecksStatusPagesPageIdRoute
+  '/checks/status-pages/new': typeof ChecksStatusPagesNewRoute
   '/databases/$databaseId/connect': typeof DatabasesDatabaseIdConnectRoute
   '/databases/$databaseId/migration-lock-recovery': typeof DatabasesDatabaseIdMigrationLockRecoveryRoute
   '/databases/$databaseId/private-access': typeof DatabasesDatabaseIdPrivateAccessRoute
@@ -1004,6 +1060,7 @@ export interface FileRoutesById {
   '/approvals': typeof ApprovalsRoute
   '/backups': typeof BackupsRouteWithChildren
   '/builds': typeof BuildsRouteWithChildren
+  '/checks': typeof ChecksRouteWithChildren
   '/databases': typeof DatabasesRouteWithChildren
   '/infrastructure': typeof InfrastructureRouteWithChildren
   '/models': typeof ModelsRouteWithChildren
@@ -1025,6 +1082,8 @@ export interface FileRoutesById {
   '/backups/new': typeof BackupsNewRoute
   '/builds/$buildId': typeof BuildsBuildIdRouteWithChildren
   '/builds/new': typeof BuildsNewRoute
+  '/checks/$checkId': typeof ChecksCheckIdRouteWithChildren
+  '/checks/new': typeof ChecksNewRoute
   '/databases/$databaseId': typeof DatabasesDatabaseIdRouteWithChildren
   '/databases/import': typeof DatabasesImportRoute
   '/databases/new': typeof DatabasesNewRoute
@@ -1054,6 +1113,7 @@ export interface FileRoutesById {
   '/settings/profile': typeof SettingsProfileRoute
   '/settings/secret-providers': typeof SettingsSecretProvidersRouteWithChildren
   '/settings/smtp': typeof SettingsSmtpRoute
+  '/status/$slug': typeof StatusSlugRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/applications/$applicationId/certificates': typeof ApplicationsApplicationIdCertificatesRoute
   '/applications/$applicationId/configure': typeof ApplicationsApplicationIdConfigureRoute
@@ -1064,6 +1124,9 @@ export interface FileRoutesById {
   '/backups/destinations/new': typeof BackupsDestinationsNewRoute
   '/backups/schedules/new': typeof BackupsSchedulesNewRoute
   '/builds/$buildId/edit': typeof BuildsBuildIdEditRoute
+  '/checks/$checkId/edit': typeof ChecksCheckIdEditRoute
+  '/checks/status-pages/$pageId': typeof ChecksStatusPagesPageIdRoute
+  '/checks/status-pages/new': typeof ChecksStatusPagesNewRoute
   '/databases/$databaseId/connect': typeof DatabasesDatabaseIdConnectRoute
   '/databases/$databaseId/migration-lock-recovery': typeof DatabasesDatabaseIdMigrationLockRecoveryRoute
   '/databases/$databaseId/private-access': typeof DatabasesDatabaseIdPrivateAccessRoute
@@ -1125,6 +1188,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/backups'
     | '/builds'
+    | '/checks'
     | '/databases'
     | '/infrastructure'
     | '/models'
@@ -1146,6 +1210,8 @@ export interface FileRouteTypes {
     | '/backups/new'
     | '/builds/$buildId'
     | '/builds/new'
+    | '/checks/$checkId'
+    | '/checks/new'
     | '/databases/$databaseId'
     | '/databases/import'
     | '/databases/new'
@@ -1175,6 +1241,7 @@ export interface FileRouteTypes {
     | '/settings/profile'
     | '/settings/secret-providers'
     | '/settings/smtp'
+    | '/status/$slug'
     | '/templates/$templateId'
     | '/applications/$applicationId/certificates'
     | '/applications/$applicationId/configure'
@@ -1185,6 +1252,9 @@ export interface FileRouteTypes {
     | '/backups/destinations/new'
     | '/backups/schedules/new'
     | '/builds/$buildId/edit'
+    | '/checks/$checkId/edit'
+    | '/checks/status-pages/$pageId'
+    | '/checks/status-pages/new'
     | '/databases/$databaseId/connect'
     | '/databases/$databaseId/migration-lock-recovery'
     | '/databases/$databaseId/private-access'
@@ -1244,6 +1314,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/backups'
     | '/builds'
+    | '/checks'
     | '/databases'
     | '/infrastructure'
     | '/models'
@@ -1265,6 +1336,8 @@ export interface FileRouteTypes {
     | '/backups/new'
     | '/builds/$buildId'
     | '/builds/new'
+    | '/checks/$checkId'
+    | '/checks/new'
     | '/databases/$databaseId'
     | '/databases/import'
     | '/databases/new'
@@ -1294,6 +1367,7 @@ export interface FileRouteTypes {
     | '/settings/profile'
     | '/settings/secret-providers'
     | '/settings/smtp'
+    | '/status/$slug'
     | '/templates/$templateId'
     | '/applications/$applicationId/certificates'
     | '/applications/$applicationId/configure'
@@ -1304,6 +1378,9 @@ export interface FileRouteTypes {
     | '/backups/destinations/new'
     | '/backups/schedules/new'
     | '/builds/$buildId/edit'
+    | '/checks/$checkId/edit'
+    | '/checks/status-pages/$pageId'
+    | '/checks/status-pages/new'
     | '/databases/$databaseId/connect'
     | '/databases/$databaseId/migration-lock-recovery'
     | '/databases/$databaseId/private-access'
@@ -1363,6 +1440,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/backups'
     | '/builds'
+    | '/checks'
     | '/databases'
     | '/infrastructure'
     | '/models'
@@ -1384,6 +1462,8 @@ export interface FileRouteTypes {
     | '/backups/new'
     | '/builds/$buildId'
     | '/builds/new'
+    | '/checks/$checkId'
+    | '/checks/new'
     | '/databases/$databaseId'
     | '/databases/import'
     | '/databases/new'
@@ -1413,6 +1493,7 @@ export interface FileRouteTypes {
     | '/settings/profile'
     | '/settings/secret-providers'
     | '/settings/smtp'
+    | '/status/$slug'
     | '/templates/$templateId'
     | '/applications/$applicationId/certificates'
     | '/applications/$applicationId/configure'
@@ -1423,6 +1504,9 @@ export interface FileRouteTypes {
     | '/backups/destinations/new'
     | '/backups/schedules/new'
     | '/builds/$buildId/edit'
+    | '/checks/$checkId/edit'
+    | '/checks/status-pages/$pageId'
+    | '/checks/status-pages/new'
     | '/databases/$databaseId/connect'
     | '/databases/$databaseId/migration-lock-recovery'
     | '/databases/$databaseId/private-access'
@@ -1483,6 +1567,7 @@ export interface RootRouteChildren {
   ApprovalsRoute: typeof ApprovalsRoute
   BackupsRoute: typeof BackupsRouteWithChildren
   BuildsRoute: typeof BuildsRouteWithChildren
+  ChecksRoute: typeof ChecksRouteWithChildren
   DatabasesRoute: typeof DatabasesRouteWithChildren
   InfrastructureRoute: typeof InfrastructureRouteWithChildren
   ModelsRoute: typeof ModelsRouteWithChildren
@@ -1509,6 +1594,7 @@ export interface RootRouteChildren {
   LoginSignupRoute: typeof LoginSignupRoute
   LoginVerifyRoute: typeof LoginVerifyRoute
   ProjectsProjectRoute: typeof ProjectsProjectRoute
+  StatusSlugRoute: typeof StatusSlugRoute
   SynehqSScopeSplatRoute: typeof SynehqSScopeSplatRoute
 }
 
@@ -1547,6 +1633,13 @@ declare module '@tanstack/react-router' {
       path: '/builds'
       fullPath: '/builds'
       preLoaderRoute: typeof BuildsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/checks': {
+      id: '/checks'
+      path: '/checks'
+      fullPath: '/checks'
+      preLoaderRoute: typeof ChecksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/databases': {
@@ -1695,6 +1788,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/builds/new'
       preLoaderRoute: typeof BuildsNewRouteImport
       parentRoute: typeof BuildsRoute
+    }
+    '/checks/$checkId': {
+      id: '/checks/$checkId'
+      path: '/$checkId'
+      fullPath: '/checks/$checkId'
+      preLoaderRoute: typeof ChecksCheckIdRouteImport
+      parentRoute: typeof ChecksRoute
+    }
+    '/checks/new': {
+      id: '/checks/new'
+      path: '/new'
+      fullPath: '/checks/new'
+      preLoaderRoute: typeof ChecksNewRouteImport
+      parentRoute: typeof ChecksRoute
     }
     '/databases/$databaseId': {
       id: '/databases/$databaseId'
@@ -1899,6 +2006,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsSmtpRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/status/$slug': {
+      id: '/status/$slug'
+      path: '/status/$slug'
+      fullPath: '/status/$slug'
+      preLoaderRoute: typeof StatusSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/templates/$templateId': {
       id: '/templates/$templateId'
       path: '/$templateId'
@@ -1968,6 +2082,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/builds/$buildId/edit'
       preLoaderRoute: typeof BuildsBuildIdEditRouteImport
       parentRoute: typeof BuildsBuildIdRoute
+    }
+    '/checks/$checkId/edit': {
+      id: '/checks/$checkId/edit'
+      path: '/edit'
+      fullPath: '/checks/$checkId/edit'
+      preLoaderRoute: typeof ChecksCheckIdEditRouteImport
+      parentRoute: typeof ChecksCheckIdRoute
+    }
+    '/checks/status-pages/$pageId': {
+      id: '/checks/status-pages/$pageId'
+      path: '/status-pages/$pageId'
+      fullPath: '/checks/status-pages/$pageId'
+      preLoaderRoute: typeof ChecksStatusPagesPageIdRouteImport
+      parentRoute: typeof ChecksRoute
+    }
+    '/checks/status-pages/new': {
+      id: '/checks/status-pages/new'
+      path: '/status-pages/new'
+      fullPath: '/checks/status-pages/new'
+      preLoaderRoute: typeof ChecksStatusPagesNewRouteImport
+      parentRoute: typeof ChecksRoute
     }
     '/databases/$databaseId/connect': {
       id: '/databases/$databaseId/connect'
@@ -2397,6 +2532,35 @@ const BuildsRouteChildren: BuildsRouteChildren = {
 const BuildsRouteWithChildren =
   BuildsRoute._addFileChildren(BuildsRouteChildren)
 
+interface ChecksCheckIdRouteChildren {
+  ChecksCheckIdEditRoute: typeof ChecksCheckIdEditRoute
+}
+
+const ChecksCheckIdRouteChildren: ChecksCheckIdRouteChildren = {
+  ChecksCheckIdEditRoute: ChecksCheckIdEditRoute,
+}
+
+const ChecksCheckIdRouteWithChildren = ChecksCheckIdRoute._addFileChildren(
+  ChecksCheckIdRouteChildren,
+)
+
+interface ChecksRouteChildren {
+  ChecksCheckIdRoute: typeof ChecksCheckIdRouteWithChildren
+  ChecksNewRoute: typeof ChecksNewRoute
+  ChecksStatusPagesPageIdRoute: typeof ChecksStatusPagesPageIdRoute
+  ChecksStatusPagesNewRoute: typeof ChecksStatusPagesNewRoute
+}
+
+const ChecksRouteChildren: ChecksRouteChildren = {
+  ChecksCheckIdRoute: ChecksCheckIdRouteWithChildren,
+  ChecksNewRoute: ChecksNewRoute,
+  ChecksStatusPagesPageIdRoute: ChecksStatusPagesPageIdRoute,
+  ChecksStatusPagesNewRoute: ChecksStatusPagesNewRoute,
+}
+
+const ChecksRouteWithChildren =
+  ChecksRoute._addFileChildren(ChecksRouteChildren)
+
 interface DatabasesDatabaseIdRouteChildren {
   DatabasesDatabaseIdConnectRoute: typeof DatabasesDatabaseIdConnectRoute
   DatabasesDatabaseIdMigrationLockRecoveryRoute: typeof DatabasesDatabaseIdMigrationLockRecoveryRoute
@@ -2751,6 +2915,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalsRoute: ApprovalsRoute,
   BackupsRoute: BackupsRouteWithChildren,
   BuildsRoute: BuildsRouteWithChildren,
+  ChecksRoute: ChecksRouteWithChildren,
   DatabasesRoute: DatabasesRouteWithChildren,
   InfrastructureRoute: InfrastructureRouteWithChildren,
   ModelsRoute: ModelsRouteWithChildren,
@@ -2777,6 +2942,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginSignupRoute: LoginSignupRoute,
   LoginVerifyRoute: LoginVerifyRoute,
   ProjectsProjectRoute: ProjectsProjectRoute,
+  StatusSlugRoute: StatusSlugRoute,
   SynehqSScopeSplatRoute: SynehqSScopeSplatRoute,
 }
 export const routeTree = rootRouteImport

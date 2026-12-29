@@ -32,6 +32,8 @@ const alternate = new Set([
   '/webhooks/github-app/{app}',
   '/webhooks/github',
   '/webhooks/gitlab',
+  // Published status pages are read without a session.
+  '/public/status-pages/{slug}',
   // CLI device exchanges call the API directly, without browser session cookies.
   '/auth/device/start',
   '/auth/device/token',

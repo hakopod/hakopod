@@ -89,6 +89,20 @@ export function parentNavigation(
       ? { to: '/models/catalog', label: 'Back to model catalog', search: modelScope }
       : { to: '/models', label: 'Back to models', search: modelScope }
   }
+  if (parts[0] === 'checks' && parts[1]) {
+    const checkScope: Record<string, string> = scope?.project
+      ? { project: scope.project, environment: scope.environment }
+      : {}
+    if (parts[1] === 'status-pages')
+      return {
+        to: '/checks',
+        label: 'Back to status pages',
+        search: { ...checkScope, tab: 'status-pages' },
+      }
+    return parts[2]
+      ? { to: `/checks/${parts[1]}`, label: 'Back to site check', search: checkScope }
+      : { to: '/checks', label: 'Back to site checks', search: checkScope }
+  }
   if (parts[0] === 'platforms' && parts[1]) {
     const platformScope: Record<string, string> = scope?.project
       ? { project: scope.project, environment: scope.environment }
