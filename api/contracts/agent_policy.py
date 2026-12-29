@@ -2921,7 +2921,7 @@ for operation in ['updateSiteCheck','deleteSiteCheck','createStatusPage','update
 POLICIES['testSiteCheck'] = {'boundary':'project','category':'write','exposure':'generic','permissions':['deployments:write'],'prerequisite':'','review':'none','sensitive_fields':[]}
 for operation in ['createSiteCheck','rotateSiteCheckURL']:
     POLICIES[operation] = {'boundary':'project','category':'credentials','credential_required':True,'exposure':'generic','permissions':['deployments:write','agent:credentials'],'prerequisite':'','review':'canonical','sensitive_fields':[]}
-POLICIES['getPublicStatusPage'] = {'boundary':'none','category':'read','exposure':'unavailable','permissions':[],'prerequisite':'Read the page settings with getStatusPage.','review':'none','sensitive_fields':[]}
+POLICIES['getPublicStatusPage'] = {'boundary':'none','category':'read','exposure':'prerequisite','permissions':[],'prerequisite':'Read the page settings with getStatusPage.','review':'none','sensitive_fields':[]}
 
 for method_map in paths.values():
     for operation in method_map.values():
