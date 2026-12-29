@@ -45,7 +45,7 @@ func TestChecksCommand(t *testing.T) {
 		t.Fatal(out, body, err)
 	}
 	out, err = run(siteCheckFlags{Every: "1d", Grace: "2h"}, "add", "backup")
-	if err != nil || body["kind"] != "job" || body["period_seconds"] != 86400.0 || body["grace_seconds"] != 7200.0 || body["url"] != nil || !strings.Contains(out, `your-command && curl -fsS -X POST "https://hakopod.example.com/api/v1/webhooks/check-ins/secret"`) {
+	if err != nil || body["kind"] != "job" || body["period_seconds"] != 86400.0 || body["grace_seconds"] != 7200.0 || body["url"] != nil || !strings.Contains(out, `your-command && curl -fsS --retry 5 --retry-connrefused -X POST "https://hakopod.example.com/api/v1/webhooks/check-ins/secret"`) {
 		t.Fatal(out, body, err)
 	}
 	if out, err = run(siteCheckFlags{}, "remove", "backup"); err != nil || requests[len(requests)-1] != "DELETE /site-checks/c2" || out != "removed backup and its history\n" {

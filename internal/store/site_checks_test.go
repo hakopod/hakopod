@@ -203,7 +203,7 @@ func (f siteFixture) alarms(status string) []Alarm {
 
 var (
 	lookOK  = SiteCheckLook{OK: true, StatusCode: 200, LatencyMS: 40}
-	lookBad = SiteCheckLook{StatusCode: 503, LatencyMS: 9, Error: "Answered 503, expected 200-399."}
+	lookBad = SiteCheckLook{StatusCode: 503, LatencyMS: 9, Error: "The site answered with status 503."}
 )
 
 func TestSiteCheckOutageAlarmAndRecovery(t *testing.T) {
@@ -226,7 +226,7 @@ func TestSiteCheckOutageAlarmAndRecovery(t *testing.T) {
 		t.Fatalf("a failing site is looked at again in %s", wait)
 	}
 	active := f.alarms("active")
-	if len(active) != 1 || active[0].Rule != "site-check-down" || active[0].ResourceType != "check" || active[0].ResourceID != c.ID || active[0].ResourceName != "shop" || active[0].Project != "demo" || active[0].Environment != "development" || active[0].ApplicationID != "" || active[0].Summary != "shop is down: Answered 503, expected 200-399." {
+	if len(active) != 1 || active[0].Rule != "site-check-down" || active[0].ResourceType != "check" || active[0].ResourceID != c.ID || active[0].ResourceName != "shop" || active[0].Project != "demo" || active[0].Environment != "development" || active[0].ApplicationID != "" || active[0].Summary != "shop is down: The site answered with status 503." {
 		t.Fatalf("alarm: %+v", active)
 	}
 	f.look(c.ID, SiteCheckLook{Error: "The connection was refused."})
@@ -235,11 +235,189 @@ func TestSiteCheckOutageAlarmAndRecovery(t *testing.T) {
 	}
 	f.look(c.ID, lookOK)
 	d = f.get(c.ID)
-	if d.Check.Status != "up" || d.Check.LastError != "" || d.Outages[0].EndedAt == nil || len(d.Days) != 1 || d.Days[0].Successes != 2 || d.Days[0].Failures != 3 || d.Days[0].AverageLatencyMS != 40 || *d.Check.Uptime30d != 40 {
+	if d.Check.Status != "up" || d.Check.LastError != "" || d.Outages[0].EndedAt == nil || len(d.Days) != 1 || d.Days[0].Successes != 2 || d.Days[0].Failures != 3 || d.Days[0].AverageLatencyMS != 40 || d.Days[0].Uptime != nil || d.Check.Uptime30d != nil {
 		t.Fatalf("recovery: %+v", d)
 	}
 	if recovered := f.alarms("recovered"); len(recovered) != 1 || recovered[0].Summary != "shop works again." {
 		t.Fatalf("recovered alarm: %+v", recovered)
+	}
+}
+
+// The uptime follows the clock, not the number of looks: a failing site is
+// looked at every minute, whatever its interval.
+func TestSiteCheckUptimeFollowsWatchedTime(t *testing.T) {
+	f := newSiteFixture(t)
+	day := time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour)
+	from, to := day.Add(12*time.Hour+30*time.Minute), day.Add(13*time.Hour+30*time.Minute)
+	for _, c := range []struct {
+		interval int
+		down     time.Duration
+		want     float64
+	}{
+		{60, time.Hour, 95.83},  // 82740 of 86340 s: 00:00 to 23:59.
+		{300, time.Hour, 95.81}, // 82500 of 86100 s: 00:00 to 23:55.
+		// The look at 13:00 is the first to see the outage, and the one at 13:30
+		// the first after it: 82800 of 84600 s, 00:00 to 23:30.
+		{3600, 30 * time.Minute, 97.87},
+	} {
+		check := f.site(humanPeriod(c.interval), 3)
+		f.exec("UPDATE site_checks SET interval_seconds=$2 WHERE id=$1", check.ID, c.interval)
+		tx, err := f.db.Pool.Begin(f.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for now := day; now.Before(day.Add(24 * time.Hour)); {
+			old, _, err := lockSiteCheck(f.ctx, tx, "c.id=$1", check.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			look := lookOK
+			if !now.Before(from) && now.Before(to) {
+				look = lookBad
+			}
+			result := siteCheckResult{SiteCheckLook: look, at: now}
+			if err = recordSiteCheck(f.ctx, tx, old, result, now, false); err != nil {
+				t.Fatal(err)
+			}
+			next, _, _ := siteCheckAfter(old, result, now)
+			now = now.Add(next.lookInterval())
+		}
+		if err = tx.Commit(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		d := f.get(check.ID)
+		if len(d.Days) != 1 || *d.Days[0].Uptime != c.want || *d.Check.Uptime30d != c.want {
+			t.Errorf("every %s: uptime %v, want %v", check.Name, *d.Check.Uptime30d, c.want)
+		}
+		if len(d.Outages) != 1 || d.Outages[0].EndedAt.Sub(d.Outages[0].StartedAt) != c.down {
+			t.Errorf("every %s: outages %+v", check.Name, d.Outages)
+		}
+	}
+}
+
+func TestSiteCheckWatchedTime(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		name, kind, status string
+		interval, failures int
+		age                time.Duration
+		up, down           int64
+	}{
+		{"working", "http", "up", 300, 0, 301600 * time.Millisecond, 302, 0},
+		{"down", "http", "down", 300, 5, time.Minute, 0, 60},
+		{"failed before the alarm", "http", "up", 300, 1, time.Minute, 0, 60},
+		{"first look failed", "http", "pending", 300, 1, time.Minute, 0, 60},
+		{"monitor off while working", "http", "up", 300, 0, 9 * time.Hour, 600, 0},
+		{"monitor off while down", "http", "down", 3600, 3, 9 * time.Hour, 0, 120},
+		{"resumed", "http", "pending", 300, 0, time.Minute, 0, 0},
+		{"job", "job", "up", 60, 0, time.Minute, 0, 0},
+	} {
+		at := now.Add(-c.age)
+		check := SiteCheck{Kind: c.kind, Status: c.status, IntervalSeconds: c.interval, ConsecutiveFailures: c.failures, LastCheckedAt: &at}
+		if up, down := check.watchedSeconds(now); up != c.up || down != c.down {
+			t.Errorf("%s: %d up, %d down", c.name, up, down)
+		}
+		check.LastCheckedAt = nil
+		if up, down := check.watchedSeconds(now); up+down != 0 {
+			t.Errorf("%s: the first look adds time", c.name)
+		}
+	}
+	// The same through real edits: only the time between looks counts.
+	f := newSiteFixture(t)
+	c := f.site("shop", 3)
+	older := func() {
+		f.exec("UPDATE site_checks SET last_checked_at=last_checked_at-interval '50 seconds'")
+	}
+	f.look(c.ID, lookBad)
+	older()
+	f.look(c.ID, lookOK)
+	older()
+	f.look(c.ID, lookOK)
+	if d := f.get(c.ID); *d.Check.Uptime30d != 50 {
+		t.Fatalf("a failure before the alarm: %v", *d.Check.Uptime30d)
+	}
+	for _, in := range []SiteCheckInput{{Name: "shop", Enabled: ptr(false)}, {Name: "shop", Enabled: ptr(true)}, {Name: "shop", URL: ptr("https://other.example.com")}} {
+		older()
+		if _, err := f.db.UpdateSiteCheck(f.ctx, f.p, c.ID, in, f.get(c.ID).Check.Revision, false); err != nil {
+			t.Fatal(err)
+		}
+		if in.Enabled == nil || *in.Enabled {
+			f.look(c.ID, lookOK)
+		}
+	}
+	var up, down int
+	if err := f.db.Pool.QueryRow(f.ctx, "SELECT up_seconds,down_seconds FROM site_check_days").Scan(&up, &down); err != nil || up != 50 || down != 50 {
+		t.Fatalf("%d up, %d down, %v", up, down, err)
+	}
+}
+
+func TestSiteCheckClaimsAreSharedBetweenProjects(t *testing.T) {
+	f := newSiteFixture(t)
+	for i, project := range []string{"busy", "small", "late"} {
+		f.exec("INSERT INTO projects(name) VALUES($1)", project)
+		f.exec("INSERT INTO environments(project,name) VALUES($1,'one'),($1,'two')", project)
+		f.exec(`INSERT INTO site_checks(id,project,environment,name,kind,url,created_by,next_check_at) SELECT $1||'-'||n,$1,CASE WHEN n%2=0 THEN 'one' ELSE 'two' END,'site '||n,'http','https://example.com',$2,now()-make_interval(mins=>$3::integer)
+			FROM generate_series(1,$4::integer) n`, project, f.p.ID, 60-10*i, []int{40, 2, 20}[i])
+	}
+	held := func() map[string]int {
+		t.Helper()
+		rows, err := f.db.Pool.Query(f.ctx, "SELECT project,count(*) FROM site_checks WHERE lease_until>now() GROUP BY project")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]int{}
+		var project string
+		var n int
+		if _, err = pgx.ForEachRow(rows, []any{&project, &n}, func() error { out[project] = n; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	// The project with the oldest 40 sites fills its share, not the free slots.
+	claims, err := f.db.ClaimSiteChecks(f.ctx, 16)
+	if got := held(); err != nil || len(claims) != 10 || got["busy"] != 4 || got["small"] != 2 || got["late"] != 4 {
+		t.Fatalf("%d claims, %v %v", len(claims), got, err)
+	}
+	if more, err := f.db.ClaimSiteChecks(f.ctx, 16); err != nil || len(more) != 0 {
+		t.Fatalf("a second claim ignored the leases: %v %v", more, err)
+	}
+	for _, claim := range claims {
+		if strings.HasPrefix(claim.ID, "busy") {
+			if err = f.db.FinishSiteCheckLook(f.ctx, claim, lookOK, false); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if more, err := f.db.ClaimSiteChecks(f.ctx, 16); err != nil || len(more) != 1 || !strings.HasPrefix(more[0].ID, "busy") {
+		t.Fatalf("a finished look did not make room: %v %v", more, err)
+	}
+	// Many replicas at once keep to the limit and still use every free place.
+	for range 3 {
+		f.exec("UPDATE site_checks SET lease_until=now()-interval '1 second',next_check_at=now()")
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				if _, err := f.db.ClaimSiteChecks(f.ctx, 3); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		if got := held(); got["busy"] != 4 || got["small"] != 2 || got["late"] != 4 {
+			t.Fatalf("%v", got)
+		}
+	}
+}
+
+func TestStatusPageAddressesThatLookOfficial(t *testing.T) {
+	for _, slug := range []string{"hakopod", "status", "login", "admin", "api", "support", "security", "billing", "account", "help", "settings"} {
+		if _, err := (StatusPageInput{Slug: slug, Title: "Acme"}).validate(); !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), "is reserved") {
+			t.Errorf("%s: %v", slug, err)
+		}
+	}
+	if _, err := (StatusPageInput{Slug: "acme-support", Title: "Acme"}).validate(); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -263,6 +441,11 @@ func TestSiteCheckCertificateAlarm(t *testing.T) {
 	}
 	if fresh := f.alarms("active"); len(fresh) != 1 || fresh[0].ObservationStatus != "unhealthy" {
 		t.Fatalf("the alarm went stale between looks: %+v", fresh)
+	}
+	// A failed handshake says nothing about the date, so the known one stays.
+	f.look(c.ID, SiteCheckLook{Error: "The certificate is not trusted."})
+	if d := f.get(c.ID); d.Check.CertificateExpiresAt == nil || !d.Check.CertificateExpiresAt.Equal(soon.Truncate(time.Microsecond)) || len(f.alarms("active")) != 1 {
+		t.Fatalf("certificate date: %v", d.Check.CertificateExpiresAt)
 	}
 	f.look(c.ID, renewed)
 	if len(f.alarms("active")) != 0 || !strings.Contains(f.alarms("recovered")[0].Summary, "was renewed") {
@@ -425,9 +608,22 @@ func TestSiteCheckJobLateFailAndRecovery(t *testing.T) {
 	if d = f.get(c.ID); d.Check.Status != "paused" || d.Check.ConsecutiveFailures != 0 || len(f.alarms("active")) != 0 {
 		t.Fatalf("a paused job changed: %+v", d.Check)
 	}
-	resumed, err := f.db.UpdateSiteCheck(f.ctx, f.p, c.ID, SiteCheckInput{Name: "backup", Enabled: ptr(true)}, paused.Revision, false)
-	if err != nil || resumed.Status != "pending" || resumed.NextCheckAt != nil {
+	// It called before, so it is expected within a full period from now, even
+	// when the period changes in the same request.
+	resumed, err := f.db.UpdateSiteCheck(f.ctx, f.p, c.ID, SiteCheckInput{Name: "backup", Enabled: ptr(true), PeriodSeconds: ptr(7200)}, paused.Revision, false)
+	if err != nil || resumed.Status != "pending" || resumed.NextCheckAt == nil || !resumed.NextCheckAt.Equal(resumed.UpdatedAt.Add(3*time.Hour)) {
 		t.Fatalf("%+v %v", resumed, err)
+	}
+	late()
+	run()
+	if d = f.get(c.ID); d.Check.Status != "down" || len(f.alarms("active")) != 1 {
+		t.Fatalf("a resumed job stayed silent without an alarm: %+v", d.Check)
+	}
+	idle, _ := f.job("never called")
+	for _, enabled := range []bool{false, true} {
+		if idle, err = f.db.UpdateSiteCheck(f.ctx, f.p, idle.ID, SiteCheckInput{Name: "never called", Enabled: &enabled}, idle.Revision, false); err != nil || idle.NextCheckAt != nil {
+			t.Fatalf("a job is expected before its first call: %+v %v", idle, err)
+		}
 	}
 	_, next, err := f.db.RotateSiteCheckToken(f.ctx, f.p, c.ID)
 	if err != nil || next == token {
@@ -586,7 +782,7 @@ func TestSiteCheckAlarmReachesScopedPeopleByEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	mail, err := f.db.ClaimAlarmEmail(f.ctx)
-	if err != nil || mail == nil || mail.Summary != "shop is down: Answered 503, expected 200-399." || mail.ResourceName != "shop" {
+	if err != nil || mail == nil || mail.Summary != "shop is down: The site answered with status 503." || mail.ResourceName != "shop" {
 		t.Fatalf("mail: %+v %v", mail, err)
 	}
 	reader := Principal{ID: f.p.ID, Email: "viewer@example.test", CredentialType: "browser", Permissions: []string{"deployments:read"}, ProjectRoles: []ProjectRole{{Project: "demo", Role: "viewer"}}}

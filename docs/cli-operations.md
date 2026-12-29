@@ -90,7 +90,7 @@ without it any answer from 200 to 399 works. `--every` adds a job and prints its
 secret address once, with the line to put in the job:
 
 ```sh
-your-command && curl -fsS -X POST "https://hakopod.example.com/api/v1/webhooks/check-ins/..."
+your-command && curl -fsS --retry 5 --retry-connrefused -X POST "https://hakopod.example.com/api/v1/webhooks/check-ins/..."
 ```
 
 `--json` prints the API's answer, including `check_in_url`, for scripts. Reading

@@ -942,7 +942,7 @@
     "policy": {
       "boundary": "none",
       "category": "read",
-      "exposure": "unavailable",
+      "exposure": "prerequisite",
       "permissions": [],
       "prerequisite": "Read the page settings with getStatusPage.",
       "review": "none",

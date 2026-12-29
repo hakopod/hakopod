@@ -73,7 +73,7 @@ func checksCommand(ctx context.Context, c *client, cfg config, args []string, f 
 			if strings.HasPrefix(address, "/") {
 				address = c.url + address // The server does not know its public address.
 			}
-			fmt.Fprintf(out, "\nCall this secret address after each successful run. It is shown only now:\n\n  your-command && curl -fsS -X POST \"%s\"\n", address)
+			fmt.Fprintf(out, "\nCall this secret address after each successful run. It is shown only now:\n\n  your-command && curl -fsS --retry 5 --retry-connrefused -X POST \"%s\"\n", address)
 		}
 		return nil
 	}

@@ -299,6 +299,67 @@ func TestOperationResourceScopeResolution(t *testing.T) {
 	}
 }
 
+func TestSiteChecksAndStatusPagesStayInScope(t *testing.T) {
+	check := map[string]any{"id": "check", "project": "p", "environment": "dev"}
+	owner := func(project string) map[string]any {
+		return map[string]any{"id": "x", "project": project, "environment": "dev"}
+	}
+	byID := map[string]string{"getSiteCheck": "", "updateSiteCheck": `{"name":"shop","enabled":true,"expected_revision":1}`, "deleteSiteCheck": "", "rotateSiteCheckURL": "",
+		"getStatusPage": "", "updateStatusPage": `{"slug":"acme","title":"Acme","message":"","published":true,"checks":[],"expected_revision":1}`, "deleteStatusPage": ""}
+	for id, body := range byID {
+		resource := "status-pages"
+		if strings.Contains(id, "SiteCheck") {
+			resource = "site-checks"
+		}
+		for _, project := range []string{"p", "other"} {
+			calls := []string{}
+			r := func(_ context.Context, m, p string, _ any, _ string, out any) error {
+				calls = append(calls, m+" "+p)
+				answer := owner(project)
+				if resource == "site-checks" { // The detail holds the scope one level deeper.
+					answer = map[string]any{"check": answer, "days": []any{}, "outages": []any{}}
+				}
+				raw, _ := json.Marshal(answer)
+				return json.Unmarshal(raw, out)
+			}
+			_, err := invoke(context.Background(), r, Scope{"p", "dev"}, true, Invocation{Operation: id, Path: map[string]string{"id": "x"}, Body: json.RawMessage(body)}, false, true, false)
+			if calls[0] != "GET /"+resource+"/x" || (err == nil) != (project == "p") || (len(calls) == 2) != (project == "p") {
+				t.Errorf("%s in project %s: %v %v", id, project, err, calls)
+			}
+		}
+	}
+	for id, body := range map[string]string{"listSiteChecks": "", "listStatusPages": "", "testSiteCheck": `{"project":"p","environment":"dev","url":"https://example.com","expected_status":0}`,
+		"createSiteCheck": `{"project":"p","environment":"dev","kind":"job","name":"backup"}`, "createStatusPage": `{"project":"p","environment":"dev","slug":"acme","title":"Acme","message":"","published":false,"checks":[]}`} {
+		var path string
+		var sent any
+		r := func(_ context.Context, _, p string, body any, _ string, out any) error {
+			path, sent = p, body
+			return json.Unmarshal([]byte(`{}`), out)
+		}
+		call := func(in Invocation) error {
+			path, sent = "", nil
+			in.Operation = id
+			_, err := invoke(context.Background(), r, Scope{"p", "dev"}, true, in, false, true, false)
+			return err
+		}
+		if body == "" {
+			if err := call(Invocation{}); err != nil || !strings.HasSuffix(path, "?environment=dev&project=p") {
+				t.Errorf("%s: %v %s", id, err, path)
+			}
+			if err := call(Invocation{Query: map[string]string{"project": "other"}}); err == nil || path != "" {
+				t.Errorf("%s left the scope: %s", id, path)
+			}
+			continue
+		}
+		if err := call(Invocation{Body: json.RawMessage(body)}); err != nil || sent.(map[string]any)["project"] != check["project"] {
+			t.Errorf("%s: %v %v", id, err, sent)
+		}
+		if err := call(Invocation{Body: json.RawMessage(strings.Replace(body, `"project":"p"`, `"project":"other"`, 1))}); err == nil || path != "" {
+			t.Errorf("%s left the scope: %s", id, path)
+		}
+	}
+}
+
 func TestAlarmExactCredentialAndShowcaseFixedScope(t *testing.T) {
 	for _, id := range []string{"readAlarm", "acknowledgeAlarm"} {
 		calls := 0

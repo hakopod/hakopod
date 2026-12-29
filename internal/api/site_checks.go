@@ -19,6 +19,7 @@ import (
 
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -189,7 +190,13 @@ func (s *Server) testSiteCheck(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	// Each look can hold a request slot for ten seconds.
+	// Each look can hold a request slot for ten seconds, so one person gets one.
+	if !s.startSiteCheckTest(who(r).ID) {
+		w.Header().Set("Retry-After", "5")
+		problem(w, 429, "rate_limit", "your previous test is still running; wait for its result")
+		return
+	}
+	defer s.endSiteCheckTest(who(r).ID)
 	select {
 	case s.siteCheckTests <- struct{}{}:
 		defer func() { <-s.siteCheckTests }()
@@ -202,16 +209,43 @@ func (s *Server) testSiteCheck(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]any{"ok": look.OK, "status_code": look.StatusCode, "latency_ms": look.LatencyMS, "error": look.Error, "certificate_expires_at": look.CertificateExpiresAt})
 }
 
+func (s *Server) startSiteCheckTest(identity string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.siteCheckTesting[identity] {
+		return false
+	}
+	s.siteCheckTesting[identity] = true
+	return true
+}
+
+func (s *Server) endSiteCheckTest(identity string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.siteCheckTesting, identity)
+}
+
 // checkIn is the address a job calls. The token is the only credential, so
 // every other answer stays the same for any caller. The body is never read.
+// Jobs often share one outgoing address, so a job is limited by its own check
+// and only calls to unknown addresses count against the caller's network.
 func (s *Server) checkIn(w http.ResponseWriter, r *http.Request, ok bool) {
-	if !s.rate("check-in:" + requestIP(r)) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	id, err := s.Store.SiteCheckForToken(ctx, r.PathValue("token"))
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		failure(w, err)
+		return
+	}
+	if err == nil && !s.jobCalls.allow(id) || err != nil && !s.unknownCalls.allow(requestIP(r)) {
 		w.Header().Set("Retry-After", "5")
 		problem(w, 429, "rate_limit", "too many check-ins; retry with backoff")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
+	if err != nil {
+		failure(w, err)
+		return
+	}
 	if err := s.Store.CheckIn(ctx, r.PathValue("token"), ok, s.alarmEmailAvailable(ctx)); err != nil {
 		failure(w, err)
 		return
@@ -229,8 +263,12 @@ type siteCheckOverrides struct {
 
 var sitePrivateRanges = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fc00::/7")}
 
-// Cloud metadata services inside otherwise private ranges.
-var siteMetadataAddresses = map[netip.Addr]bool{netip.MustParseAddr("100.100.100.200"): true, netip.MustParseAddr("fd00:ec2::254"): true}
+// Cloud platform services: Alibaba and AWS metadata, and Azure's internal
+// address, which looks public.
+var siteMetadataAddresses = map[netip.Addr]bool{netip.MustParseAddr("100.100.100.200"): true, netip.MustParseAddr("fd00:ec2::254"): true, netip.MustParseAddr("168.63.129.16"): true}
+
+// Go calls these old site-local addresses global.
+var siteLocalRange = netip.MustParsePrefix("fec0::/10")
 
 // ParseCheckPrivateCIDRs reads HAKOPOD_CHECK_PRIVATE_CIDRS.
 func ParseCheckPrivateCIDRs(raw string) ([]netip.Prefix, error) {
@@ -260,7 +298,7 @@ func (s *Server) siteAddressAllowed(ip netip.Addr) bool {
 	if ip.IsLoopback() {
 		return s.siteCheckTest.loopback
 	}
-	if ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast() || siteMetadataAddresses[ip] {
+	if ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast() || siteLocalRange.Contains(ip) || siteMetadataAddresses[ip] {
 		return false
 	}
 	if notificationPublicIP(ip) {
@@ -415,12 +453,7 @@ func (s *Server) lookAtSite(parent context.Context, address string, expected int
 	start := time.Now()
 	response, err := transport.RoundTrip(request)
 	if err != nil {
-		look := store.SiteCheckLook{Error: siteErrorText(err, time.Now())}
-		var refused *tls.CertificateVerificationError
-		if errors.As(err, &refused) && len(refused.UnverifiedCertificates) > 0 {
-			look.CertificateExpiresAt = &refused.UnverifiedCertificates[0].NotAfter
-		}
-		return look
+		return store.SiteCheckLook{Error: siteErrorText(err, time.Now())}
 	}
 	look := store.SiteCheckLook{StatusCode: response.StatusCode, LatencyMS: max(1, int(time.Since(start).Milliseconds()))}
 	_ = response.Body.Close()
@@ -430,11 +463,10 @@ func (s *Server) lookAtSite(parent context.Context, address string, expected int
 	}
 	look.OK = look.StatusCode == expected || expected == 0 && look.StatusCode >= 200 && look.StatusCode <= 399
 	if !look.OK {
-		wanted := "200-399"
+		look.Error = fmt.Sprintf("The site answered with status %d.", look.StatusCode)
 		if expected != 0 {
-			wanted = strconv.Itoa(expected)
+			look.Error = fmt.Sprintf("The site answered with status %d instead of %d.", look.StatusCode, expected)
 		}
-		look.Error = fmt.Sprintf("Answered %d, expected %s.", look.StatusCode, wanted)
 	}
 	return look
 }
@@ -446,19 +478,17 @@ func (s *Server) RunSiteChecks(ctx context.Context) {
 	defer ticker.Stop()
 	// Room for every look, so a finished one never waits for this loop.
 	finished := make(chan struct{}, siteCheckConcurrent)
-	running, more := 0, false
+	running := 0
 	defer func() {
 		for ; running > 0; running-- {
 			<-finished
 		}
 	}()
 	start := func() {
-		free := siteCheckConcurrent - running
-		claims, err := s.claimSiteChecks(ctx, free)
+		claims, err := s.claimSiteChecks(ctx, siteCheckConcurrent-running)
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("Site checks could not be read; retrying")
 		}
-		more = len(claims) == free
 		for _, claim := range claims {
 			running++
 			go func() {
@@ -479,9 +509,7 @@ func (s *Server) RunSiteChecks(ctx context.Context) {
 				waiting = false
 			case <-finished:
 				running--
-				if more {
-					start()
-				}
+				start() // Its project may have more due sites than it could claim before.
 			}
 		}
 	}

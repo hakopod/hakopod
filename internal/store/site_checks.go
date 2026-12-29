@@ -24,6 +24,9 @@ const (
 	// Longer than one look plus storing it. A holder that stalls past this loses
 	// the right to store its result.
 	siteCheckLease = 30 * time.Second
+	// siteLooksPerProject keeps one project with many slow sites from taking
+	// every slot of the monitor.
+	siteLooksPerProject = 4
 	// A longer pause between monitor runs counts as the monitor being off.
 	siteCheckMonitorGap = 2 * time.Minute
 
@@ -63,10 +66,11 @@ type SiteCheck struct {
 }
 
 type SiteCheckDay struct {
-	Day              string `json:"day"`
-	Successes        int    `json:"successes"`
-	Failures         int    `json:"failures"`
-	AverageLatencyMS int    `json:"average_latency_ms"`
+	Day              string   `json:"day"`
+	Uptime           *float64 `json:"uptime"`
+	Successes        int      `json:"successes"`
+	Failures         int      `json:"failures"`
+	AverageLatencyMS int      `json:"average_latency_ms"`
 }
 
 type SiteCheckOutage struct {
@@ -145,20 +149,41 @@ func (in SiteCheckInput) apply(c SiteCheck) (SiteCheck, error) {
 }
 
 // siteUptime rounds down, so a site with failures never shows 100.
-func siteUptime(successes, failures int64) *float64 {
-	if successes+failures == 0 {
+func siteUptime(good, bad int64) *float64 {
+	if good+bad == 0 {
 		return nil
 	}
-	v := float64(successes*10000/(successes+failures)) / 100
+	v := float64(good*10000/(good+bad)) / 100
 	return &v
 }
 
-func (c SiteCheck) staleAfter() time.Duration {
-	interval := time.Duration(c.IntervalSeconds) * time.Second
+// siteShareCols are the two sides of the uptime in site_check_days d: watched
+// seconds for a site, calls for a job.
+const siteShareCols = "CASE c.kind WHEN 'http' THEN d.up_seconds ELSE d.successes END good,CASE c.kind WHEN 'http' THEN d.down_seconds ELSE d.failures END bad"
+
+// lookInterval is the pause that follows the last look.
+func (c SiteCheck) lookInterval() time.Duration {
 	if c.ConsecutiveFailures > 0 {
-		interval = siteCheckRetryInterval
+		return siteCheckRetryInterval
 	}
-	return 3*interval + time.Minute
+	return time.Duration(c.IntervalSeconds) * time.Second
+}
+
+func (c SiteCheck) staleAfter() time.Duration { return 3*c.lookInterval() + time.Minute }
+
+// watchedSeconds is the time since the previous look, which counts as the state
+// that look found. Time beyond two intervals counts as neither, because the
+// monitor was off.
+func (c SiteCheck) watchedSeconds(now time.Time) (up, down int64) {
+	fresh := c.Status == "pending" && c.ConsecutiveFailures == 0 // Created, resumed or moved.
+	if c.Kind != "http" || fresh || c.LastCheckedAt == nil {
+		return 0, 0
+	}
+	watched := int64(max(0, min(now.Sub(*c.LastCheckedAt), 2*c.lookInterval())).Round(time.Second).Seconds())
+	if c.ConsecutiveFailures > 0 {
+		return 0, watched
+	}
+	return watched, 0
 }
 
 // siteCheckStatus is the state people see. The stored state of a site is not
@@ -179,18 +204,18 @@ func (c *SiteCheck) targets() []any {
 	return []any{&c.ID, &c.Project, &c.Environment, &c.Kind, &c.Name, &c.Enabled, &c.URL, &c.ExpectedStatus, &c.IntervalSeconds, &c.FailuresToAlarm, &c.PeriodSeconds, &c.GraceSeconds, &c.Revision, &c.Status, &c.ConsecutiveFailures, &c.firstFailureAt, &c.LastCheckedAt, &c.LastOKAt, &c.LastStatusCode, &c.LastLatencyMS, &c.LastError, &c.CertificateExpiresAt, &c.NextCheckAt, &c.CreatedAt, &c.UpdatedAt}
 }
 
-const siteCheckView = "SELECT " + siteCheckCols + `,COALESCE(u.successes,0),COALESCE(u.failures,0),clock_timestamp() FROM site_checks c
- LEFT JOIN LATERAL (SELECT sum(successes) successes,sum(failures) failures FROM site_check_days WHERE check_id=c.id AND day>(now() AT TIME ZONE 'UTC')::date-30) u ON true WHERE `
+const siteCheckView = "SELECT " + siteCheckCols + `,COALESCE(u.good,0)::bigint,COALESCE(u.bad,0)::bigint,clock_timestamp() FROM site_checks c
+ LEFT JOIN LATERAL (SELECT sum(good) good,sum(bad) bad FROM (SELECT ` + siteShareCols + ` FROM site_check_days d WHERE d.check_id=c.id AND d.day>(now() AT TIME ZONE 'UTC')::date-30) days) u ON true WHERE `
 
 func scanSiteCheckView(r scanner, p Principal) (SiteCheck, error) {
 	var c SiteCheck
-	var successes, failures int64
+	var good, bad int64
 	var now time.Time
-	if err := r.Scan(append(c.targets(), &successes, &failures, &now)...); err != nil {
+	if err := r.Scan(append(c.targets(), &good, &bad, &now)...); err != nil {
 		return c, err
 	}
 	c.Status = siteCheckStatus(c, now)
-	c.Uptime30d = siteUptime(successes, failures)
+	c.Uptime30d = siteUptime(good, bad)
 	c.CanManage = p.Allows("deployments:write", c.Project, c.Environment, "")
 	return c, nil
 }
@@ -244,12 +269,18 @@ func (s *Store) SiteCheckDetail(ctx context.Context, p Principal, id string) (Si
 	if out.Check, err = s.SiteCheck(ctx, p, id, false); err != nil {
 		return out, err
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT to_char(day,'YYYY-MM-DD'),successes,failures,CASE WHEN successes>0 THEN (latency_total_ms/successes)::integer ELSE 0 END
-		FROM site_check_days WHERE check_id=$1 AND day>(now() AT TIME ZONE 'UTC')::date-90 ORDER BY day LIMIT 91`, id)
+	rows, err := s.Pool.Query(ctx, "SELECT to_char(d.day,'YYYY-MM-DD'),"+siteShareCols+`,d.successes,d.failures,CASE WHEN d.successes>0 THEN (d.latency_total_ms/d.successes)::integer ELSE 0 END
+		FROM site_check_days d JOIN site_checks c ON c.id=d.check_id WHERE d.check_id=$1 AND d.day>(now() AT TIME ZONE 'UTC')::date-90 ORDER BY d.day LIMIT 91`, id)
 	if err != nil {
 		return out, err
 	}
-	if out.Days, err = pgx.CollectRows(rows, pgx.RowToStructByPos[SiteCheckDay]); err != nil {
+	if out.Days, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (SiteCheckDay, error) {
+		var d SiteCheckDay
+		var good, bad int64
+		err := r.Scan(&d.Day, &good, &bad, &d.Successes, &d.Failures, &d.AverageLatencyMS)
+		d.Uptime = siteUptime(good, bad)
+		return d, err
+	}); err != nil {
 		return out, err
 	}
 	rows, err = s.Pool.Query(ctx, "SELECT started_at,ended_at,reason FROM site_check_outages WHERE check_id=$1 ORDER BY started_at DESC,id DESC LIMIT 50", id)
@@ -405,6 +436,10 @@ func (s *Store) UpdateSiteCheck(ctx context.Context, p Principal, id string, in 
 	}
 	if c.Kind == "http" && c.Enabled {
 		c.NextCheckAt = &now // Show the effect of an edit at the next look.
+	} else if c.Enabled && !old.Enabled && c.LastCheckedAt != nil {
+		// A job that called before is expected again, from now on.
+		next := now.Add(time.Duration(c.PeriodSeconds+c.GraceSeconds) * time.Second)
+		c.NextCheckAt = &next
 	} else if c.NextCheckAt != nil && (c.PeriodSeconds != old.PeriodSeconds || c.GraceSeconds != old.GraceSeconds) {
 		// Keep the time already waited, but never call a job late at once.
 		next := c.NextCheckAt.Add(time.Duration(c.PeriodSeconds+c.GraceSeconds-old.PeriodSeconds-old.GraceSeconds) * time.Second)
@@ -492,13 +527,13 @@ func (s *Store) RotateSiteCheckToken(ctx context.Context, p Principal, id string
 // SiteCheckLook is what one look at an address found. Error is plain text for
 // people and never contains the address.
 type SiteCheckLook struct {
-	OK                   bool
-	StatusCode           int
-	LatencyMS            int
-	Error                string
+	OK         bool
+	StatusCode int
+	LatencyMS  int
+	Error      string
+	// Both are set only for a certificate that was verified.
 	CertificateExpiresAt *time.Time
-	// CertificateLifetime is set only when the TLS handshake completed.
-	CertificateLifetime time.Duration
+	CertificateLifetime  time.Duration
 }
 
 // siteCheckResult is a look, a call from a job, or a missing call.
@@ -554,10 +589,10 @@ func nextSiteCheck(c SiteCheck, r siteCheckResult, now time.Time) time.Time {
 	case c.Kind == "job":
 		return now.Add(period + grace)
 	case c.ConsecutiveFailures > 0:
-		return now.Add(siteCheckRetryInterval)
+		return now.Add(c.lookInterval())
 	}
 	// Spread sites that started together.
-	interval := time.Duration(c.IntervalSeconds) * time.Second
+	interval := c.lookInterval()
 	return now.Add(interval + mathrand.N(interval/20))
 }
 
@@ -574,8 +609,9 @@ func recordSiteCheck(ctx context.Context, tx pgx.Tx, old SiteCheck, r siteCheckR
 	if r.OK {
 		success, failure, latency = 1, 0, r.LatencyMS
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO site_check_days(check_id,day,successes,failures,latency_total_ms) VALUES($1,($2::timestamptz AT TIME ZONE 'UTC')::date,$3,$4,$5)
-		ON CONFLICT(check_id,day) DO UPDATE SET successes=site_check_days.successes+$3,failures=site_check_days.failures+$4,latency_total_ms=site_check_days.latency_total_ms+$5`, c.ID, now, success, failure, latency); err != nil {
+	up, down := old.watchedSeconds(now)
+	if _, err := tx.Exec(ctx, `INSERT INTO site_check_days(check_id,day,successes,failures,latency_total_ms,up_seconds,down_seconds) VALUES($1,($2::timestamptz AT TIME ZONE 'UTC')::date,$3,$4,$5,$6,$7)
+		ON CONFLICT(check_id,day) DO UPDATE SET successes=site_check_days.successes+$3,failures=site_check_days.failures+$4,latency_total_ms=site_check_days.latency_total_ms+$5,up_seconds=site_check_days.up_seconds+$6,down_seconds=site_check_days.down_seconds+$7`, c.ID, now, success, failure, latency, up, down); err != nil {
 		return err
 	}
 	if opened {
@@ -593,7 +629,7 @@ func recordSiteCheck(ctx context.Context, tx pgx.Tx, old SiteCheck, r siteCheckR
 			return err
 		}
 	}
-	if r.CertificateLifetime > 0 && r.CertificateExpiresAt != nil {
+	if r.CertificateExpiresAt != nil {
 		return observeSiteCertificate(ctx, tx, c, !certificateExpiring(*r.CertificateExpiresAt, r.CertificateLifetime, now), now, emailAvailable)
 	}
 	return nil
@@ -666,15 +702,34 @@ type SiteCheckClaim struct {
 }
 
 // ClaimSiteChecks takes due sites. The lease keeps other API replicas away
-// until the look is stored or its holder is gone.
+// until the look is stored or its holder is gone. Projects take turns: each has
+// at most siteLooksPerProject looks in progress across all replicas, and its
+// further sites leave their places to others.
 func (s *Store) ClaimSiteChecks(ctx context.Context, limit int) ([]SiteCheckClaim, error) {
-	rows, err := s.Pool.Query(ctx, `UPDATE site_checks SET lease=$1,lease_until=now()+$2::interval WHERE id IN (
-		SELECT id FROM site_checks WHERE enabled AND kind='http' AND next_check_at<=now() AND (lease_until IS NULL OR lease_until<now())
-		ORDER BY next_check_at,id LIMIT $3 FOR UPDATE SKIP LOCKED) RETURNING id,url,lease,expected_status,revision`, NewID(), siteCheckLease, limit)
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[SiteCheckClaim])
+	defer tx.Rollback(ctx)
+	// One claim at a time, so replicas count each other's leases and do not pick
+	// the same sites.
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('site-check-claim',117))"); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `WITH due AS (
+			SELECT id,next_check_at,leased,count(*) FILTER (WHERE leased) OVER (PARTITION BY project)+row_number() OVER (PARTITION BY project,leased ORDER BY next_check_at,id) AS place
+			FROM (SELECT id,project,next_check_at,COALESCE(lease_until>clock_timestamp(),false) AS leased FROM site_checks WHERE enabled AND kind='http' AND next_check_at<=now()) c)
+		UPDATE site_checks SET lease=$1,lease_until=clock_timestamp()+$2::interval WHERE id IN (
+			SELECT c.id FROM site_checks c JOIN due ON due.id=c.id WHERE NOT due.leased AND due.place<=$3 AND c.enabled AND c.next_check_at<=now()
+			ORDER BY due.next_check_at,c.id LIMIT $4 FOR UPDATE OF c SKIP LOCKED) RETURNING id,url,lease,expected_status,revision`, NewID(), siteCheckLease, siteLooksPerProject, limit)
+	if err != nil {
+		return nil, err
+	}
+	claims, err := pgx.CollectRows(rows, pgx.RowToStructByPos[SiteCheckClaim])
+	if err != nil {
+		return nil, err
+	}
+	return claims, tx.Commit(ctx)
 }
 
 // FinishSiteCheckLook stores a look. It returns ErrConflict when the check was
@@ -696,6 +751,16 @@ func (s *Store) FinishSiteCheckLook(ctx context.Context, claim SiteCheckClaim, l
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// SiteCheckForToken finds the job behind a check-in address.
+func (s *Store) SiteCheckForToken(ctx context.Context, token string) (string, error) {
+	if len(token) != 64 {
+		return "", pgx.ErrNoRows
+	}
+	var id string
+	err := s.Pool.QueryRow(ctx, "SELECT id FROM site_checks WHERE token_hash=$1", checkInTokenHash(token)).Scan(&id)
+	return id, err
 }
 
 // CheckIn records a job's call. A paused job accepts it without a change.

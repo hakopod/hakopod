@@ -24206,7 +24206,9 @@
           ],
           "prerequisite": "",
           "review": "none",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "site-checks",
+          "resource_parameter": "id"
         }
       },
       "put": {
@@ -24264,7 +24266,9 @@
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "site-checks",
+          "resource_parameter": "id"
         }
       },
       "delete": {
@@ -24321,7 +24325,9 @@
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "site-checks",
+          "resource_parameter": "id"
         }
       }
     },
@@ -24373,7 +24379,9 @@
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "site-checks",
+          "resource_parameter": "id"
         }
       }
     },
@@ -24530,7 +24538,9 @@
           ],
           "prerequisite": "",
           "review": "none",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "status-pages",
+          "resource_parameter": "id"
         }
       },
       "put": {
@@ -24588,7 +24598,9 @@
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "status-pages",
+          "resource_parameter": "id"
         }
       },
       "delete": {
@@ -24645,7 +24657,9 @@
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": []
+          "sensitive_fields": [],
+          "resource": "status-pages",
+          "resource_parameter": "id"
         }
       }
     },

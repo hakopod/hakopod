@@ -36,6 +36,7 @@ func TestSiteCheckAddressRules(t *testing.T) {
 		{"http://10.20.3.4/", true, false}, {"http://[fd12::9]/", true, false}, {"http://10.21.0.1/", false, false}, {"http://192.168.1.1/", false, false},
 		{"http://127.0.0.1/", false, false}, {"http://[::1]/", false, false}, {"http://0.0.0.0/", false, false}, {"http://169.254.169.254/latest/meta-data", false, false},
 		{"http://[fe80::1]/", false, false}, {"http://224.0.0.1/", false, false}, {"http://[::ffff:127.0.0.1]/", false, false}, {"http://100.100.100.200/", false, false},
+		{"http://168.63.129.16/", false, false}, {"http://[::ffff:168.63.129.16]/", false, false}, {"http://[fec0::1]/", false, false}, {"http://[feff::1]/", false, false},
 		{"http://localhost/", false, false}, {"http://LOCALHOST./", false, false}, {"http://api.localhost/", false, false}, {"http://nas.local/", false, false},
 		{"ftp://shop.example.com/", false, false}, {"https://", false, false}, {"shop.example.com", false, false}, {"https://user:pw@shop.example.com/", false, false},
 		{"https://shop.example.com/#top", false, false}, {"https://shop.example.com:0/", false, false}, {"https://shop.example.com:70000/", false, false},
@@ -125,9 +126,9 @@ func TestSiteCheckLookAnswers(t *testing.T) {
 		code     int
 		text     string
 	}{
-		{"/", 0, true, 200, ""}, {"/", 204, false, 200, "Answered 200, expected 204."},
-		{"/moved", 0, true, 301, ""}, {"/moved", 200, false, 301, "Answered 301, expected 200."},
-		{"/broken", 0, false, 503, "Answered 503, expected 200-399."}, {"/broken", 503, true, 503, ""},
+		{"/", 0, true, 200, ""}, {"/", 204, false, 200, "The site answered with status 200 instead of 204."},
+		{"/moved", 0, true, 301, ""}, {"/moved", 200, false, 301, "The site answered with status 301 instead of 200."},
+		{"/broken", 0, false, 503, "The site answered with status 503."}, {"/broken", 503, true, 503, ""},
 		{"/endless", 0, true, 200, ""}, {"/drop", 0, false, 0, "The server closed the connection without an answer."},
 		{"/slow", 0, false, 0, "No answer within 10 seconds."},
 	} {
@@ -164,7 +165,7 @@ func TestSiteCheckCertificates(t *testing.T) {
 	}}}
 	_, port, _ := net.SplitHostPort(site.Listener.Addr().String())
 	// A test certificate from httptest is valid for example.com.
-	if look := s.lookAtSite(context.Background(), "https://example.com:"+port, 0); look.OK || look.Error != "The certificate is not trusted." || look.CertificateExpiresAt == nil || look.CertificateLifetime != 0 {
+	if look := s.lookAtSite(context.Background(), "https://example.com:"+port, 0); look.OK || look.Error != "The certificate is not trusted." || look.CertificateExpiresAt != nil || look.CertificateLifetime != 0 {
 		t.Errorf("untrusted: %+v", look)
 	}
 	s.siteCheckTest.roots = x509.NewCertPool()
@@ -208,23 +209,53 @@ func TestSiteCheckErrorText(t *testing.T) {
 func TestSiteCheckTestAnswersOnceAndIsBounded(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(404) }))
 	defer site.Close()
-	s := &Server{siteCheckTest: siteCheckOverrides{loopback: true}, siteCheckTests: make(chan struct{}, 1)}
-	p := store.Principal{Permissions: []string{"deployments:write"}, IdentityPermissions: []string{"deployments:write"}, Project: "demo"}
+	s := &Server{siteCheckTest: siteCheckOverrides{loopback: true}, siteCheckTests: make(chan struct{}, 4), siteCheckTesting: map[string]bool{}}
+	p := store.Principal{ID: "one", Permissions: []string{"deployments:write"}, IdentityPermissions: []string{"deployments:write"}, Project: "demo"}
 	call := func(project string) (int, string) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/api/v1/site-checks/test", strings.NewReader(`{"project":"`+project+`","environment":"development","url":"`+site.URL+`"}`))
 		s.testSiteCheck(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 		return w.Code, w.Body.String()
 	}
-	if code, body := call("demo"); code != 200 || !strings.Contains(body, `"error":"Answered 404, expected 200-399."`) || !strings.Contains(body, `"ok":false`) || !strings.Contains(body, `"certificate_expires_at":null`) {
+	if code, body := call("demo"); code != 200 || !strings.Contains(body, `"error":"The site answered with status 404."`) || !strings.Contains(body, `"ok":false`) || !strings.Contains(body, `"certificate_expires_at":null`) {
 		t.Fatal(code, body)
 	}
 	if code, _ := call("other"); code != 403 {
 		t.Fatal(code)
 	}
-	s.siteCheckTests <- struct{}{}
-	if code, _ := call("demo"); code != 429 {
+	// One person's slow test keeps only that person waiting.
+	started, release := make(chan struct{}), make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { started <- struct{}{}; <-release }))
+	defer slow.Close()
+	fast := site.URL
+	site.URL = slow.URL
+	first := make(chan int)
+	go func() { code, _ := call("demo"); first <- code }()
+	<-started
+	site.URL = fast
+	if code, body := call("demo"); code != 429 || !strings.Contains(body, "your previous test") {
+		t.Fatal(code, body)
+	}
+	p.ID = "two"
+	if code, body := call("demo"); code != 200 {
+		t.Fatal(code, body)
+	}
+	close(release)
+	if code := <-first; code != 200 {
 		t.Fatal(code)
+	}
+	p.ID = "one"
+	if code, body := call("demo"); code != 200 {
+		t.Fatal(code, body)
+	}
+	for range cap(s.siteCheckTests) {
+		s.siteCheckTests <- struct{}{}
+	}
+	if code, body := call("demo"); code != 429 || !strings.Contains(body, "other addresses") {
+		t.Fatal(code, body)
+	}
+	if len(s.siteCheckTesting) != 0 {
+		t.Fatal("a refused test stays marked as running")
 	}
 }
 
@@ -256,9 +287,9 @@ func TestSiteCheckRunnerLooksAlarmsAndStops(t *testing.T) {
 	}))
 	defer site.Close()
 	one := 1
-	add := func(name, path string) string {
+	add := func(name, project, path string) string {
 		address := site.URL + path
-		c, _, err := db.CreateSiteCheck(ctx, p, "demo", "development", "http", store.SiteCheckInput{Name: name, URL: &address, FailuresToAlarm: &one})
+		c, _, err := db.CreateSiteCheck(ctx, p, project, "development", "http", store.SiteCheckInput{Name: name, URL: &address, FailuresToAlarm: &one})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,7 +297,14 @@ func TestSiteCheckRunnerLooksAlarmsAndStops(t *testing.T) {
 	}
 	const sites = 24
 	for i := range sites {
-		add(fmt.Sprintf("site %d", i), "/")
+		project := fmt.Sprintf("project-%d", i/4) // Each may have four looks at once.
+		if _, err = db.Pool.Exec(ctx, "INSERT INTO projects(name) VALUES($1) ON CONFLICT DO NOTHING", project); err == nil {
+			_, err = db.Pool.Exec(ctx, "INSERT INTO environments(project,name) VALUES($1,'development') ON CONFLICT DO NOTHING", project)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		add(fmt.Sprintf("site %d", i), project, "/")
 	}
 	s := &Server{Store: db, siteCheckTest: siteCheckOverrides{loopback: true}}
 	done := make(chan struct{})
@@ -293,11 +331,17 @@ func TestSiteCheckRunnerLooksAlarmsAndStops(t *testing.T) {
 	close(hang)
 	wait("sites down", "SELECT count(*) FROM site_checks WHERE status='down'", sites)
 	wait("results", "SELECT sum(failures)::integer FROM site_check_days", sites)
-	wait("alarms", "SELECT count(*) FROM alarm_incidents WHERE status='active' AND summary LIKE '% is down: Answered 500, expected 200-399.'", sites)
+	wait("alarms", "SELECT count(*) FROM alarm_incidents WHERE status='active' AND summary LIKE '% is down: The site answered with status 500.'", sites)
 	if peak.Load() > 2*siteCheckConcurrent || peak.Load() < siteCheckConcurrent {
 		t.Fatalf("%d looks at once", peak.Load())
 	}
-	id := add("hanging", "/hang")
+	// One project's many sites take turns without waiting for the next tick.
+	const crowd = 24
+	for i := range crowd {
+		add(fmt.Sprintf("crowd %d", i), "demo", "/")
+	}
+	wait("one project's sites", "SELECT count(*) FROM site_checks WHERE status='down' AND project='demo'", crowd)
+	id := add("hanging", "demo", "/hang")
 	wait("claimed", "SELECT count(*) FROM site_checks WHERE name='hanging' AND lease<>''", 1)
 	cancel()
 	for range 2 {
