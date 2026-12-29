@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,6 +69,10 @@ type Server struct {
 	NeonProxyAuthority               NeonProxyAuthority
 	neonProxyConcurrent              chan struct{}
 	nativeProbes                     chan struct{}
+	siteCheckTests                   chan struct{}
+	// CheckPrivateCIDRs are the private networks site checks may reach on a
+	// self-hosted installation. See ParseCheckPrivateCIDRs.
+	CheckPrivateCIDRs []netip.Prefix
 	// Overrides are only set by in-process tests, never by an API request.
 	actionsTestRuntime             actionsRuntime
 	actionsClient                  func(string) (runnerProvider, error)
@@ -97,6 +102,7 @@ type Server struct {
 	githubAPIURL            string
 	githubTestCredentials   func(context.Context) (map[string][]byte, error)
 	domainLookupTXT         func(context.Context, string) ([]string, error)
+	siteCheckTest           siteCheckOverrides
 	dnsClient               func(dnsprovider.Provider, dnsprovider.Credentials) (dnsprovider.Client, error)
 	mu                      sync.Mutex
 	buckets                 map[string]bucket
@@ -123,6 +129,7 @@ func (s *Server) Handler() http.Handler {
 	s.streams = make(chan struct{}, 16)
 	s.neonProxyConcurrent = make(chan struct{}, 32)
 	s.nativeProbes = make(chan struct{}, 1)
+	s.siteCheckTests = make(chan struct{}, siteCheckTests)
 	s.databaseImports = make(chan struct{}, 2)
 	s.tlsIssuerChanges = make(chan struct{}, 2)
 	s.sessionCalls = make(chan struct{}, 2)
@@ -159,6 +166,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerExternalDatabaseRoutes(routes)
 	s.registerModelRoutes(routes)
 	s.registerAlarmRoutes(routes)
+	s.registerSiteCheckRoutes(mux, routes)
+	s.registerStatusPageRoutes(mux, routes)
 	s.registerSecurityRoutes(routes)
 	s.registerNotificationRoutes(routes)
 	s.registerSlackRoutes(mux, routes)

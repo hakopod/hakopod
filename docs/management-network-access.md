@@ -13,6 +13,8 @@ cannot.
 
 - Signed provider webhooks (`/api/v1/webhooks/github`, `/gitlab`, `/git/...`,
   `/github-app/...`). Their signature checks are unchanged.
+- The secret [check-in addresses](site-checks.md) that jobs call
+  (`/api/v1/webhooks/check-ins/...`). Published status pages are not exempt.
 - `/healthz` and `/readyz` on the API's loopback listener.
 - Loopback and the server's own addresses, so SSH tunnels
   (`dashboard_mode=ssh`) and the maintenance readiness probe keep working.

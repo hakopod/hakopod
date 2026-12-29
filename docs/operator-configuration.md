@@ -77,6 +77,13 @@ installation never grants a binding. See
 on self-hosted installations. See [runtime profiles](runtime-profiles.md) for the
 binding format, node requirements and revocation behavior.
 
+`HAKOPOD_CHECK_PRIVATE_CIDRS` is an environment option without a TOML setting. It
+lists private networks that [site checks](site-checks.md) may reach on a
+self-hosted installation, such as `10.20.0.0/16,192.168.1.0/24`. By default they
+reach only public addresses. Startup refuses a range that is not private or not
+written as a network address. Loopback, link-local and cloud metadata addresses
+stay refused. Managed-cloud mode logs an error and ignores the option.
+
 Production dashboard origins require HTTPS. A non-loopback API listener requires
 TLS files or explicit trust in an HTTPS reverse proxy. Public ports are 1–65535;
 rollout timeouts are 15 seconds through 15 minutes. Omit a setting to keep its

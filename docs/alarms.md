@@ -24,6 +24,19 @@ this work across API processes. Runtime resync itself processes pages of up to 5
 applications, so detection time includes resync delay, the alarm pass, and the
 configured hold. These are bounded sampling intervals, not a real-time guarantee.
 
+[Site checks](site-checks.md) add two rules with the resource type `check`:
+
+- `site-check-down` fires when a site failed as many looks in a row as its own
+  setting asks for, or when a job is late or reports a failure. One good look or
+  one successful call recovers it.
+- `site-certificate-expiring` fires when the certificate a site serves has less
+  than 14 days left, or less than a third of its lifetime if that is shorter. The
+  first look that sees a renewed certificate recovers it.
+
+A check counts its own failures, so the hold below does not apply to these rules.
+The enabled and email settings of the project or environment do. The incident is
+written in the same transaction as the check's result.
+
 A condition must remain unhealthy for its hold before an incident fires. The
 default hold is 120 seconds; the supported range is 0–3600 seconds. A fresh healthy
 observation recovers an active incident immediately. Repeated observations create
@@ -33,7 +46,8 @@ resets a pending hold; active observations older than five minutes display as
 unknown. Acknowledgement does not change the resource or silence future episodes.
 
 Successful complete inventory reads can resolve rules for removed services or
-nodes. Deleted applications are resolved by bounded database cleanup. These
+nodes. Deleted applications and site checks are resolved by bounded database
+cleanup, and pausing a check or changing its address resolves its alarms. These
 incidents explicitly say that the resource was removed and report observation
 status `unknown`; removal is not a claim that the resource became healthy.
 Pending holds are reset on removal, including when a resource name is reused.

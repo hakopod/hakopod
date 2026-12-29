@@ -73,6 +73,29 @@ an external secret provider instead of copying it.
 service's [SaaS custom hostnames](custom-hostnames.md); `list` takes
 `--status pending_dns` and `--json`.
 
+## Site checks
+
+[Site checks](site-checks.md) look at an address from outside your applications,
+or wait for a job to call in:
+
+```sh
+hakopod checks list                    # ID, name, status, 30-day uptime, target, last error
+hakopod checks add shop --url https://shop.example.com/health --interval 5m
+hakopod checks add backup --every 1d --grace 2h
+hakopod checks remove shop             # by name or ID, with its history
+```
+
+`--url` adds a site. `--expected-status 204` accepts only that status code;
+without it any answer from 200 to 399 works. `--every` adds a job and prints its
+secret address once, with the line to put in the job:
+
+```sh
+your-command && curl -fsS -X POST "https://hakopod.example.com/api/v1/webhooks/check-ins/..."
+```
+
+`--json` prints the API's answer, including `check_in_url`, for scripts. Reading
+needs `deployments:read`; adding and removing need `deployments:write`.
+
 ## Models
 
 `hakopod model catalog` lists the open models you can run and whether each fits

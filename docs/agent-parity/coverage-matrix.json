@@ -1,7 +1,7 @@
 {
   "contract_sha256": "83c980ae26848a85d39d33bdfd9b3d7bccfa486baa0c0cd992f8c42c3a061574",
   "contract_operation_count": 448,
-  "literal_dashboard_call_count": 469,
+  "literal_dashboard_call_count": 484,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -1786,7 +1786,9 @@
       "operation": "createSiteCheck",
       "method": "POST",
       "path": "/site-checks",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/site-check-form.tsx:175"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -1841,7 +1843,9 @@
       "operation": "createStatusPage",
       "method": "POST",
       "path": "/status-pages",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/status-page-form.tsx:139"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -2697,7 +2701,9 @@
       "operation": "deleteSiteCheck",
       "method": "DELETE",
       "path": "/site-checks/{id}",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/site-check-detail.tsx:255"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -2719,7 +2725,9 @@
       "operation": "deleteStatusPage",
       "method": "DELETE",
       "path": "/status-pages/{id}",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/status-page-form.tsx:451"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -3681,7 +3689,7 @@
       "path": "/applications/{id}",
       "dashboard_calls": [
         "web/src/components/backend-certificate-form.tsx:79",
-        "web/src/components/shell.tsx:241",
+        "web/src/components/shell.tsx:246",
         "web/src/components/model-connect.tsx:135",
         "web/src/components/build-form.tsx:114",
         "web/src/components/service-environment-form.tsx:72",
@@ -4209,7 +4217,7 @@
       "method": "GET",
       "path": "/deployments/{id}",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:213",
+        "web/src/components/shell.tsx:214",
         "web/src/components/application-workspace.tsx:70",
         "web/src/components/application-workspace.tsx:270",
         "web/src/components/parent-navigation.tsx:28",
@@ -4437,7 +4445,7 @@
       "method": "GET",
       "path": "/me",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:74"
+        "web/src/components/shell.tsx:75"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5409,7 +5417,10 @@
       "operation": "getSiteCheck",
       "method": "GET",
       "path": "/site-checks/{id}",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/site-check-form.tsx:184",
+        "web/src/lib/site-checks.ts:49"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -5483,7 +5494,7 @@
       "method": "GET",
       "path": "/builds/{id}",
       "dashboard_calls": [
-        "web/src/components/shell.tsx:230",
+        "web/src/components/shell.tsx:235",
         "web/src/routes/builds.$buildId.edit.tsx:17",
         "web/src/routes/builds.$buildId.tsx:62"
       ],
@@ -5508,7 +5519,10 @@
       "operation": "getStatusPage",
       "method": "GET",
       "path": "/status-pages/{id}",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/status-page-form.tsx:146",
+        "web/src/lib/site-checks.ts:67"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -7264,7 +7278,9 @@
       "operation": "listSiteChecks",
       "method": "GET",
       "path": "/site-checks",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/lib/site-checks.ts:40"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -7385,7 +7401,9 @@
       "operation": "listStatusPages",
       "method": "GET",
       "path": "/status-pages",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/lib/site-checks.ts:58"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -10190,7 +10208,9 @@
       "operation": "rotateSiteCheckURL",
       "method": "POST",
       "path": "/site-checks/{id}/check-in-url",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/site-check-detail.tsx:311"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -11141,7 +11161,9 @@
       "operation": "testSiteCheck",
       "method": "POST",
       "path": "/site-checks/test",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/site-check-form.tsx:142"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -11430,7 +11452,10 @@
       "operation": "updateSiteCheck",
       "method": "PUT",
       "path": "/site-checks/{id}",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/site-check-form.tsx:164",
+        "web/src/components/site-check-detail.tsx:77"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -11483,7 +11508,9 @@
       "operation": "updateStatusPage",
       "method": "PUT",
       "path": "/status-pages/{id}",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/status-page-form.tsx:130"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
