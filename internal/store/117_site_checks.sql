@@ -15,6 +15,8 @@ CREATE TABLE site_checks (
  revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','up','down')),
  consecutive_failures integer NOT NULL DEFAULT 0, first_failure_at timestamptz,
+ -- http: where the time not yet counted as up or down starts. The last look, or a later edit of the interval.
+ watched_from timestamptz,
  last_checked_at timestamptz, last_ok_at timestamptz, last_status_code integer NOT NULL DEFAULT 0,
  last_latency_ms integer NOT NULL DEFAULT 0, last_error text NOT NULL DEFAULT '', certificate_expires_at timestamptz,
  -- http: the next look. job: the moment a missing call counts as a failure; NULL before the first call.
@@ -40,7 +42,9 @@ CREATE TABLE site_check_outages (
 CREATE INDEX site_check_outages_check ON site_check_outages(check_id,started_at DESC);
 CREATE UNIQUE INDEX site_check_outages_open ON site_check_outages(check_id) WHERE ended_at IS NULL;
 -- When the monitor itself was off, jobs get that time back before they count as late.
-CREATE TABLE site_check_monitor (id boolean PRIMARY KEY DEFAULT true CHECK(id), last_run_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE site_check_monitor (id boolean PRIMARY KEY DEFAULT true CHECK(id), last_run_at timestamptz NOT NULL DEFAULT now(),
+ -- Signs check-in addresses, so made-up ones are refused without a look at site_checks.
+ check_in_key bytea NOT NULL DEFAULT decode(replace(gen_random_uuid()::text||gen_random_uuid()::text,'-',''),'hex'));
 INSERT INTO site_check_monitor(id) VALUES(true);
 
 CREATE TABLE status_pages (

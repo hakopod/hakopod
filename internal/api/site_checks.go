@@ -228,16 +228,16 @@ func (s *Server) endSiteCheckTest(identity string) {
 // checkIn is the address a job calls. The token is the only credential, so
 // every other answer stays the same for any caller. The body is never read.
 // Jobs often share one outgoing address, so a job is limited by its own check
-// and only calls to unknown addresses count against the caller's network.
+// and only calls to made-up addresses count against the caller's network.
 func (s *Server) checkIn(w http.ResponseWriter, r *http.Request, ok bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	id, err := s.Store.SiteCheckForToken(ctx, r.PathValue("token"))
+	id, err := s.Store.CheckInTokenID(ctx, r.PathValue("token"))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		failure(w, err)
 		return
 	}
-	if err == nil && !s.jobCalls.allow(id) || err != nil && !s.unknownCalls.allow(requestIP(r)) {
+	if err == nil && !s.jobCalls.allow(id) || err != nil && !s.unknownCalls.allow(s.visitorKey(r)) {
 		w.Header().Set("Retry-After", "5")
 		problem(w, 429, "rate_limit", "too many check-ins; retry with backoff")
 		return

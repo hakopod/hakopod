@@ -120,7 +120,7 @@ func (s *Server) publicStatusPage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	body, generation := s.statusPages.get(slug)
 	if body == nil {
-		if !s.statusPageVisits.allow(requestIP(r)) {
+		if !s.statusPageVisits.allow(s.visitorKey(r)) {
 			w.Header().Set("Retry-After", "5")
 			problem(w, 429, "rate_limit", "too many requests; retry in a few seconds")
 			return
