@@ -24,7 +24,7 @@ import { Icon } from './icons'
 import { focusedDialog, ReviewNotice } from './operation-review'
 import { ResourceEmpty, ResourceError } from './resource-card'
 import { Loading, RequestError } from './shared'
-import { CheckPage } from './site-check-parts'
+import { CheckPage, useKeptFocus } from './site-check-parts'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Input } from './ui/input'
@@ -107,6 +107,7 @@ function StatusPageEditor({ scope, page }: { scope: CheckScope; page?: StatusPag
   const [state, setState] = useState<'' | 'saving' | 'saved'>('')
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const keepFocus = useKeptFocus(state === 'saving')
   const slug = slugTyped ? draft.slug : suggestSlug(draft.title)
   const problems = statusPageProblems({ ...draft, slug })
   const base = page?.url ? page.url.replace(/[^/]*$/, '') : `${window.location.origin}/status/`
@@ -116,6 +117,7 @@ function StatusPageEditor({ scope, page }: { scope: CheckScope; page?: StatusPag
     if (state === 'saving') return
     setSubmitted(true)
     if (Object.values(problems).some(Boolean)) return
+    keepFocus()
     setState('saving')
     setError('')
     const body = {
@@ -142,14 +144,20 @@ function StatusPageEditor({ scope, page }: { scope: CheckScope; page?: StatusPag
       }
       void cache.invalidateQueries({ queryKey: ['status-pages'] })
     } catch (cause) {
-      const problem = await saveProblem(cause, revision, async () =>
-        page
-          ? (await unwrap(client.GET('/status-pages/{id}', { params: { path: { id: page.id } } })))
-              .revision
-          : revision,
-      )
+      let visibility = ''
+      const problem = await saveProblem(cause, revision, async () => {
+        if (!page) return revision
+        const latest = await unwrap(
+          client.GET('/status-pages/{id}', { params: { path: { id: page.id } } }),
+        )
+        if (latest.revision !== revision && latest.published !== draft.published)
+          visibility = latest.published
+            ? ' The page is published now, and saving takes it offline.'
+            : ' The page is offline now, and saving publishes it.'
+        return latest.revision
+      })
       setRevision(problem.revision)
-      setError(problem.error)
+      setError(problem.error + visibility)
       setState('')
     }
   }

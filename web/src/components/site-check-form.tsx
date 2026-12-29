@@ -33,7 +33,7 @@ import { ChoiceCards, PendingButton } from './create-flow'
 import { FormPage, FormSection } from './form-page'
 import { ResourceEmpty, ResourceError } from './resource-card'
 import { Loading, RequestError } from './shared'
-import { CheckPage, OneTimeAddress, useOneTimeSecret } from './site-check-parts'
+import { CheckPage, OneTimeAddress, useKeptFocus, useOneTimeSecret } from './site-check-parts'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { SelectField } from './ui/select'
@@ -130,6 +130,7 @@ function CheckEditor({
   const flow = useRef<HTMLFormElement>(null)
   const [created, setCreated] = useOneTimeSecret<{ id: string; name: string; address: string }>()
   const testing = useRef<AbortController | null>(null)
+  const keepFocus = useKeptFocus(form.saving)
   const search = { project, environment }
   const all = checkFormProblems(form, kind)
   const tested = { url: all.url, exact: all.exact }
@@ -177,6 +178,7 @@ function CheckEditor({
       setAttempt({ for: 'save' })
       return
     }
+    keepFocus()
     dispatch({ type: 'save' })
     const fields = checkFields(form, kind)
     try {

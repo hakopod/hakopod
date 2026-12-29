@@ -8,6 +8,9 @@
 .check-rows .resource-row-actions {
   @apply hidden;
 }
+.ops-page .check-tabs {
+  @apply mt-0;
+}
 .check-target {
   @apply min-w-0 max-w-full truncate;
 }
@@ -136,6 +139,10 @@
 }
 .status-page-check-actions {
   @apply flex gap-1;
+}
+/* A filled button would look chosen beside the plain ones. */
+.status-page-check-actions button:disabled {
+  @apply bg-transparent;
 }
 
 /* The public page has no dashboard shell, so it owns its frame. Phone width comes first. */

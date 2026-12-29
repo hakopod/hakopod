@@ -56,7 +56,7 @@ export function SiteChecks({ scope, tab }: { scope: CheckScope; tab?: 'status-pa
           ))
         }
       />
-      <nav ref={navigation} className="tab-list" aria-label="Site check sections">
+      <nav ref={navigation} className="tab-list check-tabs" aria-label="Site check sections">
         {tabs.map(([value, label]) => (
           <Link
             key={label}
