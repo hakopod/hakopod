@@ -8694,7 +8694,7 @@
             }
           }
         },
-        "description": "Convert one bounded, image-based Docker Compose document into an editable TOML draft. Does not build or deploy. Explicit env_file uploads save sensitive values as scoped secret references before returning the draft. Existing application imports add services with revision and collision checks. Host environment and filesystem values are never read. Review warnings, then use /plan and /deployments.",
+        "description": "Convert one bounded, image-based Docker Compose document (yaml) or one docker run command (docker_run) into an editable TOML draft. Give exactly one of the two. The command is parsed as text and never executed; variables and command substitutions are rejected. Does not build or deploy. Explicit env_file uploads and docker run -e values save sensitive values as scoped secret references before returning the draft. Existing application imports add services with revision and collision checks. Host environment and filesystem values are never read. Review warnings, then use /plan and /deployments.",
         "x-hakopod-agent": {
           "boundary": "project",
           "category": "write",
@@ -8709,7 +8709,7 @@
           "review": "canonical",
           "sensitive_fields": []
         },
-        "summary": "Convert a Docker Compose configuration to a Hakopod specification."
+        "summary": "Convert a Docker Compose file or docker run command to a Hakopod specification."
       }
     },
     "/applications/{id}/services/{service}/custom-hostnames": {
@@ -35188,6 +35188,11 @@
             "type": "string",
             "maxLength": 262144
           },
+          "docker_run": {
+            "type": "string",
+            "maxLength": 32768,
+            "writeOnly": true
+          },
           "variables": {
             "type": "object",
             "additionalProperties": {
@@ -35210,8 +35215,7 @@
         },
         "required": [
           "project",
-          "environment",
-          "yaml"
+          "environment"
         ],
         "additionalProperties": false
       },

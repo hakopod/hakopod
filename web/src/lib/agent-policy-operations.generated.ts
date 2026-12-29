@@ -222,7 +222,7 @@ export const policyOperations = [
     "method": "POST",
     "path": "/compose/convert",
     "category": "write",
-    "summary": "Convert a Docker Compose configuration to a Hakopod specification."
+    "summary": "Convert a Docker Compose file or docker run command to a Hakopod specification."
   },
   {
     "id": "cordonNode",

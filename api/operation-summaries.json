@@ -34,7 +34,7 @@
   "confirmInstallationAccess": "Confirm a pending management access policy from an allowed network.",
   "confirmTOTP": "Confirm registration of an authenticator app.",
   "connectSlack": "Start the Slack connection flow.",
-  "convertCompose": "Convert a Docker Compose configuration to a Hakopod specification.",
+  "convertCompose": "Convert a Docker Compose file or docker run command to a Hakopod specification.",
   "cordonNode": "Prevent new workloads from scheduling on the node.",
   "createApplicationDNSRecords": "Create DNS records for the application domain.",
   "createApplicationTLSIssuer": "Create a TLS issuer for the application.",

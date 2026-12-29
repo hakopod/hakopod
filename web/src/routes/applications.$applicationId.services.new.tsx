@@ -118,8 +118,8 @@ function AddService() {
               },
               {
                 value: 'compose',
-                title: 'Docker Compose',
-                description: 'Import services from a Compose file',
+                title: 'Compose or docker run',
+                description: 'Import services from a Compose file or a docker run command',
                 icon: <Icon name="code" size={16} />,
               },
               {
@@ -152,7 +152,7 @@ function AddService() {
         {source === 'compose' && (
           <section className="add-service-source" aria-labelledby="compose-source-heading">
             <h2 id="compose-source-heading" className="m-0 text-sm font-medium">
-              Import Docker Compose
+              Import Compose or docker run
             </h2>
             <p className="m-0 text-sm text-muted-foreground">
               Review imported services before deploying them to this application.
@@ -164,7 +164,7 @@ function AddService() {
                   params={{ applicationId }}
                   search={{ mode: 'compose' }}
                 >
-                  Import Docker Compose
+                  Import Compose or docker run
                 </Link>
               </Button>
             </div>

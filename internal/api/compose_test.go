@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -79,4 +81,48 @@ func TestComposeConversionScopeRevisionAndNoMutation(t *testing.T) {
 	gitConnectionCall(t, handler, keys["foreign"], "POST", "/compose/convert", input, 403)
 	input["yaml"] = "services:\n  api:\n    image: busybox:stable\n"
 	gitConnectionCall(t, handler, keys["writer"], "POST", "/compose/convert", input, 400)
+}
+
+func TestDockerRunConversionStoresSecretsWithoutReturningThem(t *testing.T) {
+	db := sourceDatabase(t)
+	ctx := context.Background()
+	key, err := db.Bootstrap(ctx, "docker-run-import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kube := templateSecretKube(t)
+	handler := (&Server{Store: db, Cluster: kube, Auth: AuthConfig{EncryptionKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))}}).Handler()
+	input := func(fields map[string]any) map[string]any {
+		fields["project"], fields["environment"] = "demo", "development"
+		return fields
+	}
+	const private = "correct-horse-battery"
+	command := "docker run -d --name db -e POSTGRES_USER=app -e POSTGRES_PASSWORD='" + private + "' -p 5432:5432 postgres:17"
+	result := gitConnectionCall(t, handler, key, "POST", "/compose/convert", input(map[string]any{"docker_run": command}), 200)
+	if strings.Contains(string(store.JSON(result)), private) {
+		t.Fatal("the response contains the password")
+	}
+	app, err := spec.Parse([]byte(result["toml"].(string)))
+	if err != nil || app.Name != "db" || app.Services["db"].Env["POSTGRES_USER"] != "app" || app.Services["db"].Secrets["POSTGRES_PASSWORD"].Ref == "" {
+		t.Fatal("the draft lost the service or its secret reference", err)
+	}
+	if items, err := kube.ListWorkloadSecrets(ctx, "demo", "development", "db"); err != nil || len(items) != 1 {
+		t.Fatal("the password was not stored as an application secret", err)
+	}
+	for name, test := range map[string]struct {
+		fields map[string]any
+		code   string
+	}{
+		"parse error":    {map[string]any{"docker_run": "docker run --privileged -e DB_PASSWORD=" + private + " x"}, "invalid_docker_run"},
+		"importer error": {map[string]any{"docker_run": "docker run -u root -e DB_PASSWORD=" + private + " x"}, "invalid_docker_run"},
+		"broken quote":   {map[string]any{"docker_run": "docker run -e DB_PASSWORD='" + private + " x"}, "invalid_docker_run"},
+		"both":           {map[string]any{"docker_run": command, "yaml": "services: {}"}, "invalid_request"},
+		"neither":        {map[string]any{}, "invalid_request"},
+		"compose error":  {map[string]any{"yaml": "services: {}", "name": "x"}, "invalid_compose"},
+	} {
+		body := string(store.JSON(gitConnectionCall(t, handler, key, "POST", "/compose/convert", input(test.fields), 400)))
+		if !strings.Contains(body, `"`+test.code+`"`) || strings.Contains(body, private) {
+			t.Fatalf("%s: wrong code or exposed value", name)
+		}
+	}
 }
