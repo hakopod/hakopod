@@ -133,4 +133,51 @@ func TestAgentPolicyCreatePublishPreviewSimulate(t *testing.T) {
 	}
 }
 
+// The key has no project of its own, so the policy must learn it from the row.
+func TestAgentPolicyCoversSiteChecksAndStatusPagesByID(t *testing.T) {
+	db := notificationTestDB(t)
+	agentTestLicense(t, db)
+	ctx := context.Background()
+	raw, err := db.Bootstrap(ctx, "agent-access-site-checks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := db.Authenticate(ctx, raw)
+	if err != nil || p.CredentialType != "machine" || p.Project != "" {
+		t.Fatal(p, err)
+	}
+	if _, err = db.Pool.Exec(ctx, "INSERT INTO projects(name) VALUES('guarded'); INSERT INTO environments(project,name) VALUES('guarded','development')"); err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]string{}
+	for _, project := range []string{"guarded", "demo"} {
+		check, _, err := db.CreateSiteCheck(ctx, p, project, "development", "job", store.SiteCheckInput{Name: "backup"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := db.CreateStatusPage(ctx, p, project, "development", store.StatusPageInput{Slug: project + "-page", Title: "Acme"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths["/api/v1/site-checks/"+check.ID], paths["/api/v1/status-pages/"+page.ID] = project, project
+	}
+	s := &Server{Store: db}
+	handler := s.Handler()
+	admin := p
+	admin.CredentialType, admin.Email = "browser", "admin@example.test"
+	_, created := agentCall(t, s, admin, "POST", "/api/v1/agent-policies", `{"name":"Hands off","document":{"schema_version":1,"description":"No deletes","when":[{"field":"operation","operator":"is_any_of","values":["deleteSiteCheck","deleteStatusPage"]},{"field":"project","operator":"is_any_of","values":["guarded"]}],"then":{"effect":"block"}}}`)
+	if status, out := agentCall(t, s, admin, "POST", "/api/v1/agent-policies/"+created["id"].(string)+"/publish", `{"expected_revision":1,"status":"enforced"}`); status != 200 {
+		t.Fatal(status, out)
+	}
+	for path, project := range paths {
+		r := httptest.NewRequest("DELETE", path, nil)
+		r.Header.Set("Authorization", "Bearer "+raw)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if want := map[string]int{"guarded": 403, "demo": 200}[project]; w.Code != want || want == 403 && !strings.Contains(w.Body.String(), "policy_blocked") {
+			t.Errorf("DELETE %s in %s: %d %s", path, project, w.Code, w.Body)
+		}
+	}
+}
+
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }

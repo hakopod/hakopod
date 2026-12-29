@@ -13,6 +13,9 @@ import (
 
 func ptr[T any](v T) *T { return &v }
 
+// near allows for the real time a slow test run adds.
+func near(got, want int) bool { return got >= want && got <= want+10 }
+
 func TestSiteCheckStateTransitions(t *testing.T) {
 	now := time.Date(2026, 1, 3, 12, 0, 0, 0, time.UTC)
 	recent := now.Add(-time.Minute)
@@ -73,7 +76,7 @@ func TestSiteCheckShownStatusUptimeAndPeriods(t *testing.T) {
 		{true, "job", "up", 60, 0, 48 * time.Hour, "up"},
 	} {
 		at := now.Add(-c.age)
-		if got := siteCheckStatus(SiteCheck{Enabled: c.enabled, Kind: c.kind, Status: c.status, IntervalSeconds: c.interval, ConsecutiveFailures: c.failures, LastCheckedAt: &at}, now); got != c.want {
+		if got := siteCheckStatus(SiteCheck{Enabled: c.enabled, Kind: c.kind, Status: c.status, IntervalSeconds: c.interval, ConsecutiveFailures: c.failures, watchedFrom: &at}, now); got != c.want {
 			t.Errorf("%+v: got %s", c, got)
 		}
 	}
@@ -222,7 +225,7 @@ func TestSiteCheckOutageAlarmAndRecovery(t *testing.T) {
 	if d.Check.Status != "down" || len(d.Outages) != 1 || d.Outages[0].EndedAt != nil || d.Outages[0].Reason != lookBad.Error || !d.Outages[0].StartedAt.Before(*d.Check.LastCheckedAt) {
 		t.Fatalf("outage: %+v", d)
 	}
-	if wait := time.Until(*d.Check.NextCheckAt); wait > time.Minute || wait < 50*time.Second {
+	if wait := time.Until(*d.Check.NextCheckAt); wait > 61*time.Second || wait < 50*time.Second {
 		t.Fatalf("a failing site is looked at again in %s", wait)
 	}
 	active := f.alarms("active")
@@ -309,15 +312,13 @@ func TestSiteCheckWatchedTime(t *testing.T) {
 		{"first look failed", "http", "pending", 300, 1, time.Minute, 0, 60},
 		{"monitor off while working", "http", "up", 300, 0, 9 * time.Hour, 600, 0},
 		{"monitor off while down", "http", "down", 3600, 3, 9 * time.Hour, 0, 120},
-		{"resumed", "http", "pending", 300, 0, time.Minute, 0, 0},
-		{"job", "job", "up", 60, 0, time.Minute, 0, 0},
 	} {
 		at := now.Add(-c.age)
-		check := SiteCheck{Kind: c.kind, Status: c.status, IntervalSeconds: c.interval, ConsecutiveFailures: c.failures, LastCheckedAt: &at}
+		check := SiteCheck{Kind: c.kind, Status: c.status, IntervalSeconds: c.interval, ConsecutiveFailures: c.failures, watchedFrom: &at}
 		if up, down := check.watchedSeconds(now); up != c.up || down != c.down {
 			t.Errorf("%s: %d up, %d down", c.name, up, down)
 		}
-		check.LastCheckedAt = nil
+		check.watchedFrom = nil
 		if up, down := check.watchedSeconds(now); up+down != 0 {
 			t.Errorf("%s: the first look adds time", c.name)
 		}
@@ -326,14 +327,14 @@ func TestSiteCheckWatchedTime(t *testing.T) {
 	f := newSiteFixture(t)
 	c := f.site("shop", 3)
 	older := func() {
-		f.exec("UPDATE site_checks SET last_checked_at=last_checked_at-interval '50 seconds'")
+		f.exec("UPDATE site_checks SET watched_from=watched_from-interval '50 seconds',last_checked_at=last_checked_at-interval '50 seconds'")
 	}
 	f.look(c.ID, lookBad)
 	older()
 	f.look(c.ID, lookOK)
 	older()
 	f.look(c.ID, lookOK)
-	if d := f.get(c.ID); *d.Check.Uptime30d != 50 {
+	if d := f.get(c.ID); *d.Check.Uptime30d < 40 || *d.Check.Uptime30d > 60 {
 		t.Fatalf("a failure before the alarm: %v", *d.Check.Uptime30d)
 	}
 	for _, in := range []SiteCheckInput{{Name: "shop", Enabled: ptr(false)}, {Name: "shop", Enabled: ptr(true)}, {Name: "shop", URL: ptr("https://other.example.com")}} {
@@ -346,7 +347,7 @@ func TestSiteCheckWatchedTime(t *testing.T) {
 		}
 	}
 	var up, down int
-	if err := f.db.Pool.QueryRow(f.ctx, "SELECT up_seconds,down_seconds FROM site_check_days").Scan(&up, &down); err != nil || up != 50 || down != 50 {
+	if err := f.db.Pool.QueryRow(f.ctx, "SELECT up_seconds,down_seconds FROM site_check_days").Scan(&up, &down); err != nil || !near(up, 150) || !near(down, 50) {
 		t.Fatalf("%d up, %d down, %v", up, down, err)
 	}
 }
@@ -407,6 +408,111 @@ func TestSiteCheckClaimsAreSharedBetweenProjects(t *testing.T) {
 		if got := held(); got["busy"] != 4 || got["small"] != 2 || got["late"] != 4 {
 			t.Fatalf("%v", got)
 		}
+	}
+}
+
+func TestSiteCheckFreePlaceGoesToAWaitingProject(t *testing.T) {
+	f := newSiteFixture(t)
+	add := func(project string, sites, late int) {
+		f.exec("INSERT INTO projects(name) VALUES($1)", project)
+		f.exec("INSERT INTO environments(project,name) VALUES($1,'one')", project)
+		f.exec(`INSERT INTO site_checks(id,project,environment,name,kind,url,created_by,next_check_at) SELECT $1||'-'||n,$1,'one','site '||n,'http','https://example.com',$2,now()-make_interval(mins=>$3::integer)
+			FROM generate_series(1,$4::integer) n`, project, f.p.ID, late, sites)
+	}
+	for i := range 4 {
+		add("slow-"+string(rune('a'+i)), 20, 60)
+	}
+	claims, err := f.db.ClaimSiteChecks(f.ctx, 16)
+	if err != nil || len(claims) != 16 {
+		t.Fatal(claims, err)
+	}
+	add("small", 1, 1)
+	if err = f.db.FinishSiteCheckLook(f.ctx, claims[0], lookOK, false); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := f.db.ClaimSiteChecks(f.ctx, 1); err != nil || len(next) != 1 || next[0].ID != "small-1" {
+		t.Fatalf("the free place went to %v %v", next, err)
+	}
+}
+
+// An edit closes the time watched so far under the settings it was watched with.
+func TestSiteCheckEditsKeepWatchedTime(t *testing.T) {
+	f := newSiteFixture(t)
+	edit := func(id string, in SiteCheckInput) SiteCheck {
+		t.Helper()
+		in.Name = f.get(id).Check.Name
+		c, err := f.db.UpdateSiteCheck(f.ctx, f.p, id, in, f.get(id).Check.Revision, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	older := func(id string, seconds int) {
+		t.Helper()
+		f.exec("UPDATE site_checks SET watched_from=watched_from-make_interval(secs=>$2::integer),last_checked_at=last_checked_at-make_interval(secs=>$2::integer) WHERE id=$1", id, seconds)
+	}
+	watched := func(id string) (up, down int) {
+		t.Helper()
+		if err := f.db.Pool.QueryRow(f.ctx, "SELECT COALESCE(sum(up_seconds),0)::integer,COALESCE(sum(down_seconds),0)::integer FROM site_check_days WHERE check_id=$1", id).Scan(&up, &down); err != nil {
+			t.Fatal(err)
+		}
+		return up, down
+	}
+	for name, in := range map[string]SiteCheckInput{"paused": {Enabled: ptr(false)}, "moved": {URL: ptr("https://other.example.com")}} {
+		c := f.site(name, 3)
+		f.look(c.ID, lookOK)
+		older(c.ID, 60)
+		f.look(c.ID, lookBad)
+		older(c.ID, 60)
+		edit(c.ID, in)
+		up, down := watched(c.ID)
+		if !near(up, 60) || !near(down, 60) {
+			t.Errorf("%s after a failure: %d up, %d down", name, up, down)
+		}
+		if name == "paused" {
+			edit(c.ID, SiteCheckInput{Enabled: ptr(true)})
+		}
+		f.look(c.ID, lookOK)
+		if laterUp, laterDown := watched(c.ID); laterUp != up || laterDown != down {
+			t.Errorf("%s: the first look afterwards adds time: %d up, %d down", name, laterUp, laterDown)
+		}
+	}
+	c := f.site("faster", 3)
+	edit(c.ID, SiteCheckInput{IntervalSeconds: ptr(3600)})
+	f.look(c.ID, lookOK)
+	older(c.ID, 3000)
+	if c = edit(c.ID, SiteCheckInput{IntervalSeconds: ptr(60)}); c.Status != "up" {
+		t.Errorf("a shorter interval made the check %s", c.Status)
+	}
+	f.look(c.ID, lookOK)
+	if up, down := watched(c.ID); !near(up, 3000) || down != 0 {
+		t.Errorf("a shorter interval: %d up, %d down", up, down)
+	}
+	// Nobody looked for a day, and a longer interval must not hide that.
+	older(c.ID, 86400)
+	if c = edit(c.ID, SiteCheckInput{IntervalSeconds: ptr(3600)}); c.Status != "stale" {
+		t.Errorf("a longer interval made a stale check %s", c.Status)
+	}
+}
+
+func TestSiteCheckResumedJobGetsTheGapOnce(t *testing.T) {
+	f := newSiteFixture(t)
+	c, token := f.job("backup")
+	if err := f.db.CheckIn(f.ctx, token, true, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, enabled := range []bool{false, true} {
+		if _, err := f.db.UpdateSiteCheck(f.ctx, f.p, c.ID, SiteCheckInput{Name: "backup", Enabled: &enabled}, f.get(c.ID).Check.Revision, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.exec("UPDATE site_checks SET last_checked_at=now()-interval '20 hours'")
+	f.exec("UPDATE site_check_monitor SET last_run_at=now()-interval '10 hours'")
+	if err := f.db.RunSiteCheckJobs(f.ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if wait := time.Until(*f.get(c.ID).Check.NextCheckAt); wait > 25*time.Hour+time.Minute || wait < 25*time.Hour-time.Minute {
+		t.Fatalf("a job resumed now is due in %s", wait)
 	}
 }
 

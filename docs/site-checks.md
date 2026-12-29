@@ -41,7 +41,8 @@ open outage and resolves its alarms.
 
 For a site, uptime is the share of the watched time in which it worked. The time
 between two looks counts as what the first of them found, also when a failure did
-not last long enough for an alarm. If the monitor was off, only the first two
+not last long enough for an alarm. Pausing a check or changing its address or
+interval counts the time so far first, with the old settings. If the monitor was off, only the first two
 intervals of the gap count and the rest counts as neither up nor down. The figure
 is as fine as the interval: with one look an hour, an outage of a few minutes can
 stay unseen, and a longer one is counted from the look that first saw it.
@@ -82,7 +83,8 @@ any network, also when the installation admits only
 [listed networks](management-network-access.md).
 
 If Hakopod itself was off for more than two minutes, jobs that became due in that
-time get it back before they count as late.
+time get it back before they count as late, up to one full period plus the grace
+time from the restart.
 
 ## How alarms reach you
 
@@ -112,15 +114,20 @@ page says so.
 - 50 checks and 10 status pages in each environment, 20 checks on a page.
 - History is kept per day and per outage, both for 90 days.
 - At most 16 looks run at the same time in each API process, and at most 4 for one
-  project across all of them. API replicas share the work through the database. An
+  project across all of them. A free place goes first to the project with the
+  fewest looks in progress. API replicas share the work through the database. An
   edit frees its check's place at once, so for a few seconds a project can have
   slightly more. A project with about a hundred or more sites that all time out is
   looked at so slowly that some of them show as stale.
 - A visitor can see a status page up to 10 seconds late. A change of the page shows
   at once on the API process that took it, and within 10 seconds on the others,
   also when you unpublish it.
-- Each job may call about 3 times a second, with room for a burst of 60. One person
-  can test one address at a time.
+- Each job may call about 3 times a second, with room for a burst of 60. The same
+  limit applies to each visitor for status pages that are not in memory and for
+  made-up check-in addresses. A visitor is one IPv4 address or one IPv6 /64
+  network. Behind a proxy, Hakopod sees visitors apart only if the
+  [access policy](management-network-access.md) names that proxy as trusted.
+- One person can test one address at a time.
 - Reading needs `deployments:read`, changing needs `deployments:write`.
 - Only public addresses can be checked. On a self-hosted installation the
   operator can allow private networks with

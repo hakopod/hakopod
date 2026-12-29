@@ -1,8 +1,12 @@
 package api
 
 import (
+	"net/http"
+	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/hakopod/hakopod/internal/cluster"
 )
 
 // visitorLimit is a rate limit for routes that anyone can call. Its callers
@@ -38,6 +42,27 @@ func (l *visitorLimit) allow(key string) bool {
 	}
 	l.buckets[key] = b
 	return allowed
+}
+
+// visitorKey names who a public request counts against: the visitor behind the
+// trusted proxy of the access policy, or the peer. One network usually owns a
+// whole IPv6 /64, so its addresses count together.
+func (s *Server) visitorKey(r *http.Request) string {
+	client, err := netip.ParseAddr(requestIP(r))
+	if err != nil {
+		return ""
+	}
+	if s.Auth.DeploymentMode != cluster.DeploymentManagedCloud {
+		if policy, _, _, err := s.accessPolicy(r.Context()); err == nil {
+			if address, ok := clientAddress(r, policy); ok {
+				client = address
+			}
+		}
+	}
+	if client = client.Unmap().WithZone(""); client.Is6() {
+		return netip.PrefixFrom(client, 64).Masked().String()
+	}
+	return client.String()
 }
 
 // evict samples a few entries, because a full scan for every new visitor would

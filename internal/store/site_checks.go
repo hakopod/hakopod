@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	mathrand "math/rand/v2"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -63,6 +65,7 @@ type SiteCheck struct {
 	UpdatedAt            time.Time  `json:"updated_at"`
 	CanManage            bool       `json:"can_manage"`
 	firstFailureAt       *time.Time
+	watchedFrom          *time.Time
 }
 
 type SiteCheckDay struct {
@@ -171,15 +174,14 @@ func (c SiteCheck) lookInterval() time.Duration {
 
 func (c SiteCheck) staleAfter() time.Duration { return 3*c.lookInterval() + time.Minute }
 
-// watchedSeconds is the time since the previous look, which counts as the state
-// that look found. Time beyond two intervals counts as neither, because the
-// monitor was off.
+// watchedSeconds is the time not counted yet, which counts as the state the last
+// look found. Time beyond two intervals counts as neither, because the monitor
+// was off.
 func (c SiteCheck) watchedSeconds(now time.Time) (up, down int64) {
-	fresh := c.Status == "pending" && c.ConsecutiveFailures == 0 // Created, resumed or moved.
-	if c.Kind != "http" || fresh || c.LastCheckedAt == nil {
+	if c.watchedFrom == nil { // A job, or a site without a look since it was created, resumed or moved.
 		return 0, 0
 	}
-	watched := int64(max(0, min(now.Sub(*c.LastCheckedAt), 2*c.lookInterval())).Round(time.Second).Seconds())
+	watched := int64(max(0, min(now.Sub(*c.watchedFrom), 2*c.lookInterval())).Round(time.Second).Seconds())
 	if c.ConsecutiveFailures > 0 {
 		return 0, watched
 	}
@@ -192,16 +194,16 @@ func siteCheckStatus(c SiteCheck, now time.Time) string {
 	if !c.Enabled {
 		return "paused"
 	}
-	if c.Kind == "http" && c.Status != "pending" && (c.LastCheckedAt == nil || now.Sub(*c.LastCheckedAt) > c.staleAfter()) {
+	if c.Kind == "http" && c.Status != "pending" && (c.watchedFrom == nil || now.Sub(*c.watchedFrom) > c.staleAfter()) {
 		return "stale"
 	}
 	return c.Status
 }
 
-const siteCheckCols = "c.id,c.project,c.environment,c.kind,c.name,c.enabled,c.url,c.expected_status,c.interval_seconds,c.failures_to_alarm,c.period_seconds,c.grace_seconds,c.revision,c.status,c.consecutive_failures,c.first_failure_at,c.last_checked_at,c.last_ok_at,c.last_status_code,c.last_latency_ms,c.last_error,c.certificate_expires_at,c.next_check_at,c.created_at,c.updated_at"
+const siteCheckCols = "c.id,c.project,c.environment,c.kind,c.name,c.enabled,c.url,c.expected_status,c.interval_seconds,c.failures_to_alarm,c.period_seconds,c.grace_seconds,c.revision,c.status,c.consecutive_failures,c.first_failure_at,c.watched_from,c.last_checked_at,c.last_ok_at,c.last_status_code,c.last_latency_ms,c.last_error,c.certificate_expires_at,c.next_check_at,c.created_at,c.updated_at"
 
 func (c *SiteCheck) targets() []any {
-	return []any{&c.ID, &c.Project, &c.Environment, &c.Kind, &c.Name, &c.Enabled, &c.URL, &c.ExpectedStatus, &c.IntervalSeconds, &c.FailuresToAlarm, &c.PeriodSeconds, &c.GraceSeconds, &c.Revision, &c.Status, &c.ConsecutiveFailures, &c.firstFailureAt, &c.LastCheckedAt, &c.LastOKAt, &c.LastStatusCode, &c.LastLatencyMS, &c.LastError, &c.CertificateExpiresAt, &c.NextCheckAt, &c.CreatedAt, &c.UpdatedAt}
+	return []any{&c.ID, &c.Project, &c.Environment, &c.Kind, &c.Name, &c.Enabled, &c.URL, &c.ExpectedStatus, &c.IntervalSeconds, &c.FailuresToAlarm, &c.PeriodSeconds, &c.GraceSeconds, &c.Revision, &c.Status, &c.ConsecutiveFailures, &c.firstFailureAt, &c.watchedFrom, &c.LastCheckedAt, &c.LastOKAt, &c.LastStatusCode, &c.LastLatencyMS, &c.LastError, &c.CertificateExpiresAt, &c.NextCheckAt, &c.CreatedAt, &c.UpdatedAt}
 }
 
 const siteCheckView = "SELECT " + siteCheckCols + `,COALESCE(u.good,0)::bigint,COALESCE(u.bad,0)::bigint,clock_timestamp() FROM site_checks c
@@ -307,13 +309,74 @@ func uniqueViolation(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "23505"
 }
 
-func newCheckInToken() (string, string) {
-	b := make([]byte, 32)
+// checkInKey is the installation's key for check-in addresses, kept in memory.
+type checkInKey struct {
+	mu     sync.Mutex
+	key    []byte
+	readAt time.Time
+}
+
+func checkInTokenValid(key []byte, token string) bool {
+	return len(key) > 0 && len(token) == 64 && hmac.Equal([]byte(token[32:]), []byte(checkInSignature(key, token[:32])))
+}
+
+func checkInSignature(key []byte, random string) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(random))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+func (s *Store) readCheckInKey(ctx context.Context) ([]byte, error) {
+	var key []byte
+	if err := s.Pool.QueryRow(ctx, "SELECT check_in_key FROM site_check_monitor").Scan(&key); err != nil {
+		return nil, err
+	}
+	s.checkInKey.mu.Lock()
+	defer s.checkInKey.mu.Unlock()
+	s.checkInKey.key, s.checkInKey.readAt = key, time.Now()
+	return key, nil
+}
+
+// newCheckInToken returns 128 random bits with their signature, and the hash
+// that is stored.
+func (s *Store) newCheckInToken(ctx context.Context) (string, string, error) {
+	key, err := s.readCheckInKey(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	token := hex.EncodeToString(b)
-	return token, checkInTokenHash(token)
+	random := hex.EncodeToString(b)
+	token := random + checkInSignature(key, random)
+	return token, checkInTokenHash(token), nil
+}
+
+// CheckInTokenID names a check-in address that this installation made. For any
+// other it returns no row without asking the database, so a flood of made-up
+// addresses cannot slow down real calls. The address may have been replaced.
+func (s *Store) CheckInTokenID(ctx context.Context, token string) (string, error) {
+	k := &s.checkInKey
+	k.mu.Lock()
+	valid, known := checkInTokenValid(k.key, token), len(k.key) > 0
+	// A restored database brings another key, so look again now and then.
+	reload := !valid && time.Since(k.readAt) > time.Minute
+	if reload && known {
+		k.readAt = time.Now() // One caller is enough.
+	}
+	k.mu.Unlock()
+	if reload {
+		key, err := s.readCheckInKey(ctx)
+		if err != nil {
+			return "", err
+		}
+		valid = checkInTokenValid(key, token)
+	}
+	if !valid {
+		return "", pgx.ErrNoRows
+	}
+	return checkInTokenHash(token), nil
 }
 
 func checkInTokenHash(token string) string {
@@ -344,7 +407,9 @@ func (s *Store) CreateSiteCheck(ctx context.Context, p Principal, project, envir
 	var hash *string
 	if kind == "job" {
 		var h string
-		token, h = newCheckInToken()
+		if token, h, err = s.newCheckInToken(ctx); err != nil {
+			return SiteCheck{}, "", err
+		}
 		hash = &h
 	}
 	tx, err := s.Pool.Begin(ctx)
@@ -414,12 +479,23 @@ func (s *Store) UpdateSiteCheck(ctx context.Context, p Principal, id string, in 
 	if err != nil {
 		return SiteCheck{}, err
 	}
+	if old.watchedFrom != nil && (c.URL != old.URL || c.Enabled != old.Enabled || c.IntervalSeconds != old.IntervalSeconds) {
+		// The time so far was watched with the old settings.
+		up, down := old.watchedSeconds(now)
+		if err = addSiteCheckDay(ctx, tx, id, now, siteCheckDayCounts{up: up, down: down}); err != nil {
+			return SiteCheck{}, err
+		}
+		c.watchedFrom = &now
+		if siteCheckStatus(old, now) == "stale" {
+			c.watchedFrom = nil // An edit is not a look.
+		}
+	}
 	if c.URL != old.URL {
 		// What is known belongs to the old address.
 		c.LastCheckedAt, c.LastOKAt, c.CertificateExpiresAt = nil, nil, nil
 	}
 	if c.URL != old.URL || c.Enabled != old.Enabled {
-		c.Status, c.ConsecutiveFailures, c.firstFailureAt = "pending", 0, nil
+		c.Status, c.ConsecutiveFailures, c.firstFailureAt, c.watchedFrom = "pending", 0, nil, nil
 		c.LastError, c.LastStatusCode, c.LastLatencyMS, c.NextCheckAt = "", 0, 0, nil
 		if _, err = tx.Exec(ctx, "UPDATE site_check_outages SET ended_at=GREATEST($2,started_at) WHERE check_id=$1 AND ended_at IS NULL", id, now); err != nil {
 			return SiteCheck{}, err
@@ -450,9 +526,9 @@ func (s *Store) UpdateSiteCheck(ctx context.Context, p Principal, id string, in 
 	}
 	_, err = tx.Exec(ctx, `UPDATE site_checks SET name=$2,enabled=$3,url=$4,expected_status=$5,interval_seconds=$6,failures_to_alarm=$7,period_seconds=$8,grace_seconds=$9,
 		status=$10,consecutive_failures=$11,first_failure_at=$12,last_error=$13,last_status_code=$14,last_latency_ms=$15,last_checked_at=$16,last_ok_at=$17,certificate_expires_at=$18,next_check_at=$19,
-		revision=revision+1,updated_at=$20,lease='',lease_until=NULL WHERE id=$1`,
+		revision=revision+1,updated_at=$20,watched_from=$21,lease='',lease_until=NULL WHERE id=$1`,
 		id, c.Name, c.Enabled, c.URL, c.ExpectedStatus, c.IntervalSeconds, c.FailuresToAlarm, c.PeriodSeconds, c.GraceSeconds,
-		c.Status, c.ConsecutiveFailures, c.firstFailureAt, c.LastError, c.LastStatusCode, c.LastLatencyMS, c.LastCheckedAt, c.LastOKAt, c.CertificateExpiresAt, c.NextCheckAt, now)
+		c.Status, c.ConsecutiveFailures, c.firstFailureAt, c.LastError, c.LastStatusCode, c.LastLatencyMS, c.LastCheckedAt, c.LastOKAt, c.CertificateExpiresAt, c.NextCheckAt, now, c.watchedFrom)
 	if uniqueViolation(err) {
 		return SiteCheck{}, fmt.Errorf("%w: a check named %s already exists in this environment", ErrConflict, c.Name)
 	}
@@ -510,7 +586,10 @@ func (s *Store) RotateSiteCheckToken(ctx context.Context, p Principal, id string
 	if c.Kind != "job" {
 		return SiteCheck{}, "", fmt.Errorf("%w: only a job has a check-in address", ErrInput)
 	}
-	token, hash := newCheckInToken()
+	token, hash, err := s.newCheckInToken(ctx)
+	if err != nil {
+		return SiteCheck{}, "", err
+	}
 	if _, err = tx.Exec(ctx, "UPDATE site_checks SET token_hash=$2,revision=revision+1,updated_at=$3 WHERE id=$1", id, hash, now); err != nil {
 		return SiteCheck{}, "", err
 	}
@@ -554,7 +633,9 @@ func siteCheckAfter(c SiteCheck, r siteCheckResult, now time.Time) (next SiteChe
 			c.ConsecutiveFailures, c.firstFailureAt = 0, nil
 		}
 	}
-	c.LastError = r.Error
+	if c.LastError = r.Error; c.Kind == "http" {
+		c.watchedFrom = &now
+	}
 	if !r.missed {
 		c.LastCheckedAt, c.LastStatusCode, c.LastLatencyMS = &now, r.StatusCode, r.LatencyMS
 	}
@@ -596,22 +677,33 @@ func nextSiteCheck(c SiteCheck, r siteCheckResult, now time.Time) time.Time {
 	return now.Add(interval + mathrand.N(interval/20))
 }
 
+type siteCheckDayCounts struct {
+	successes, failures, latency int
+	up, down                     int64
+}
+
+func addSiteCheckDay(ctx context.Context, tx pgx.Tx, id string, now time.Time, n siteCheckDayCounts) error {
+	_, err := tx.Exec(ctx, `INSERT INTO site_check_days(check_id,day,successes,failures,latency_total_ms,up_seconds,down_seconds) VALUES($1,($2::timestamptz AT TIME ZONE 'UTC')::date,$3,$4,$5,$6,$7)
+		ON CONFLICT(check_id,day) DO UPDATE SET successes=site_check_days.successes+$3,failures=site_check_days.failures+$4,latency_total_ms=site_check_days.latency_total_ms+$5,up_seconds=site_check_days.up_seconds+$6,down_seconds=site_check_days.down_seconds+$7`,
+		id, now, n.successes, n.failures, n.latency, n.up, n.down)
+	return err
+}
+
 // recordSiteCheck stores one result with its history and alarms. The caller
 // holds the check's row lock.
 func recordSiteCheck(ctx context.Context, tx pgx.Tx, old SiteCheck, r siteCheckResult, now time.Time, emailAvailable bool) error {
 	c, opened, closed := siteCheckAfter(old, r, now)
 	next := nextSiteCheck(c, r, now)
-	if _, err := tx.Exec(ctx, `UPDATE site_checks SET status=$2,consecutive_failures=$3,first_failure_at=$4,last_checked_at=$5,last_ok_at=$6,last_status_code=$7,last_latency_ms=$8,last_error=$9,certificate_expires_at=$10,next_check_at=$11,lease='',lease_until=NULL WHERE id=$1`,
-		c.ID, c.Status, c.ConsecutiveFailures, c.firstFailureAt, c.LastCheckedAt, c.LastOKAt, c.LastStatusCode, c.LastLatencyMS, c.LastError, c.CertificateExpiresAt, next); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE site_checks SET status=$2,consecutive_failures=$3,first_failure_at=$4,last_checked_at=$5,last_ok_at=$6,last_status_code=$7,last_latency_ms=$8,last_error=$9,certificate_expires_at=$10,next_check_at=$11,watched_from=$12,lease='',lease_until=NULL WHERE id=$1`,
+		c.ID, c.Status, c.ConsecutiveFailures, c.firstFailureAt, c.LastCheckedAt, c.LastOKAt, c.LastStatusCode, c.LastLatencyMS, c.LastError, c.CertificateExpiresAt, next, c.watchedFrom); err != nil {
 		return err
 	}
-	success, failure, latency := 0, 1, 0
+	counts := siteCheckDayCounts{failures: 1}
 	if r.OK {
-		success, failure, latency = 1, 0, r.LatencyMS
+		counts = siteCheckDayCounts{successes: 1, latency: r.LatencyMS}
 	}
-	up, down := old.watchedSeconds(now)
-	if _, err := tx.Exec(ctx, `INSERT INTO site_check_days(check_id,day,successes,failures,latency_total_ms,up_seconds,down_seconds) VALUES($1,($2::timestamptz AT TIME ZONE 'UTC')::date,$3,$4,$5,$6,$7)
-		ON CONFLICT(check_id,day) DO UPDATE SET successes=site_check_days.successes+$3,failures=site_check_days.failures+$4,latency_total_ms=site_check_days.latency_total_ms+$5,up_seconds=site_check_days.up_seconds+$6,down_seconds=site_check_days.down_seconds+$7`, c.ID, now, success, failure, latency, up, down); err != nil {
+	counts.up, counts.down = old.watchedSeconds(now)
+	if err := addSiteCheckDay(ctx, tx, c.ID, now, counts); err != nil {
 		return err
 	}
 	if opened {
@@ -704,7 +796,8 @@ type SiteCheckClaim struct {
 // ClaimSiteChecks takes due sites. The lease keeps other API replicas away
 // until the look is stored or its holder is gone. Projects take turns: each has
 // at most siteLooksPerProject looks in progress across all replicas, and its
-// further sites leave their places to others.
+// further sites leave their places to others. A free place goes to the project
+// with the fewest looks in progress, so a few slow projects cannot keep it.
 func (s *Store) ClaimSiteChecks(ctx context.Context, limit int) ([]SiteCheckClaim, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -721,7 +814,7 @@ func (s *Store) ClaimSiteChecks(ctx context.Context, limit int) ([]SiteCheckClai
 			FROM (SELECT id,project,next_check_at,COALESCE(lease_until>clock_timestamp(),false) AS leased FROM site_checks WHERE enabled AND kind='http' AND next_check_at<=now()) c)
 		UPDATE site_checks SET lease=$1,lease_until=clock_timestamp()+$2::interval WHERE id IN (
 			SELECT c.id FROM site_checks c JOIN due ON due.id=c.id WHERE NOT due.leased AND due.place<=$3 AND c.enabled AND c.next_check_at<=now()
-			ORDER BY due.next_check_at,c.id LIMIT $4 FOR UPDATE OF c SKIP LOCKED) RETURNING id,url,lease,expected_status,revision`, NewID(), siteCheckLease, siteLooksPerProject, limit)
+			ORDER BY due.place,due.next_check_at,c.id LIMIT $4 FOR UPDATE OF c SKIP LOCKED) RETURNING id,url,lease,expected_status,revision`, NewID(), siteCheckLease, siteLooksPerProject, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -751,16 +844,6 @@ func (s *Store) FinishSiteCheckLook(ctx context.Context, claim SiteCheckClaim, l
 		return err
 	}
 	return tx.Commit(ctx)
-}
-
-// SiteCheckForToken finds the job behind a check-in address.
-func (s *Store) SiteCheckForToken(ctx context.Context, token string) (string, error) {
-	if len(token) != 64 {
-		return "", pgx.ErrNoRows
-	}
-	var id string
-	err := s.Pool.QueryRow(ctx, "SELECT id FROM site_checks WHERE token_hash=$1", checkInTokenHash(token)).Scan(&id)
-	return id, err
 }
 
 // CheckIn records a job's call. A paused job accepts it without a change.
@@ -816,8 +899,9 @@ func (s *Store) RunSiteCheckJobs(ctx context.Context, emailAvailable bool) error
 		return err
 	}
 	if gap := now.Sub(last); gap > siteCheckMonitorGap {
-		// A call received since then already moved its own deadline.
-		if _, err = tx.Exec(ctx, "UPDATE site_checks SET next_check_at=next_check_at+$1::interval WHERE kind='job' AND enabled AND next_check_at>$2 AND (last_checked_at IS NULL OR last_checked_at<=$2)", gap, last); err != nil {
+		// A call received since then already moved its own deadline. So did a
+		// resume, which leaves no call, so nobody gets more than a fresh start.
+		if _, err = tx.Exec(ctx, "UPDATE site_checks SET next_check_at=LEAST(next_check_at+$1::interval,$3::timestamptz+make_interval(secs=>period_seconds+grace_seconds)) WHERE kind='job' AND enabled AND next_check_at>$2 AND (last_checked_at IS NULL OR last_checked_at<=$2)", gap, last, now); err != nil {
 			return err
 		}
 	}

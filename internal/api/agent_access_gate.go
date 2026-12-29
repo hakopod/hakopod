@@ -203,6 +203,8 @@ var gateScopeQueries = map[string]string{
 	"external-databases": "SELECT project,environment FROM external_databases WHERE id=$1",
 	"keys":               "SELECT project,environment FROM api_keys WHERE id=$1",
 	"previews":           "SELECT project,environment FROM previews WHERE id=$1",
+	"site-checks":        "SELECT project,environment FROM site_checks WHERE id=$1",
+	"status-pages":       "SELECT project,environment FROM status_pages WHERE id=$1",
 	"projects":           "SELECT name,'' FROM projects WHERE name=$1",
 }
 

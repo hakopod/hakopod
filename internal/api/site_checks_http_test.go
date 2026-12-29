@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hakopod/hakopod/internal/access"
 	"github.com/hakopod/hakopod/internal/store"
 )
 
@@ -224,7 +225,7 @@ func TestStatusPageHTTPPublishesOnlyLabelsAndStates(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err = h.db.Pool.Exec(ctx, "UPDATE site_checks SET next_check_at=now(),last_checked_at=last_checked_at-interval '1 minute'"); err != nil {
+		if _, err = h.db.Pool.Exec(ctx, "UPDATE site_checks SET next_check_at=now(),watched_from=watched_from-interval '1 minute',last_checked_at=last_checked_at-interval '1 minute'"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -258,7 +259,7 @@ func TestStatusPageHTTPPublishesOnlyLabelsAndStates(t *testing.T) {
 		t.Fatalf("%+v", view)
 	}
 	// Without a recent look nobody knows, and the page says so.
-	if _, err := h.db.Pool.Exec(ctx, "UPDATE site_checks SET last_checked_at=now()-interval '1 day'"); err != nil {
+	if _, err := h.db.Pool.Exec(ctx, "UPDATE site_checks SET watched_from=now()-interval '1 day',last_checked_at=now()-interval '1 day'"); err != nil {
 		t.Fatal(err)
 	}
 	// The page is served from memory for a few seconds, and a change drops it.
@@ -352,6 +353,70 @@ func TestPublicVisitorsNeverLockOutOthers(t *testing.T) {
 	if !limited {
 		t.Fatal("one check has no limit")
 	}
+}
+
+func TestPublicLimitsFollowTheVisitorBehindATrustedProxy(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	grantPrivateAccess(t, h)
+	const proxy, stranger = "203.0.113.20", "198.51.100.9"
+	policy := map[string]any{"enabled": false, "client_ip_source": "trusted_proxy", "trusted_proxy_cidrs": []string{proxy + "/32"}, "client_ip_header": "X-Forwarded-For", "allow_cidrs": []string{}}
+	if code, body := h.accessCall("PUT", "/api/v1/installation/access", owner, "198.51.100.1", map[string]any{"expected_revision": 0, "policy": policy}); code != 200 {
+		t.Fatal(code, body)
+	}
+	for _, c := range []struct{ method, path string }{{"GET", "/api/v1/public/status-pages/missing"}, {"POST", "/api/v1/webhooks/check-ins/" + strings.Repeat("0", 64)}} {
+		call := func(peer, forwarded string) int {
+			req, _ := http.NewRequest(c.method, h.server.URL+c.path, nil)
+			req.Header.Set(access.PeerIPHeader, peer)
+			req.Header.Set(access.PeerHeaderPrefix+"X-Forwarded-For", forwarded)
+			res, err := h.server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			return res.StatusCode
+		}
+		limited := func(peer string, visitor func(int) string) bool {
+			for i := range 100 {
+				if call(peer, visitor(i)) == 429 {
+					return true
+				}
+			}
+			return false
+		}
+		if !limited(proxy, func(int) string { return "192.0.2.1" }) {
+			t.Errorf("%s: one visitor has no limit", c.path)
+		}
+		if code := call(proxy, "192.0.2.2"); code != 404 {
+			t.Errorf("%s: another visitor behind the proxy got %d", c.path, code)
+		}
+		if !limited(stranger, func(i int) string { return fmt.Sprintf("192.0.2.%d", i+1) }) {
+			t.Errorf("%s: a header from an untrusted peer was believed", c.path)
+		}
+		// One home or server usually owns a whole /64.
+		if !limited(proxy, func(i int) string { return fmt.Sprintf("2001:db8:1:1::%x", i+1) }) {
+			t.Errorf("%s: a /64 has no shared limit", c.path)
+		}
+		if code := call(proxy, "2001:db8:1:2::1"); code != 404 {
+			t.Errorf("%s: another /64 got %d", c.path, code)
+		}
+	}
+}
+
+// Made-up check-in addresses must not reach the table that real ones need.
+func TestUnknownCheckInsStayAwayFromTheChecks(t *testing.T) {
+	h, _, admin := siteCheckHarness(t)
+	h.call("POST", "/site-checks", admin, map[string]any{"project": "demo", "environment": "development", "kind": "job", "name": "backup"}, 201)
+	h.raw("POST", "/webhooks/check-ins/"+strings.Repeat("0", 64), "", 404)
+	tx, err := h.db.Pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err = tx.Exec(context.Background(), "LOCK TABLE site_checks IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	h.raw("POST", "/webhooks/check-ins/"+strings.Repeat("a", 64), "", 404)
 }
 
 func TestInstallationAccessAdmitsCheckInsButNotStatusPages(t *testing.T) {
