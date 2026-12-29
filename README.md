@@ -43,7 +43,7 @@ and limits, so check it before relying on one.
   You describe an application and its services; Hakopod writes the manifests.
 - **See the change before it ships.** Every deployment starts as a plan showing
   what will change. Rollback creates a new, auditable revision.
-- **Bring your Compose file.** Paste a `docker-compose.yml`, review the converted
+- **Bring your Compose file or `docker run` command.** Paste it, review the converted
   configuration and the plan, then deploy.
 - **Give agents a key, not your cluster.** The CLI and MCP endpoint use scoped,
   short-lived machine keys. CI and agents never need Kubernetes credentials.

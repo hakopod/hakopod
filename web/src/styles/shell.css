@@ -1034,6 +1034,7 @@ html[data-accent] .button-primary:hover {
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
+    align-items: stretch;
     width: 100%;
   }
   /* Equal columns can be narrower than a label, so labels wrap inside their button. */
