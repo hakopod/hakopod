@@ -6964,7 +6964,7 @@ export interface components {
             };
             /** @description GitHub pools only. Runs each job on a single-use VM in this installation Actions capacity instead of a runner pod. The capacity decides the machine, so size, resources, architecture, node_name, workspace_size_gib and cache are refused. The pool's project and environment must be allowed to use it. */
             capacity?: string;
-            /** @description Requires capacity. Reruns of a workflow run's failed jobs after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off. Reruns repeat every failed job of the run. */
+            /** @description Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed job of the run when it lost several. */
             spot_retries?: number;
         };
         ActionsPool: {
@@ -7155,11 +7155,16 @@ export interface components {
             run_id?: number;
             run_attempt?: number;
             /**
+             * @description searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod reran it. already_rerun: somebody else did. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field.
+             * @enum {string}
+             */
+            rerun_state: "searching" | "waiting" | "rerun" | "already_rerun" | "no_job" | "finished" | "cancelled" | "failed" | "unchecked";
+            /**
              * Format: date-time
-             * @description When Hakopod decided about a rerun of this run attempt.
+             * @description When Hakopod asked GitHub for the rerun, or gave up.
              */
             rerun_at?: string;
-            /** @description Why the run was not rerun, for example a jobs credential without Actions write permission. */
+            /** @description Why the job was not rerun and how to fix it, for example a jobs credential without Actions write permission. */
             rerun_error?: string;
         };
         ActionsCapacity: {
