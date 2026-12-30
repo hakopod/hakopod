@@ -180,7 +180,8 @@ func (g *rerunGitHub) answer(r *http.Request) (int, any) {
 
 func (g *rerunGitHub) addJob(run *rerunRun, runner, status, conclusion string) map[string]any {
 	g.next++
-	j := map[string]any{"id": 1000 + g.next, "run_id": 0, "run_attempt": run.attempt, "status": status, "conclusion": conclusion, "runner_id": 0, "runner_name": runner, "labels": []string{"hakopod"}}
+	j := map[string]any{"id": 1000 + g.next, "run_id": 0, "run_attempt": run.attempt, "status": status, "conclusion": conclusion, "runner_id": 0, "runner_name": runner, "labels": []string{"hakopod"},
+		"started_at": time.Now().Add(-10 * time.Minute), "completed_at": time.Now().Add(-5 * time.Minute)}
 	run.jobs = append(run.jobs, j)
 	return j
 }
@@ -954,6 +955,16 @@ func TestSpotRerunRepeatsSiblingsThatGitHubCancelled(t *testing.T) {
 		{"cancelled siblings", func(*rerunHarness) {}, true},
 		{"a job failed by itself", func(h *rerunHarness) {
 			h.gh.addJob(h.gh.runs[77], "GitHub Actions 1", "completed", "failure")["labels"] = []string{"ubuntu-latest"}
+		}, false},
+		{"a final check reported the lost job", func(h *rerunHarness) {
+			j := h.gh.addJob(h.gh.runs[77], "GitHub Actions 1", "completed", "failure")
+			j["labels"], j["started_at"] = []string{"ubuntu-latest"}, time.Now().Add(-4*time.Minute)
+		}, true},
+		{"a final check of a pool that opted out", func(h *rerunHarness) {
+			off := int64(0)
+			h.addPool("deploys", func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off })
+			j := h.gh.addJob(h.gh.runs[77], "", "completed", "failure")
+			j["labels"], j["started_at"] = []string{"deploys"}, time.Now().Add(-4*time.Minute)
 		}, false},
 		{"a cancelled job of a pool that opted out", func(h *rerunHarness) {
 			off := int64(0)

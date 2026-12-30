@@ -852,9 +852,9 @@ Limits:
   includes organization repositories without a push in the last 30 days.
 - GitHub's API also says "cancelled" for a job that ran into `timeout-minutes`, so
   such a job can be repeated with the cancelled ones.
-- A job that only reports the result of others, such as a final check with
-  `if: always()`, counts as a job that failed by itself. In such a run only the
-  lost job is rerun, and the jobs that `fail-fast` cancelled stay cancelled.
+- A failed job that started after the lost one ended, such as a final check with
+  `if: always()`, counts as a result of the lost job, not as a job that failed by
+  itself. If GitHub also cancelled other jobs, it is repeated with them.
 - A newer run is recognized by its branch. Two tags are two branches to GitHub, so
   a newer tag does not stop the rerun of an older one.
 - If you remove the pool while a rerun is still waiting, Hakopod stops checking
