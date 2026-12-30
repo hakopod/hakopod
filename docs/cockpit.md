@@ -238,17 +238,23 @@ conflicts and PDB/local-data blockers and preserve unrelated workloads.
 
 ### Network rules after a restart
 
-After a start, K3s enforces no NetworkPolicy on a machine until its node has sent a
-new report, which can take more than 5 minutes. The installer shortens this to about 10
-seconds on the server, and the managed Actions setup does so on the runner nodes it
-prepares. On any other worker, and on a runner node prepared before alpha.103, run this
-once. It takes effect the next time K3s starts there:
+After a start, K3s adds no network rules on a machine until its node has sent a new
+report. That can take more than 5 minutes; with a shorter report interval it takes up to
+about half a minute. A new installation, an upgrade with the bootstrap kit and the managed
+Actions setup set the shorter interval on the machine they run on.
+
+Run this once on every other machine: a server that you upgraded from the dashboard, a
+worker you joined yourself, and a runner node prepared before alpha.103. It takes effect
+the next time K3s starts there:
 
 ```sh
-sudo mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+# On the Hakopod server. On a worker, use its K3s data directory instead,
+# which is /var/lib/rancher/k3s unless you chose another.
+data=/var/lib/hakopod/k3s
+sudo mkdir -p "$data/agent/etc/kubelet.conf.d"
 printf '%s\n' 'apiVersion: kubelet.config.k8s.io/v1beta1' 'kind: KubeletConfiguration' \
   'nodeStatusReportFrequency: 10s' |
-  sudo tee /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-hakopod.conf
+  sudo tee "$data/agent/etc/kubelet.conf.d/10-hakopod.conf"
 ```
 
 The HAProxy editor manages 20 validated settings, including timeouts, connection

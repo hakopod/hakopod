@@ -13,24 +13,23 @@ import (
 )
 
 // The gate runs with a stand-in for nc that answers from a list, one line per
-// round: "api" and "metrics" name the targets that can be reached.
+// round: "dns" and "metrics" name the ports of the DNS service that answer.
 func TestActionsIsolationGate(t *testing.T) {
 	for _, v := range []struct {
 		name, rounds string
 		wants        int // rounds until Docker may start
 	}{
-		{"isolated from the start", "-\n-", 2},
-		{"rules come late", "api metrics\napi metrics\napi metrics\n-\n-", 5},
-		{"the API is down but nothing is isolated", "metrics\nmetrics\n-\n-", 4},
-		{"the DNS service is down but nothing is isolated", "api\napi\n-\n-", 4},
-		{"one lost answer is not isolation", "api metrics\n-\napi metrics\n-\n-", 5},
+		{"isolated from the start", "dns\ndns", 2},
+		{"rules come late", "dns metrics\ndns metrics\ndns metrics\ndns\ndns", 5},
+		{"an unreachable DNS service is not isolation", "-\n-\n-\ndns metrics\ndns\ndns", 6},
+		{"one lost answer is not isolation", "dns metrics\ndns\ndns metrics\ndns\ndns", 5},
 	} {
 		t.Run(v.name, func(t *testing.T) {
 			dir := t.TempDir()
 			for name, script := range map[string]string{
 				// Each target counts its own calls, so both read the same round.
 				"nc": `#!/bin/sh
-case "$*" in "-z -w 1 10.43.0.1 443") who=api;; "-z -w 1 10.43.0.10 9153") who=metrics;; *) echo "$*" >> "$DIR/unexpected"; exit 1;; esac
+case "$*" in "-z -w 1 10.43.0.10 53") who=dns;; "-z -w 1 10.43.0.10 9153") who=metrics;; *) echo "$*" >> "$DIR/unexpected"; exit 1;; esac
 echo x >> "$DIR/$who"
 sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 `,
@@ -46,15 +45,15 @@ sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, "sh", "-ec", actionsIsolation+"echo started")
-			command.Env = []string{"DIR=" + dir, "PATH=" + dir + ":" + os.Getenv("PATH"), "KUBERNETES_SERVICE_HOST=10.43.0.1", "KUBERNETES_SERVICE_PORT=443"}
+			command.Env = []string{"DIR=" + dir, "PATH=" + dir + ":" + os.Getenv("PATH")}
 			out, err := command.CombinedOutput()
 			if err != nil || !strings.HasSuffix(string(out), "started\n") {
 				t.Fatalf("%v %s", err, out)
 			}
-			if waited := strings.Contains(v.rounds, "api") || strings.Contains(v.rounds, "metrics"); strings.Count(string(out), "Waiting for the network rules") != map[bool]int{true: 1}[waited] {
+			if waited := v.wants > 2; strings.Count(string(out), "Waiting for cluster DNS and the network rules") != map[bool]int{true: 1}[waited] {
 				t.Fatalf("%s", out)
 			}
-			for _, who := range []string{"api", "metrics"} {
+			for _, who := range []string{"dns", "metrics"} {
 				if calls, _ := os.ReadFile(filepath.Join(dir, who)); strings.Count(string(calls), "\n") != v.wants {
 					t.Fatalf("%s was tried %d times, not %d", who, strings.Count(string(calls), "\n"), v.wants)
 				}
@@ -64,8 +63,8 @@ sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 			}
 		})
 	}
-	if out, err := exec.Command("sh", "-ec", "unset KUBERNETES_SERVICE_HOST; "+actionsIsolation+"echo started").CombinedOutput(); err == nil {
-		t.Fatalf("Docker started without a target to check: %s", out)
+	if out, err := exec.Command("sh", "-ec", "awk() { :; }; "+actionsIsolation+"echo started").CombinedOutput(); err == nil {
+		t.Fatalf("Docker started without a DNS service to check: %s", out)
 	}
 }
 

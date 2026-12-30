@@ -266,6 +266,9 @@ class HistoricLogsTests(unittest.TestCase):
         self.assertEqual([p.name for p in directory.iterdir()], ['10-hakopod.conf'])
         self.assertEqual(json.loads((directory / '10-hakopod.conf').read_text()), {
             'apiVersion': 'kubelet.config.k8s.io/v1beta1', 'kind': 'KubeletConfiguration', 'nodeStatusReportFrequency': '10s'})
+        moved = self.root / 'moved'; moved.symlink_to(directory.parent)
+        with patch('sys.stderr', new_callable=io.StringIO) as err: host.prompt_node_reports(moved / 'kubelet.conf.d')
+        self.assertIn('Refusing symlink', err.getvalue())  # and the upgrade goes on
         text = (HERE / 'maintenance.py').read_text()
         self.assertLess(text.index('host.upgrade_historic_logs(command)'), text.index('host.prompt_node_reports()'))
     def test_real_command_wrappers_do_not_clash_on_kwargs(self):
