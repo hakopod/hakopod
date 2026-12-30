@@ -40,6 +40,13 @@ func TestEmptyApplicationDeletionKeepsCleanupButRemovesRetainedActionsHistory(t 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Spending history blocks nothing and goes with the application.
+	if err = db.RecordActionsInstance(ctx, slot.ID, "i-1", "c7i.xlarge", "spot", "cold"); err != nil {
+		t.Fatal(err)
+	}
+	if used, err := db.ActionsVMsUsed(ctx, app.ID); err != nil || !used {
+		t.Fatal("VM usage fixture is missing", err)
+	}
 	slot.RunnerID = 42
 	if err = db.UpdateActionsSlot(ctx, slot.ID, 42, "cleanup"); err != nil {
 		t.Fatal(err)
@@ -80,7 +87,7 @@ func TestEmptyApplicationDeletionKeepsCleanupButRemovesRetainedActionsHistory(t 
 	if _, err = db.Application(ctx, app.ID); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal("deleted application remains", err)
 	}
-	for _, table := range []string{"actions_pools", "actions_slots", "actions_jobs"} {
+	for _, table := range []string{"actions_pools", "actions_slots", "actions_jobs", "actions_vm_usage"} {
 		var count int
 		if err = db.Pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE application_id=$1", app.ID).Scan(&count); err != nil || count != 0 {
 			t.Fatalf("%s retained deleted application metadata: %d, %v", table, count, err)

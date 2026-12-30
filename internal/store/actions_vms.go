@@ -102,10 +102,11 @@ func (s *Store) ReserveActionsInstance(ctx context.Context, slot, capacity strin
 
 // RecordActionsInstance records the launched instance and drops the sealed
 // configuration, which now lives only in the instance's user data. source is
-// cold or standby; an adopted instance keeps the recorded source.
+// cold or standby; an adopted instance keeps the recorded source. The usage
+// ledger gets its row in the same statement.
 func (s *Store) RecordActionsInstance(ctx context.Context, slot, instanceID, instanceType, lifecycle, source string) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET instance_id=$2,instance_type=$3,instance_lifecycle=$4,encrypted_registration=NULL,
- instance_source=CASE WHEN $5='' THEN instance_source ELSE $5 END WHERE id=$1`, slot, instanceID, instanceType, lifecycle, source)
+	_, err := s.Pool.Exec(ctx, `WITH slot AS (UPDATE actions_slots SET instance_id=$2,instance_type=$3,instance_lifecycle=$4,encrypted_registration=NULL,
+ instance_source=CASE WHEN $5='' THEN instance_source ELSE $5 END WHERE id=$1 RETURNING *)`+startActionsVMUsage, slot, instanceID, instanceType, lifecycle, source)
 	return err
 }
 
@@ -113,8 +114,8 @@ func (s *Store) RecordActionsInstance(ctx context.Context, slot, instanceID, ins
 // started. It returns false when another slot claimed that standby first.
 // The reservation time becomes the claim time, which the phase reads.
 func (s *Store) ClaimActionsStandby(ctx context.Context, slot, instanceID, instanceType string) (bool, error) {
-	result, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET instance_id=$2,instance_type=$3,instance_lifecycle='on-demand',encrypted_registration=NULL,instance_source='standby',
- instance_reserved_at=now() WHERE id=$1 AND instance_id=''`, slot, instanceID, instanceType)
+	result, err := s.Pool.Exec(ctx, `WITH slot AS (UPDATE actions_slots SET instance_id=$2,instance_type=$3,instance_lifecycle='on-demand',encrypted_registration=NULL,instance_source='standby',
+ instance_reserved_at=now() WHERE id=$1 AND instance_id='' RETURNING *)`+startActionsVMUsage, slot, instanceID, instanceType)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		return false, nil
