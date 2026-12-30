@@ -236,6 +236,21 @@ are not single-use. Revocation takes time to propagate through K3s authenticatio
 caches (about 10 seconds observed locally). Cordon/drain expose resource-version
 conflicts and PDB/local-data blockers and preserve unrelated workloads.
 
+### Network rules after a restart
+
+After a start, K3s enforces no NetworkPolicy on a machine until its node has sent a
+new report, which can take more than 5 minutes. The installer shortens this to about 10
+seconds on the server, and the managed Actions setup does so on the runner nodes it
+prepares. On any other worker, and on a runner node prepared before alpha.103, run this
+once. It takes effect the next time K3s starts there:
+
+```sh
+sudo mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+printf '%s\n' 'apiVersion: kubelet.config.k8s.io/v1beta1' 'kind: KubeletConfiguration' \
+  'nodeStatusReportFrequency: 10s' |
+  sudo tee /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-hakopod.conf
+```
+
 The HAProxy editor manages 20 validated settings, including timeouts, connection
 limits, backend health checks, load balancing, connection reuse and logging.
 Its [field reference](haproxy.md) lists supported values and operating limits.

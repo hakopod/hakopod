@@ -257,6 +257,17 @@ class HistoricLogsTests(unittest.TestCase):
         self.assertIn(['systemctl', 'daemon-reload'], self.calls)
         self.assertFalse(any('k3s' in ' '.join(c) for c in self.calls))
         self.assertTrue((self.root / 'app-logs').is_dir())
+    def test_node_reports_are_prompt_so_network_rules_follow_a_restart(self):
+        directory = self.root / 'etc/kubelet.conf.d'
+        host.prompt_node_reports(directory)  # K3s has not run yet
+        self.assertFalse(directory.parent.exists())
+        directory.parent.mkdir()
+        for _ in range(2): host.prompt_node_reports(directory)
+        self.assertEqual([p.name for p in directory.iterdir()], ['10-hakopod.conf'])
+        self.assertEqual(json.loads((directory / '10-hakopod.conf').read_text()), {
+            'apiVersion': 'kubelet.config.k8s.io/v1beta1', 'kind': 'KubeletConfiguration', 'nodeStatusReportFrequency': '10s'})
+        text = (HERE / 'maintenance.py').read_text()
+        self.assertLess(text.index('host.upgrade_historic_logs(command)'), text.index('host.prompt_node_reports()'))
     def test_real_command_wrappers_do_not_clash_on_kwargs(self):
         import maintenance
         for wrapper in (host.checked, maintenance.command):

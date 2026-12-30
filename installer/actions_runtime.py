@@ -237,6 +237,16 @@ def atomic_write(path, value, mode=0o644):
     os.replace(name, path)
 
 
+def prompt_node_reports(directory):
+    """Let K3s enforce NetworkPolicy within seconds of its start, not minutes.
+
+    The server installer writes the same file, see prompt_node_reports in host.py.
+    """
+    directory.mkdir(mode=0o700, exist_ok=True)
+    atomic_write(directory / '10-hakopod.conf', json.dumps({'apiVersion': 'kubelet.config.k8s.io/v1beta1',
+        'kind': 'KubeletConfiguration', 'nodeStatusReportFrequency': '10s'}) + '\n', 0o600)
+
+
 def unpack_runtime(source, destination):
     """Extract the verified flat runtime bundle on Python 3.10 and later."""
     destination = Path(destination)
@@ -585,6 +595,7 @@ def install_locked(config, marker, kube, read, workspace_profile, maintenance, a
             if not backup.exists():
                 atomic_write(backup, original, 0o600)
             atomic_write(template, updated)
+        prompt_node_reports(template.parent.parent / 'kubelet.conf.d')
         subprocess.run(['systemctl', 'restart', unit_name], check=True, timeout=300)
         subprocess.run([*kube, 'wait', '--for=condition=Ready', 'node/' + config['node_name'], '--timeout=180s'], check=True, timeout=200)
         # Publish eligibility only after the generated containerd config contains

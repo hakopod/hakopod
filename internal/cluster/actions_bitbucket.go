@@ -75,7 +75,7 @@ func BitbucketActionsPod(t Target, service, id string, s spec.Service, registrat
 		VolumeMounts: []corev1.VolumeMount{{Name: "docker-data", MountPath: "/var/lib/docker"}, {Name: "manager-state", MountPath: "/run/hakopod-manager"}},
 	}
 	daemon := pod.Spec.InitContainers[1]
-	daemon.Command = []string{"sh", "-ec", bitbucketActionsDaemon}
+	daemon.Command = []string{"sh", "-ec", actionsIsolation + bitbucketActionsDaemon}
 	daemon.ImagePullPolicy = corev1.PullIfNotPresent
 	daemon.Resources = daemonResources
 	daemon.SecurityContext.AllowPrivilegeEscalation = ptr(false)

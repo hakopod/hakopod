@@ -419,6 +419,7 @@ def perform_upgrade(target, install_lock):
                 credentials.repair_namespace(marker['id'])
                 enable()
                 host.upgrade_historic_logs(command)
+                host.prompt_node_reports()
                 progress('restarting', 'Starting the new API and dashboard. Keep this page open.')
                 link = CURRENT.with_name('current.next')
                 if link.exists() or link.is_symlink():

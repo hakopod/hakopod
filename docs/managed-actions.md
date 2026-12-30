@@ -138,6 +138,14 @@ the pinned runtime download, and the server's exact K3s release.
    node's own kubelet identity. Kubernetes restricts that identity to its own
    node.
 
+   The command also shortens the node's report interval, so that K3s applies network
+   rules soon after a restart. See
+   [network rules after a restart](cockpit.md#network-rules-after-a-restart).
+
+A runner pod starts Docker and its job only once the network rules that isolate it
+are in force. If K3s has just restarted, the job waits for them, and the `docker`
+container's log says so.
+
 Automatic placement then uses any ready, schedulable node carrying that label;
 nodes without it are never used. A pool pinned to a node stays on it and waits
 while the node is unavailable. Agents support the default VFS workspace
