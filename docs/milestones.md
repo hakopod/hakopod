@@ -37,8 +37,8 @@ shown without a price. See [spending](managed-actions.md#spending).
 
 Implemented. Verified with PostgreSQL and simulated clouds: launches, restarts,
 lost responses, interruptions, reaped and vanished VMs, standbys, late and
-refused prices, days in several time zones, and that other projects cannot read
-it. Azure's public price API was read live to check that one price per VM size is
+refused prices, launches that never ran, days in several time zones and where
+the clock skips midnight, and that other projects cannot read it. Azure's public price API was read live to check that one price per VM size is
 picked. The dashboard was reviewed locally with sample data.
 
 Not verified: the AWS price calls and the ledger against a real cloud account,

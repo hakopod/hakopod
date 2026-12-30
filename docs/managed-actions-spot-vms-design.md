@@ -466,6 +466,17 @@ Writing it so that nothing is lost, doubled or left open:
 - A look at the cloud that is older than `seen_at` cannot reopen a row, so late
   or repeated sweeps by several replicas agree. A newer look that shows the VM
   running does reopen it: listings can miss a VM.
+- `ran` is set once the cloud shows the VM got to running. A launch can answer
+  with a VM that never does (Azure waiting for room, Compute Engine
+  provisioning), so a row that ends without it is deleted, and the sweep opens a
+  row only for a VM that ran. One gap is accepted: a VM that ran and ended
+  before any sweep or answer showed it running is not counted.
+- The first end stays. Clouds move the stop time when a stopped VM is deleted,
+  and that time is not charged. Only an estimated end, of a VM that vanished,
+  gives way to the cloud's own. A later look may still show that the
+  interruption was free.
+- Statements that change several rows lock them in the order of their instance
+  IDs, so overlapping sweeps wait for each other instead of deadlocking.
 - A ledger error is logged and the next sweep repeats it. It never stops a job
   or a cleanup.
 
@@ -476,7 +487,18 @@ their stopped disks and image builds are left out and the view says so.
 Prices are filled in by a separate worker each minute, with its own lock and
 timeouts, a cache, and a backoff from a minute to an hour. AWS spot is priced at
 launch and again after the end, when the hours it ran are known. The amount is
-computed in SQL as `numeric` and returned in millionths of the currency.
+computed in SQL as `numeric` and returned in millionths of the currency. The
+last reason for a missing price is kept in `price_error`, so the view does not
+promise a retry that will not come or blame a permission that is not missing.
+
+Days are cut at the first moment of each local date. Where the clock skips
+midnight (Santiago, Havana), that is 01:00, and no day is cut twice. A VM counts
+once in a day, week or total it touches, so weeks are computed on the server and
+not added up from days. The query marks the first piece of each VM instead of
+counting distinct IDs: with 300,000 VMs over 90 days on a busy developer machine
+it took 1.1 to 2.6 seconds, against 8.7 to 10 with `count(DISTINCT)`, which
+sorted on disk five times. The tab refreshes each minute up to 7 days and every
+5 minutes above that.
 
 Billing rules applied, from the clouds' documentation:
 
@@ -494,9 +516,9 @@ Billing rules applied, from the clouds' documentation:
 - Compute Engine charges per second, at least a minute:
   https://cloud.google.com/compute/vm-instance-pricing. A spot VM preempted in
   its first minute is free: https://cloud.google.com/compute/docs/instances/spot
-- Azure charges whole minutes, rounded down:
-  https://learn.microsoft.com/en-us/azure/virtual-machines/vm-usage. A stopped VM
-  is charged until it is deallocated:
+- Azure charges whole minutes, rounded down (6 minutes 45 seconds as 6):
+  https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/. A
+  stopped VM is charged until it is deallocated:
   https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing
 - On-demand prices: https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_pricing_GetProducts.html
   and https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices
