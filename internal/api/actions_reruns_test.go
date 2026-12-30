@@ -1538,3 +1538,28 @@ func TestDecideRerun(t *testing.T) {
 		})
 	}
 }
+
+// A pool that gave up its own job must not take the other pool's rerun, whose
+// answer was lost, for somebody else's.
+func TestSpotRerunAlarmDuringLostAnswer(t *testing.T) {
+	off := int64(0)
+	h := newRerunHarness(t, 1)
+	deploys := h.addPool("deploys", func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off })
+	test, deploy := h.lose(h.pool, "a", true), h.lose(deploys, "b", true)
+	first, second := h.job(77, test, "completed", "failure"), h.job(77, deploy, "completed", "failure")
+	second["labels"] = []string{"deploys"}
+	h.end(77, "failure")
+	h.webhook("completed", 77, first)
+	h.webhook("completed", 77, second)
+	h.gh.loseAnswer = true
+	h.s.rerunLostJobs(t.Context())
+	h.exec(`UPDATE actions_evictions SET next_check_at=CASE WHEN slot_id=$1 THEN now()-interval '1 minute' ELSE now()+interval '20 seconds' END`, deploy.ID)
+	h.now = h.now.Add(20 * time.Minute)
+	h.s.rerunLostJobs(t.Context())
+	if state, reason := h.stateOf(deploy); state != "failed" || len(h.alarms("active")) != 1 {
+		t.Fatal(state, reason, h.alarms("active"))
+	}
+	if state, reason := h.stateOf(test); state != "rerun" {
+		t.Fatal(state, reason)
+	}
+}

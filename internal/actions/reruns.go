@@ -88,7 +88,13 @@ func (c *Client) WorkflowRuns(ctx context.Context, repository string, since time
 // sameCommitSameWork reports an event whose runs of one commit do the same
 // work. Others, like a manual deploy, have inputs that a run does not show.
 func sameCommitSameWork(event string) bool {
-	return event == "push" || event == "merge_group" || event == "schedule" || strings.HasPrefix(event, "pull_request")
+	return event == "push" || event == "merge_group" || event == "schedule" || PullRequestCommit(event)
+}
+
+// PullRequestCommit reports an event that tests a pull request's commit. Reviews
+// and comments also name a pull request, but each of them can do its own work.
+func PullRequestCommit(event string) bool {
+	return event == "pull_request" || event == "pull_request_target"
 }
 
 // NewerWorkflowRun reports a later run of the same workflow, branch and event

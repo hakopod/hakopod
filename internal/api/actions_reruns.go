@@ -292,12 +292,6 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 	}); err != nil {
 		return err
 	}
-	if run.RunAttempt > e.RunAttempt {
-		// If the answer to our own request was lost, it was that request.
-		if err := s.Store.FinishActionsRerun(ctx, e, true); err != nil {
-			return err
-		}
-	}
 	switch later, err := s.laterRerun(ctx, e, run); {
 	case err != nil:
 		return err
@@ -384,7 +378,7 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 		return err
 	}
 	if newer {
-		if strings.HasPrefix(run.Event, "pull_request") { // nobody needs the old commit's result
+		if actions.PullRequestCommit(run.Event) { // nobody needs the old commit's result
 			return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "superseded", Error: "Not rerun: a newer run of this workflow exists for the pull request, so the old result is no longer needed."})
 		}
 		return s.giveUpRerun(ctx, e, "Not rerun: a newer run of this workflow exists, and a rerun could undo its work. Rerun the job in GitHub if it is still needed.")
@@ -450,6 +444,12 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 // if Hakopod repeated every failed job, already_rerun if somebody else started
 // one, failed if Hakopod only reran single jobs, or nothing without any.
 func (s *Server) laterRerun(ctx context.Context, e store.ActionsEviction, run actions.WorkflowRun) (string, error) {
+	if run.RunAttempt > e.RunAttempt {
+		// If the answer to our own request was lost, it was that request.
+		if err := s.Store.FinishActionsRerun(ctx, e, true); err != nil {
+			return "", err
+		}
+	}
 	own, err := s.Store.ActionsOwnReruns(ctx, e)
 	if err != nil {
 		return "", err

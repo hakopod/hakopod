@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hakopod/hakopod/internal/spec"
 )
@@ -328,6 +329,45 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 		pools, err := db.ActionsRerunPools(ctx, pending[0])
 		if err != nil || len(pools) != 1 || (pools[0].Refusal == "") != (want == "") || !strings.Contains(pools[0].Refusal, want) {
 			t.Fatal("spot_retries", retries, pools, err)
+		}
+	}
+}
+
+// The worker's lock can be lost with its connection, so the claim itself must
+// let only one of two requests through.
+func TestActionsRerunClaimExcludesAnother(t *testing.T) {
+	db, ctx := isolatedDatabase(t), context.Background()
+	for _, query := range []string{`INSERT INTO projects(name) VALUES('one')`, `INSERT INTO environments(project,name) VALUES('one','development')`,
+		`INSERT INTO applications(id,project,environment,name,spec) VALUES('app','one','development','app','{}')`,
+		`INSERT INTO actions_pools(application_id,service,project,environment,application_name,revision,config) VALUES('app','ci','one','development','app',1,'{"actions":{"repository":"team/repo","labels":["ci"],"capacity":"aws"}}')`} {
+		if _, err := db.Pool.Exec(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool, err := db.ActionsPool(ctx, "app", "ci")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range int64(40) {
+		id := NewID()
+		if err := db.RecordActionsEviction(ctx, ActionsSlot{ID: id, ApplicationID: "app", Service: "ci", RunnerID: 5, CreatedAt: time.Now(), Config: pool.Config}, "aws", "i", "t"); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.RecordActionsEvictedJob(ctx, id, "team/repo", 100+i, 1, 4, 5, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		claimed := make(chan bool, 2)
+		for range 2 {
+			go func() {
+				ok, err := db.ClaimActionsRerun(ctx, ActionsEviction{Repository: "team/repo", RunID: 100 + i, RunAttempt: 1}, []string{id}, "job")
+				if err != nil {
+					t.Error(err)
+				}
+				claimed <- ok
+			}()
+		}
+		if first, second := <-claimed, <-claimed; first == second {
+			t.Fatal("claims of one attempt", first, second)
 		}
 	}
 }
