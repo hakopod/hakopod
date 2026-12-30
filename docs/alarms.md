@@ -37,6 +37,14 @@ A check counts its own failures, so the hold below does not apply to these rules
 The enabled and email settings of the project or environment do. The incident is
 written in the same transaction as the check's result.
 
+Runner pools on cloud VMs add `actions-job-not-rerun`. It fires when a spot
+interruption stopped a GitHub Actions job and Hakopod could not rerun it. There
+is one incident per pool and run attempt, in the pool's project and environment,
+and its text says why and what to do. The job is already lost, so the hold does
+not apply; the enabled and email settings do. It recovers when the run gets a new
+attempt. After 7 days, or when the pool is removed, it is resolved with the
+status `unknown`. See [spot interruptions](managed-actions.md#spot-interruptions).
+
 A condition must remain unhealthy for its hold before an incident fires. The
 default hold is 120 seconds; the supported range is 0–3600 seconds. A fresh healthy
 observation recovers an active incident immediately. Repeated observations create
