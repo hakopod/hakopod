@@ -51,7 +51,11 @@ jobs:
         run: docker buildx build --load --build-arg TARGETARCH=amd64 --tag hakopod-server:ci .
   go:
     runs-on: ubuntu-24.04
-    # Both the standard and native acceptance suites exercise the database.
+    # Both suites exercise the database for about 15 minutes, so they run apart.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [standard, native]
     timeout-minutes: 30
     env:
       GOMAXPROCS: "2"
@@ -97,33 +101,42 @@ jobs:
           echo '874d5e72dbb819f43cff16bcd1e4f8bac5b7f2361fe1e55049b0a6c676fb0cbf  .local/bin/kubectl' | sha256sum --check --strict
           chmod 0755 "$TEST_KUBECTL"
       - name: Verify generated contract and agent routes
+        if: matrix.suite == 'standard'
         run: |
           python3 api/generate.py
           python3 -B api/check_route_coverage.py
           git diff --exit-code -- api/openapi.json web/src/server/agent-routes.generated.ts
       # internal/api alone runs close to go test's default 10-minute limit.
       - run: go test -timeout 20m ./...
+        if: matrix.suite == 'standard'
       - name: Oracle decoder receive limits and private diagnostics
+        if: matrix.suite == 'standard'
         working-directory: third_party/go-ora-v3
         run: |
           go test . ./network -count=1
           go test -tags hakopod_native_acceptance . ./network -count=1
       - name: Check signup build policies
+        if: matrix.suite == 'standard'
         run: |
           go test -tags=hakopod_cloud ./cmd/hakopod-server
           go test -tags=hakopod_cloud,hakopod_selfhosted ./cmd/hakopod-server
       - name: Verify separate native acceptance build
+        if: matrix.suite == 'native'
         run: |
           go test -timeout 20m -tags=hakopod_native_acceptance ./internal/nativeacceptance ./internal/api ./internal/cluster ./internal/store ./internal/managedplatform
           go test -tags=hakopod_native_acceptance ./cmd/hakopod-server -run '^$'
       - run: go vet ./...
+        if: matrix.suite == 'standard'
       - name: VPN agent module
+        if: matrix.suite == 'standard'
         working-directory: agent/hakopod-vpn
         run: |
           go vet ./...
           go test ./...
       - run: go build ./cmd/...
+        if: matrix.suite == 'standard'
       - name: Check scripts
+        if: matrix.suite == 'standard'
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
