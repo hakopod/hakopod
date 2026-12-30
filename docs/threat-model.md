@@ -71,12 +71,17 @@ addresses, such as the Kubernetes API, for up to 1.1 seconds. K3s has no working
 setting that prevents this. Jobs of managed runner pods do not start before the
 rules are in force; ordinary services and jobs do.
 
-After a start of K3s, and most of all after a reboot, no rule is in force on that
-machine until K3s has seen a new report from its node. Reports used to come every 5
-minutes, and in 17 of 56 test restarts the rules were between 28 seconds and more than
-5 minutes late. The installer now sets a 10-second report interval, which K3s reads at its next
-start, so the first restart after an upgrade already uses it. Worker nodes that you
-join yourself need the same file, see [worker nodes](cockpit.md#network-rules-after-a-restart).
+After a start of K3s, no rule is added on that machine until K3s has seen a new report
+from its node. After a reboot, no rule is in force there until then. Reports used to come
+every 5 minutes, and in 17 of 56 test restarts the rules were between 28 seconds and more
+than 5 minutes late. With a 10-second report interval the longest delay in 109 test
+restarts was 28 seconds. The installer now sets that interval, and K3s reads it at its next
+start. Servers upgraded from the dashboard and workers that you join yourself need one
+manual step, see [network rules after a restart](cockpit.md#network-rules-after-a-restart).
+
+If the server's own node address is a public one, the external egress rule covers it: pods
+with external egress, runner pods included, can then connect to the Kubernetes API and
+kubelet ports on it. Both still require their own credentials.
 
 ## Kubernetes patches
 

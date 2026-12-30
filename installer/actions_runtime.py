@@ -238,7 +238,7 @@ def atomic_write(path, value, mode=0o644):
 
 
 def prompt_node_reports(directory):
-    """Let K3s enforce NetworkPolicy within seconds of its start, not minutes.
+    """Let K3s enforce NetworkPolicy within half a minute of its start.
 
     The server installer writes the same file, see prompt_node_reports in host.py.
     """

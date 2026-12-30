@@ -701,17 +701,21 @@ def historic_logs(run=checked, dry_run=False):
         fail('Could not set up historic log access (' + str(error) + '). Check that the acl package is installed and /var/log is on a filesystem with ACLs, then resume.')
 
 def prompt_node_reports(directory=Path('/var/lib/hakopod/k3s/agent/etc/kubelet.conf.d')):
-    """Let K3s apply network rules within seconds of its start.
+    """Let K3s apply network rules within half a minute of its start.
 
     K3s waits for a node report that is newer than its own start. The kubelet
     sends one at once, often just too early, and the next after up to 5 minutes.
     Until then no NetworkPolicy is enforced. K3s reads this file at its next
-    start; it is NOT restarted here.
+    start; it is NOT restarted here. A failure, such as a data directory behind a
+    symlink, must not stop an upgrade: runner jobs wait for their rules anyway.
     """
     if not directory.parent.is_dir(): return
-    directory.mkdir(mode=0o700, exist_ok=True)
-    write(directory / '10-hakopod.conf', json.dumps({'apiVersion': 'kubelet.config.k8s.io/v1beta1',
-        'kind': 'KubeletConfiguration', 'nodeStatusReportFrequency': '10s'}) + '\n')
+    try:
+        directory.mkdir(mode=0o700, exist_ok=True)
+        write(directory / '10-hakopod.conf', json.dumps({'apiVersion': 'kubelet.config.k8s.io/v1beta1',
+            'kind': 'KubeletConfiguration', 'nodeStatusReportFrequency': '10s'}) + '\n')
+    except (OSError, ValueError) as error:
+        print('Could not shorten the node report interval (' + str(error) + '). See "Network rules after a restart" in docs/cockpit.md.', file=sys.stderr)
 
 def upgrade_historic_logs(run=checked, unit=Path('/etc/systemd/system/hakopod-api.service'), k3s=Path('/etc/hakopod/k3s.yaml')):
     """Apply the historic-log changes to an existing installation. K3s is NOT restarted."""

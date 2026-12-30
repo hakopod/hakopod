@@ -444,6 +444,10 @@ func (p *actionsWorkspaceProbe) desiredPod() (*corev1.Pod, error) {
 	if err := applyActionsWorkspaceProfile(pod, 2, p.options.Profile); err != nil {
 		return nil, err
 	}
+	// The probe's namespace has no NetworkPolicy, so the wait for one would never
+	// end. The pod runs only this fixed check, never a job.
+	docker := pod.Spec.InitContainers[1].Command
+	docker[len(docker)-1] = strings.TrimPrefix(docker[len(docker)-1], actionsIsolation)
 	pod.Name, pod.Namespace, pod.Labels = actionsWorkspaceProbePodName, p.lock.Namespace, p.ownershipLabels()
 	pod.Spec.Volumes = pod.Spec.Volumes[:1]
 	// RuntimeClass admission adds these fields. State them explicitly so the

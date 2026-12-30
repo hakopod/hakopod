@@ -143,8 +143,8 @@ the pinned runtime download, and the server's exact K3s release.
    [network rules after a restart](cockpit.md#network-rules-after-a-restart).
 
 A runner pod starts Docker and its job only once the network rules that isolate it
-are in force. If K3s has just restarted, the job waits for them, and the `docker`
-container's log says so.
+are in force. If K3s has just restarted, or cluster DNS does not answer, the job waits,
+and the `docker` container's log says so.
 
 Automatic placement then uses any ready, schedulable node carrying that label;
 nodes without it are never used. A pool pinned to a node stays on it and waits

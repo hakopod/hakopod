@@ -347,6 +347,10 @@ func TestActionsWorkspaceProbePodContainsNoRegistrationOrClusterCredentials(t *t
 			t.Fatal("probe starts provider registration")
 		}
 	}
+	// Without a NetworkPolicy in its namespace the probe would wait for ever.
+	if docker := strings.Join(pod.Spec.InitContainers[1].Command, " "); strings.Contains(docker, "9153") || !strings.Contains(docker, "exec dockerd") {
+		t.Fatal("probe waits for network rules that never come", docker)
+	}
 	mutated := pod.DeepCopy()
 	mutated.Spec.Containers[0].SecurityContext.Privileged = ptr(true)
 	if actionsWorkspaceProbeShape(mutated, pod) {
