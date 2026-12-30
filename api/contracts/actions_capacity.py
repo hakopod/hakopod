@@ -1,6 +1,6 @@
 """Actions capacity: cloud accounts where GitHub pools run each job on a single-use VM."""
 schemas["Actions"]["properties"]["capacity"] = {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$", "description": "GitHub pools only. Runs each job on a single-use VM in this installation Actions capacity instead of a runner pod. The capacity decides the machine, so size, resources, architecture, node_name, workspace_size_gib and cache are refused. The pool's project and environment must be allowed to use it."}
-schemas["Actions"]["properties"]["spot_retries"] = {"type": "integer", "minimum": 0, "maximum": 5, "description": "Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed job of the run when it lost several."}
+schemas["Actions"]["properties"]["spot_retries"] = {"type": "integer", "minimum": 0, "maximum": 5, "description": "Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed and cancelled job of the run, but never one of a pool with 0."}
 schemas["ActionsSlot"]["properties"].update({
     "instance_id": {**S, "description": "VM slots: the cloud instance running this slot's job."},
     "instance_type": S,
@@ -10,7 +10,7 @@ schemas["ActionsSlot"]["properties"].update({
 schemas["ActionsEviction"] = obj({
     "slot_id": S, "capacity": S, "instance_id": S, "instance_type": S, "evicted_at": T,
     "repository": S, "run_id": I, "run_attempt": I,
-    "rerun_state": {"type": "string", "enum": ["searching", "waiting", "rerun", "already_rerun", "no_job", "finished", "cancelled", "failed", "unchecked"], "description": "searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod reran it. already_rerun: somebody else did. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field."},
+    "rerun_state": {"type": "string", "enum": ["searching", "waiting", "rerun", "already_rerun", "no_job", "finished", "cancelled", "superseded", "failed", "unchecked"], "description": "searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod reran it. already_rerun: somebody else did. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. superseded: a newer run of the same workflow exists for another commit of the pull request. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field."},
     "rerun_at": {**T, "description": "When Hakopod asked GitHub for the rerun, or gave up."},
     "rerun_error": {**S, "description": "Why the job was not rerun and how to fix it, for example a jobs credential without Actions write permission."},
 }, ["slot_id", "capacity", "instance_id", "instance_type", "evicted_at", "rerun_state"])

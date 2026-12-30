@@ -158,7 +158,7 @@
       },
       "jobs_credential": {
         "type": "string",
-        "description": "Optional application secret for provider job details and logs. Defaults to credential when omitted or empty."
+        "description": "Optional application secret for provider job details and logs. It needs Actions read and write permission on GitHub for pools on spot VMs, whose interrupted jobs are rerun. Defaults to credential when omitted or empty."
       },
       "cache": {
         "type": "object",
@@ -182,7 +182,7 @@
         "type": "integer",
         "minimum": 0,
         "maximum": 5,
-        "description": "Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed job of the run when it lost several."
+        "description": "Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed and cancelled job of the run, but never one of a pool with 0."
       }
     },
     "required": [
