@@ -122,7 +122,7 @@
 
 /* Rows reserve their slots so state and time stay aligned while names wrap. */
 .runner-row {
-  @apply grid min-w-0 gap-1 border-t border-[var(--hairline)] py-2 text-xs sm:grid-cols-[minmax(0,1fr)_11rem_9rem] sm:gap-4;
+  @apply grid min-w-0 gap-1 border-t border-[var(--hairline)] py-2 text-xs sm:grid-cols-[minmax(0,1fr)_11rem_9rem] sm:gap-x-4;
 }
 .runner-job-row {
   @apply grid min-h-11 w-full min-w-0 items-start gap-x-2 px-2 py-3 text-left;

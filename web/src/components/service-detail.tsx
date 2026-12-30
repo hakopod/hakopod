@@ -1,5 +1,4 @@
 import { observedServiceImage } from '../lib/service-image'
-import { spotRerun } from '../lib/actions-reruns'
 import { ManagedDatabaseConnections } from './managed-database-connections'
 import { VolumeResizeButton } from './volume-resize'
 import { PublicEndpoints } from './public-endpoints'
@@ -10,6 +9,7 @@ import { effectiveService } from '../lib/effective-service'
 import { RenameResource } from './rename-resource'
 import { ManagedActionsWorkflows } from './managed-actions-workflows'
 import { ManagedActionsStatus } from './managed-actions-status'
+import { SpotInterruptions } from './spot-interruptions'
 import { useEditionFeatures } from '../lib/dashboard-edition'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -1428,39 +1428,7 @@ function VMRunnerList({
       {evictions.length > 0 && (
         <section className="mt-8 grid gap-3" aria-labelledby="vm-interruptions">
           <h3 id="vm-interruptions">Spot interruptions, last 30 days</h3>
-          <div className="table-container ops-table">
-            <table>
-              <thead>
-                <tr>
-                  <th>VM</th>
-                  <th>Run</th>
-                  <th>Rerun</th>
-                  <th>When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {evictions.map((eviction) => (
-                  <tr key={`${eviction.slot_id}/${eviction.instance_id}`}>
-                    <td>
-                      <code>{eviction.instance_id}</code>
-                      <small className="ops-table-sub">{eviction.instance_type}</small>
-                    </td>
-                    <td>
-                      {eviction.repository && eviction.run_id
-                        ? `${eviction.repository} #${eviction.run_id}${eviction.run_attempt ? ` attempt ${eviction.run_attempt}` : ''}`
-                        : '—'}
-                    </td>
-                    <td title={eviction.rerun_error}>{spotRerun(eviction.rerun_state)}</td>
-                    <td>
-                      <time dateTime={eviction.evicted_at} title={eviction.evicted_at}>
-                        {relative(eviction.evicted_at)}
-                      </time>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SpotInterruptions evictions={evictions} />
         </section>
       )}
     </>

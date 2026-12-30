@@ -210,13 +210,20 @@ func (s *Store) newActionsSlot(ctx context.Context, p ActionsPool, seal func(Act
 	err := s.Pool.QueryRow(ctx, `INSERT INTO actions_slots(id,application_id,service,config) SELECT $1,$2,$3,$4 WHERE (SELECT count(*) FROM actions_slots WHERE application_id=$2 AND service=$3)<10 RETURNING created_at,updated_at`, v.ID, v.ApplicationID, v.Service, JSON(v.Config)).Scan(&v.CreatedAt, &v.UpdatedAt)
 	return v, err
 }
+
+// actionsAcceptedTarget keeps where GitHub accepted a pool's runner: slot $1
+// with runner ID $2. The slot is gone when somebody asks.
+const actionsAcceptedTarget = `WITH accepted AS (UPDATE actions_pools p SET accepted_target=t.name
+ FROM (SELECT application_id,service,COALESCE(NULLIF(config->'actions'->>'repository',''),config->'actions'->>'organization','') AS name FROM actions_slots WHERE id=$1 AND $2::bigint>0) t
+ WHERE p.application_id=t.application_id AND p.service=t.service AND p.accepted_target<>t.name) `
+
 func (s *Store) UpdateActionsSlot(ctx context.Context, id string, runner int64, phase string) error {
 	if phase == "busy" {
 		if err := s.ActionsJobSeen(ctx, id); err != nil {
 			return err
 		}
 	}
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=now() WHERE id=$1`, id, runner, phase)
+	_, err := s.Pool.Exec(ctx, actionsAcceptedTarget+`UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=now() WHERE id=$1`, id, runner, phase)
 	return err
 }
 
@@ -241,7 +248,7 @@ func (s *Store) ObserveActionsSlot(ctx context.Context, id string, runner int64,
 			return err
 		}
 	}
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=$4 WHERE id=$1`, id, runner, phase, observedAt)
+	_, err := s.Pool.Exec(ctx, actionsAcceptedTarget+`UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=$4 WHERE id=$1`, id, runner, phase, observedAt)
 	return err
 }
 func (s *Store) DeleteActionsSlot(ctx context.Context, id string) error {

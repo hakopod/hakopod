@@ -36,7 +36,8 @@ const (
 	rerunWaitLimit   = 24 * time.Hour
 	// About three hours of unanswered requests in a row.
 	rerunFailureLimit = 16
-	// A 403 can be a rate limit without its headers, so ask twice.
+	// A 403 can be a rate limit without its headers, so ask twice. A whole
+	// search ends after as many.
 	rerunRefusalLimit = 2
 )
 
@@ -119,6 +120,10 @@ func (s *Server) advanceRerun(ctx context.Context, e store.ActionsEviction) erro
 	switch reason := rerunFailure(err, e); {
 	case refused && e.Refusals+1 >= rerunRefusalLimit, !refused && failed && e.Failures+1 >= rerunFailureLimit,
 		(e.State == "searching" || e.State == "waiting") && time.Since(e.EvictedAt) > limit:
+		var answer *rerunRefusedError
+		if errors.As(err, &answer) {
+			return s.giveUpRerun(record, e, reason, answer.slots...)
+		}
 		return s.giveUpRerun(record, e, reason)
 	}
 	return s.Store.RetryActionsRerun(record, e, next, refused, failed && !refused)
@@ -154,8 +159,9 @@ func (s *Server) checkRerun(ctx context.Context, e *store.ActionsEviction) error
 }
 
 // giveUpRerun ends the checks with a reason. It raises an alarm unless no job
-// was seen on the VM or the job was already rerun or reported.
-func (s *Server) giveUpRerun(ctx context.Context, e store.ActionsEviction, reason string) error {
+// was seen on the VM or the job was already rerun or reported. Named slots are
+// the only ones of a waiting group that it is over for.
+func (s *Server) giveUpRerun(ctx context.Context, e store.ActionsEviction, reason string, slots ...string) error {
 	switch e.State {
 	case "searching":
 		for _, seen := range []bool{false, true} {
@@ -173,9 +179,9 @@ func (s *Server) giveUpRerun(ctx context.Context, e store.ActionsEviction, reaso
 		}
 		return s.Store.SaveActionsRerunSearch(ctx, e.ApplicationID, e.Service, nil)
 	case "waiting":
-		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "failed", Error: reason, Alarm: true, Next: rerunWatchInterval})
+		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "failed", Error: reason, Alarm: true, Next: rerunWatchInterval}, slots...)
 	}
-	return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: e.State, Error: e.RerunError, Alarm: e.State == "failed"})
+	return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: e.State, Error: e.RerunError, Alarm: e.RerunError != ""})
 }
 
 func (s *Server) searchingSlots(ctx context.Context, e store.ActionsEviction, seen bool) ([]string, error) {
@@ -210,6 +216,7 @@ func (s *Server) rerunClient(ctx context.Context, p store.ActionsPool) (rerunPro
 type rerunRefusedError struct {
 	status int
 	err    error
+	slots  []string // the lost job it is about; none if it holds for them all
 }
 
 func (e *rerunRefusedError) Error() string { return e.err.Error() }
@@ -237,7 +244,7 @@ func askGitHub(ctx context.Context, call func(context.Context) error) (asked boo
 	err = call(ctx)
 	var status *actions.StatusError
 	if errors.As(err, &status) && progress() && !status.Limited && slices.Contains([]int{401, 403, 404, 410, 422}, status.Status) {
-		err = &rerunRefusedError{status.Status, err}
+		err = &rerunRefusedError{status: status.Status, err: err}
 	}
 	var retry *actions.RetryError
 	if errors.As(err, &retry) && !progress() {
@@ -269,7 +276,10 @@ func rerunInterval(since time.Time) time.Duration {
 	return 5 * time.Minute
 }
 
-const rerunWatchInterval = 30 * time.Minute
+const (
+	rerunWatchInterval = 30 * time.Minute
+	rerunAlarmTime     = 7 * 24 * time.Hour
+)
 
 // rerunLostJob waits until GitHub accepts a rerun of the run, then asks once.
 // GitHub refuses a rerun while any job of the run is queued or in progress,
@@ -287,7 +297,19 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 		if err := s.Store.FinishActionsRerun(ctx, e, true); err != nil {
 			return err
 		}
-		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "already_rerun"})
+	}
+	switch later, err := s.laterRerun(ctx, e, run); {
+	case err != nil:
+		return err
+	case later == "already_rerun":
+		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: later})
+	case later == "rerun": // this job was found only after the request
+		if _, err := s.Store.ClaimActionsRerun(ctx, e, []string{e.SlotID}, "all"); err != nil {
+			return err
+		}
+		return s.Store.FinishActionsRerun(ctx, e, true)
+	case later == "failed":
+		return s.giveUpRerun(ctx, e, "Not rerun: Hakopod reran another lost job of this run alone, and GitHub accepts only one such rerun of an attempt. Rerun this job in GitHub once the run has ended.")
 	}
 	wait := store.ActionsRerunStep{State: "waiting", Next: rerunInterval(e.EvictedAt)}
 	ended := run.Status == "completed" && run.RunAttempt == e.RunAttempt
@@ -331,20 +353,15 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 	if err != nil {
 		return err
 	}
-	runners, unsettled, listed, unlisted := map[string]store.ActionsRunner{}, false, false, []store.ActionsRunner{}
+	facts := rerunFacts{application: e.ApplicationID, service: e.Service, attempt: e.RunAttempt, jobs: jobs, truncated: truncated, runners: map[string]store.ActionsRunner{}}
+	unsettled, open, listed := false, false, false
 	for _, r := range list {
-		runners[r.SlotID] = r
+		facts.runners[r.SlotID] = r
 		unsettled = unsettled || r.State == ""
-		if !r.Lost() {
-			continue
-		}
-		if slices.Contains(failed, r.SlotID) {
-			listed = true
-		} else {
-			unlisted = append(unlisted, r)
-		}
+		open = open || r.Lost()
+		listed = listed || r.Lost() && slices.Contains(failed, r.SlotID)
 	}
-	if !listed && len(unlisted) == 0 {
+	if !open {
 		return nil // every job ended in time
 	}
 	if !listed && !truncated {
@@ -352,8 +369,9 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 		return errors.New("GitHub does not list the lost job yet")
 	}
 	// GitHub reruns either one job or all failed ones, so first learn whether
-	// the other failed runners were reclaimed too.
-	if unsettled && time.Since(e.EvictedAt) < 10*time.Minute {
+	// the other failed runners were reclaimed too. They can fail long after
+	// this one.
+	if unsettled && time.Since(maxTime(e.EvictedAt, run.UpdatedAt)) < 10*time.Minute {
 		return s.Store.StepActionsRerun(ctx, e, wait)
 	}
 	// A rerun joins its concurrency group again. It could cancel newer work,
@@ -367,96 +385,36 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 	}
 	if newer {
 		if strings.HasPrefix(run.Event, "pull_request") { // nobody needs the old commit's result
-			return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "superseded", Error: "Not rerun: a newer run of this workflow exists."})
+			return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "superseded", Error: "Not rerun: a newer run of this workflow exists for the pull request, so the old result is no longer needed."})
 		}
 		return s.giveUpRerun(ctx, e, "Not rerun: a newer run of this workflow exists, and a rerun could undo its work. Rerun the job in GitHub if it is still needed.")
 	}
-	refuse := func(r store.ActionsRunner, reason string) error {
-		group := e
-		group.ApplicationID, group.Service, group.Target, group.State = r.ApplicationID, r.Service, r.Target, "waiting"
-		return s.Store.StepActionsRerun(ctx, group, store.ActionsRerunStep{State: "failed", Error: reason, Alarm: true, Next: rerunWatchInterval}, r.SlotID)
-	}
-	if truncated {
-		for _, r := range unlisted {
-			if err := refuse(r, "Not rerun: the run has more than 500 jobs, and Hakopod did not find the lost one among those it reads. Rerun the job in GitHub."); err != nil {
-				return err
-			}
-		}
-	}
-	pools, err := s.Store.ActionsRerunPools(ctx, e.Repository, e.RunID)
-	if err != nil {
+	if facts.pools, err = s.Store.ActionsRerunPools(ctx, e); err != nil {
 		return err
 	}
-	// GitHub's rerun of all failed jobs does not know pools: it repeats every
-	// failed and cancelled job. Find out whether it may be used.
-	type lostJob struct {
-		id     int64
-		ended  time.Time
-		runner store.ActionsRunner
-	}
-	lost, failures, cancelled, forbidden := []lostJob{}, []actions.RunJob{}, false, truncated
-	for _, j := range jobs {
-		if !j.Lost() {
-			continue
-		}
-		r := runners[strings.TrimPrefix(j.RunnerName, "hakopod-")]
-		refusal := rerunPoolRefusal(pools, r, j.Labels)
-		forbidden = forbidden || refusal != ""
-		switch {
-		case r.Lost() && refusal != "":
-			if err := refuse(r, "Not rerun: "+refusal+" (spot_retries). Rerun the job in GitHub."); err != nil {
-				return err
-			}
-		case r.Lost():
-			lost = append(lost, lostJob{j.ID, j.CompletedAt, r})
-		case j.Conclusion == "cancelled": // by a fail-fast matrix, for example
-			cancelled = true
-		default:
-			failures = append(failures, j)
-		}
-	}
-	if len(lost) == 0 {
-		return nil
-	}
-	// A job that started after the lost one ended often only reports it, such
-	// as a last check with if: always(). It did not fail by itself.
-	ownFailure := slices.ContainsFunc(failures, func(j actions.RunJob) bool {
-		return lost[0].ended.IsZero() || j.StartedAt.Before(lost[0].ended)
-	})
-	all := len(lost) > 1 || cancelled && !ownFailure
-	if all && !forbidden && e.RunAttempt > 1 {
+	plan := decideRerun(facts)
+	if plan.scope == "all" && e.RunAttempt > 1 {
 		// A job that failed in an earlier attempt may still count as failed.
-		older, more, err := attemptJobs(ctx, client, e, 0)
-		if err != nil {
+		if facts.older, facts.olderTruncated, err = attemptJobs(ctx, client, e, 0); err != nil {
 			return err
 		}
-		forbidden = more || slices.ContainsFunc(older, func(j actions.RunJob) bool {
-			return j.Lost() && rerunPoolRefusal(pools, store.ActionsRunner{}, j.Labels) != ""
-		})
+		plan = decideRerun(facts)
 	}
-	if all = all && !forbidden; !all {
-		// One job alone; prefer this pool's.
-		slices.SortStableFunc(lost, func(a, b lostJob) int {
-			own := func(v lostJob) int {
-				if v.runner.ApplicationID == e.ApplicationID && v.runner.Service == e.Service {
-					return 0
-				}
-				return 1
-			}
-			return own(a) - own(b)
-		})
-		for _, v := range lost[1:] {
-			if err := refuse(v.runner, "Not rerun: GitHub reruns one job of a run or all its failed jobs, and this run has jobs that Hakopod must not repeat or could not check. Another lost job is rerun. Rerun this one in GitHub after that."); err != nil {
-				return err
-			}
+	for r, reason := range plan.refused {
+		group := e
+		group.ApplicationID, group.Service, group.Target, group.State = r.ApplicationID, r.Service, r.Target, "waiting"
+		if err := s.Store.StepActionsRerun(ctx, group, store.ActionsRerunStep{State: "failed", Error: reason, Alarm: true, Next: rerunWatchInterval}, r.SlotID); err != nil {
+			return err
 		}
-		lost = lost[:1]
+	}
+	if len(plan.jobs) == 0 { // refused, or another pool's turn comes first
+		return s.Store.StepActionsRerun(ctx, e, wait)
 	}
 	slots := []string{}
-	for _, v := range lost {
+	for _, v := range plan.jobs {
 		slots = append(slots, v.runner.SlotID)
 	}
-	claimed, err := s.Store.ClaimActionsRerun(ctx, e, slots)
+	claimed, err := s.Store.ClaimActionsRerun(ctx, e, slots, plan.scope)
 	if err != nil {
 		return err
 	}
@@ -464,19 +422,23 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 		return s.Store.StepActionsRerun(ctx, e, wait)
 	}
 	asked, err := askGitHub(ctx, func(ctx context.Context) error {
-		if !all {
-			return client.RerunJob(ctx, e.Repository, lost[0].id)
+		if plan.scope == "all" {
+			return client.RerunFailedJobs(ctx, e.Repository, e.RunID)
 		}
-		return client.RerunFailedJobs(ctx, e.Repository, e.RunID)
+		return client.RerunJob(ctx, e.Repository, plan.jobs[0].id)
 	})
 	record, stop := recording(ctx)
 	defer stop()
 	if err == nil {
 		return s.Store.FinishActionsRerun(record, e, true)
 	}
+	var refused *rerunRefusedError
+	if errors.As(err, &refused) && plan.scope != "all" && refused.status != 401 && refused.status != 403 {
+		refused.slots = slots // the credential may still rerun the pool's next job
+	}
 	// After a lost answer the claim stays: the next pass sees whether the
 	// run's attempt moved on before it asks again.
-	if !asked || rerunRefusal(err) != 0 {
+	if !asked || refused != nil {
 		if e := s.Store.FinishActionsRerun(record, e, false); e != nil {
 			return e
 		}
@@ -484,14 +446,135 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 	return err
 }
 
-// rerunPoolRefusal says why a job must not be repeated. Without a known runner
-// every pool that could have run the job has a say.
-func rerunPoolRefusal(pools []store.ActionsRerunPool, r store.ActionsRunner, labels []string) string {
+// laterRerun says what the attempts after a lost job's own mean for it: rerun
+// if Hakopod repeated every failed job, already_rerun if somebody else started
+// one, failed if Hakopod only reran single jobs, or nothing without any.
+func (s *Server) laterRerun(ctx context.Context, e store.ActionsEviction, run actions.WorkflowRun) (string, error) {
+	own, err := s.Store.ActionsOwnReruns(ctx, e)
+	if err != nil {
+		return "", err
+	}
+	latest, later := run.RunAttempt, ""
+	for attempt := range own { // GitHub may still show the attempt before
+		latest = max(latest, attempt+1)
+	}
+	for attempt := e.RunAttempt; attempt < latest; attempt++ {
+		all, ours := own[attempt]
+		switch {
+		case !ours:
+			return "already_rerun", nil
+		case all:
+			return "rerun", nil
+		}
+		later = "failed"
+	}
+	return later, nil
+}
+
+// rerunFacts is all that decides about a run attempt that has ended.
+type rerunFacts struct {
+	application, service      string // the pool whose turn it is
+	attempt                   int64
+	jobs, older               []actions.RunJob // of this attempt, and of all once they are read
+	truncated, olderTruncated bool
+	runners                   map[string]store.ActionsRunner // by slot
+	pools                     []store.ActionsRerunPool
+}
+
+type lostJob struct {
+	id     int64
+	ended  time.Time
+	runner store.ActionsRunner
+}
+
+// rerunPlan names the jobs to ask for now, with the scope of that request (see
+// migration 118), and the lost jobs that must not be repeated. A lost job in
+// neither has its turn later: with its own pool, or once GitHub has answered.
+type rerunPlan struct {
+	scope   string
+	jobs    []lostJob
+	refused map[store.ActionsRunner]string
+}
+
+// decideRerun chooses between GitHub's two reruns. The one of all failed jobs
+// does not know pools and repeats every failed and cancelled job, so it needs
+// every such job to be allowed. The other one repeats a single job, once.
+func decideRerun(f rerunFacts) rerunPlan {
+	plan := rerunPlan{refused: map[store.ActionsRunner]string{}}
+	lost, failures, reported, seen := []lostJob{}, []actions.RunJob{}, 0, map[string]bool{}
+	cancelled, forbidden := false, f.truncated
+	for _, j := range f.jobs {
+		if !j.Lost() {
+			continue
+		}
+		r := f.runners[strings.TrimPrefix(j.RunnerName, "hakopod-")]
+		seen[r.SlotID] = true
+		refusal := rerunJobRefusal(f.pools, r, j)
+		forbidden = forbidden || refusal != ""
+		switch {
+		case r.Lost() && refusal != "":
+			plan.refused[r] = "Not rerun: " + refusal + " (spot_retries). Rerun the job in GitHub."
+		case r.Lost():
+			lost = append(lost, lostJob{j.ID, j.CompletedAt, r})
+		case r.Attached && r.State == "failed": // GitHub refused it to its own pool
+			reported++
+		case j.Conclusion == "cancelled": // by a fail-fast matrix, for example
+			cancelled = true
+		default:
+			failures = append(failures, j)
+		}
+	}
+	for _, r := range f.runners {
+		if f.truncated && r.Lost() && !seen[r.SlotID] {
+			plan.refused[r] = "Not rerun: the run has more than 500 jobs, and Hakopod did not find the lost one among those it reads. Rerun the job in GitHub."
+		}
+	}
+	if len(lost) == 0 {
+		return plan
+	}
+	for _, j := range f.older {
+		forbidden = forbidden || j.RunAttempt < f.attempt && j.Lost() && rerunJobRefusal(f.pools, store.ActionsRunner{}, j) != ""
+	}
+	// A job that started after the lost one ended often only reports it, such
+	// as a last check with if: always(). It did not fail by itself.
+	ownFailure := slices.ContainsFunc(failures, func(j actions.RunJob) bool {
+		return lost[0].ended.IsZero() || j.StartedAt.Before(lost[0].ended)
+	})
+	if !forbidden && !f.olderTruncated && (len(lost)+reported > 1 || cancelled && !ownFailure) {
+		plan.scope, plan.jobs = "all", lost
+		return plan
+	}
+	// One job alone, asked for with its own pool's credential.
+	for _, v := range lost {
+		if v.runner.ApplicationID == f.application && v.runner.Service == f.service {
+			plan.scope, plan.jobs = "job", []lostJob{v}
+			if cancelled {
+				plan.scope = "part"
+			}
+			break
+		}
+	}
+	return plan
+}
+
+// rerunJobRefusal says why a job must not be repeated. Without a known runner
+// every pool that could have run the job has a say. A job that may be one of
+// Hakopod's, but fits no pool, is not repeated either.
+func rerunJobRefusal(pools []store.ActionsRerunPool, r store.ActionsRunner, j actions.RunJob) string {
+	matched := false
 	for _, p := range pools {
-		known := p.ApplicationID == r.ApplicationID && p.Service == r.Service
-		if known || r.SlotID == "" && p.Refusal != "" && store.ActionsJobMatches(p.Config, labels) {
+		switch {
+		case r.SlotID == "" && store.ActionsJobMatches(p.Config, j.Labels):
+			if matched = true; p.Refusal != "" {
+				return p.Refusal
+			}
+		case r.SlotID != "" && p.ApplicationID == r.ApplicationID && p.Service == r.Service:
 			return p.Refusal
 		}
+	}
+	slot, ours := strings.CutPrefix(j.RunnerName, "hakopod-")
+	if !matched && (r.SlotID != "" || len(j.Labels) == 0 || ours && actionsSlotID.MatchString(slot)) {
+		return "Hakopod cannot tell which pool the job belongs to"
 	}
 	return ""
 }
@@ -513,11 +596,17 @@ func attemptJobs(ctx context.Context, client rerunProvider, e store.ActionsEvict
 }
 
 // followRerun starts runners for a rerun in a scale-to-zero pool. Its queued
-// jobs count as demand, as if their webhook delivery had arrived.
+// jobs count as demand, as if their webhook delivery had arrived. It also
+// notices the further rerun that a run with jobs left out needs.
 func (s *Server) followRerun(ctx context.Context, p store.ActionsPool, client rerunProvider, e store.ActionsEviction) error {
-	stop := store.ActionsRerunStep{State: "rerun"}
-	if p.Config.Actions.IdleSeconds == 0 || e.RerunAt == nil || time.Since(*e.RerunAt) > rerunWaitLimit {
-		return s.Store.StepActionsRerun(ctx, e, stop)
+	step := store.ActionsRerunStep{State: "rerun", Error: e.RerunError, Alarm: e.RerunError != ""}
+	age := rerunAlarmTime
+	if e.RerunAt != nil {
+		age = time.Since(*e.RerunAt)
+	}
+	demand, watched := p.Config.Actions.IdleSeconds > 0 && age < rerunWaitLimit, step.Alarm && age < rerunAlarmTime
+	if !demand && !watched {
+		return s.Store.StepActionsRerun(ctx, e, step)
 	}
 	var run actions.WorkflowRun
 	var jobs []actions.RunJob
@@ -527,7 +616,7 @@ func (s *Server) followRerun(ctx context.Context, p store.ActionsPool, client re
 	}); err != nil {
 		return err
 	}
-	if run.RunAttempt > e.RunAttempt {
+	if demand && run.RunAttempt > e.RunAttempt {
 		var err error
 		if jobs, _, err = attemptJobs(ctx, client, e, e.RunAttempt+1); err != nil {
 			return err
@@ -540,10 +629,19 @@ func (s *Server) followRerun(ctx context.Context, p store.ActionsPool, client re
 			}
 		}
 	}
-	if run.RunAttempt <= e.RunAttempt || run.RunAttempt == e.RunAttempt+1 && run.Status != "completed" {
-		stop.Next = rerunInterval(*e.RerunAt)
+	if watched {
+		later, err := s.laterRerun(ctx, e, run)
+		if err != nil {
+			return err
+		}
+		if step.Next = rerunWatchInterval; later == "already_rerun" || later == "rerun" {
+			step = store.ActionsRerunStep{State: "rerun"}
+		}
 	}
-	return s.Store.StepActionsRerun(ctx, e, stop)
+	if demand && (run.RunAttempt <= e.RunAttempt || run.RunAttempt == e.RunAttempt+1 && run.Status != "completed") {
+		step.Next = rerunInterval(*e.RerunAt)
+	}
+	return s.Store.StepActionsRerun(ctx, e, step)
 }
 
 // watchLostRun notices that somebody reran a run Hakopod could not, which
@@ -556,15 +654,15 @@ func (s *Server) watchLostRun(ctx context.Context, client rerunProvider, e store
 	}); err != nil {
 		return err
 	}
-	own, err := s.Store.ActionsOwnAttempt(ctx, e)
+	later, err := s.laterRerun(ctx, e, run)
 	if err != nil {
 		return err
 	}
-	if run.RunAttempt > own {
-		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "already_rerun"})
+	if later == "already_rerun" || later == "rerun" {
+		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: later})
 	}
 	step := store.ActionsRerunStep{State: "failed", Error: e.RerunError, Alarm: true}
-	if e.RerunAt != nil && time.Since(*e.RerunAt) < 7*24*time.Hour {
+	if e.RerunAt != nil && time.Since(*e.RerunAt) < rerunAlarmTime {
 		step.Next = rerunWatchInterval
 	}
 	return s.Store.StepActionsRerun(ctx, e, step)
@@ -645,9 +743,10 @@ func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client r
 			// An organization can have repositories the credential cannot read.
 			search.Refused, search.Truncated, search.Runs, search.JobPage, search.Page, err = status, true, nil, 0, 0, nil
 			// Every 403 also pauses the credential for the pool's runners.
-			if search.Forbidden++; status != 403 {
-				search.Forbidden = 0
-			} else if search.Forbidden >= rerunRefusalLimit {
+			if status == 403 {
+				search.Forbidden++
+			}
+			if search.Forbidden >= rerunRefusalLimit {
 				search.Repositories = nil
 			}
 			continue
@@ -655,7 +754,6 @@ func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client r
 		if err != nil {
 			break
 		}
-		search.Forbidden = 0
 	}
 	ctx, stop := recording(ctx)
 	defer stop()

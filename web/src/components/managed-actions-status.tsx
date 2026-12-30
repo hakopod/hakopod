@@ -5,7 +5,6 @@ import { Menu, MenuItem } from '@hakopod/hatch-ui/components/dropdown-menu'
 import { relative } from '../lib/api'
 import { client, unwrap } from '../lib/client'
 import type { Application } from '../lib/types'
-import { spotRerun } from '../lib/actions-reruns'
 import { actionsProvider, actionsProviderName, actionsTargetLabel } from '../lib/actions-provider'
 import { Button } from './ui/button'
 import { Badge } from '@hakopod/hatch-ui/components/badge'
@@ -13,6 +12,7 @@ import { HeadingHelp } from './shared'
 import { Empty, ErrorState, Loading, Note } from './shared'
 import { Icon } from './icons'
 import { ServiceIcon } from './service-icon'
+import { SpotInterruptions } from './spot-interruptions'
 
 export function ManagedActionsStatus({
   application,
@@ -282,28 +282,7 @@ export function ManagedActionsStatus({
                   {item.evictions.length} spot{' '}
                   {item.evictions.length === 1 ? 'interruption' : 'interruptions'} in 30 days
                 </summary>
-                <ul className="grid min-w-0" aria-label="Spot interruptions">
-                  {item.evictions.map((eviction) => (
-                    <li key={`${eviction.slot_id}/${eviction.instance_id}`} className="runner-row">
-                      <code className="break-all">
-                        {eviction.instance_id} {eviction.instance_type}
-                      </code>
-                      <span
-                        className={
-                          eviction.rerun_state === 'failed' ? 'text-[var(--warning)]' : undefined
-                        }
-                        title={eviction.rerun_error}
-                      >
-                        {eviction.repository && eviction.run_id
-                          ? `${eviction.repository} run ${eviction.run_id}${eviction.run_attempt ? ` attempt ${eviction.run_attempt}` : ''} · ${spotRerun(eviction.rerun_state)}`
-                          : spotRerun(eviction.rerun_state)}
-                      </span>
-                      <time className="muted-text" dateTime={eviction.evicted_at}>
-                        {new Date(eviction.evicted_at).toLocaleString()}
-                      </time>
-                    </li>
-                  ))}
-                </ul>
+                <SpotInterruptions evictions={item.evictions} />
               </details>
             )}
             {removing && (

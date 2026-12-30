@@ -85,8 +85,14 @@ func (c *Client) WorkflowRuns(ctx context.Context, repository string, since time
 	return out.Runs, len(out.Runs) >= 50, nil
 }
 
+// sameCommitSameWork reports an event whose runs of one commit do the same
+// work. Others, like a manual deploy, have inputs that a run does not show.
+func sameCommitSameWork(event string) bool {
+	return event == "push" || event == "merge_group" || event == "schedule" || strings.HasPrefix(event, "pull_request")
+}
+
 // NewerWorkflowRun reports a later run of the same workflow, branch and event
-// for another commit. It reads the 100 newest.
+// that does other work. It reads the 100 newest.
 func (c *Client) NewerWorkflowRun(ctx context.Context, repository string, run WorkflowRun) (bool, error) {
 	if !ValidRepository(repository) || run.WorkflowID <= 0 || run.RunNumber <= 0 || run.Event == "" || run.HeadSHA == "" || run.CreatedAt.IsZero() {
 		return false, errors.New("invalid workflow run")
@@ -103,7 +109,7 @@ func (c *Client) NewerWorkflowRun(ctx context.Context, repository string, run Wo
 	}
 	for _, r := range out.Runs {
 		// Forks can use the same branch name.
-		if r.RunNumber > run.RunNumber && r.HeadSHA != run.HeadSHA && r.Event == run.Event && r.HeadBranch == run.HeadBranch && r.HeadRepository.ID == run.HeadRepository.ID {
+		if r.RunNumber > run.RunNumber && !(r.HeadSHA == run.HeadSHA && sameCommitSameWork(run.Event)) && r.Event == run.Event && r.HeadBranch == run.HeadBranch && r.HeadRepository.ID == run.HeadRepository.ID {
 			return true, nil
 		}
 	}

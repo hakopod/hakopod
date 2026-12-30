@@ -778,9 +778,11 @@ has to do anything, and it works the same on AWS, Google Cloud and Azure.
    run to finish**.
 3. **Check for newer work.** A rerun joins its concurrency group again, so it
    could cancel a newer run or put an old deploy over a newer one. If a newer run
-   of the same workflow, branch and event exists for another commit, Hakopod does
-   not rerun. For pull requests the old commit no longer matters and pool status
-   says so. For other events an alarm asks a person to decide.
+   of the same workflow, branch and event exists, Hakopod does not rerun. For pull
+   requests the old result no longer matters and pool status says so. For other
+   events an alarm asks a person to decide. A later run of the same commit is not
+   newer for `push`, `pull_request`, `merge_group` and `schedule` events. It is for
+   every other event: two manual deploys of one commit can have other inputs.
 4. **Rerun.** One lost job is rerun alone, together with the jobs that depend on
    it. Hakopod uses GitHub's **Re-run failed jobs** instead when the run lost
    several jobs, because GitHub refuses a second single-job rerun once the first
@@ -794,14 +796,22 @@ repositories of an organization pool.
 **Re-run failed jobs does not know pools.** It repeats every failed and cancelled
 job of the run, whichever runners they use. Hakopod does not use it when one of
 those jobs belongs to a pool with `spot_retries = 0`, to runner pods, or to a pool
-that has used its reruns for this run. It then reruns one lost job alone and
-raises an alarm for the other lost ones; cancelled jobs stay cancelled. A job
-without a known runner counts for every pool that has its labels. Jobs outside
-Hakopod's pools, for example on GitHub's own runners, are repeated.
+that has used its reruns for this run. It then reruns one lost job alone. If
+GitHub refuses that job, Hakopod tries the next lost one with the credential of its
+own pool. An alarm covers the lost jobs that are left. If GitHub had cancelled
+other jobs, they stay cancelled and the run stays red, so an alarm asks you to
+rerun them. The same happens to cancelled jobs when another job failed by itself.
+
+A job without a known runner counts for every pool that has its labels. Jobs
+outside Hakopod's pools, for example on GitHub's own runners, are repeated. A job
+without any label (`runs-on` with only a runner group) could belong to any pool, so
+Hakopod does not repeat it. A pool of another project counts once GitHub has
+accepted one of its runners for this repository or its organization; a pool that
+only names the repository does not.
 
 Not every interrupted runner leads to a rerun. Hakopod leaves the run alone when
-the runner was idle, the job finished in time, a person cancelled the run, or
-the run already has a newer attempt. Jobs that failed on a VM that was not
+the runner was idle, the job finished in time, the run was cancelled, or
+somebody else already reran the run. Jobs that failed on a VM that was not
 reclaimed never start a rerun.
 
 - `spot_retries` limits automatic reruns per workflow run. Put jobs that must
@@ -826,43 +836,57 @@ other alarms use. The reasons are:
 - GitHub refused the rerun or hid the run from the credential.
 - The run used all its `spot_retries`, or `spot_retries` is 0.
 - A newer run of the workflow exists and the event is not a pull request.
-- The run lost several jobs, but Hakopod could rerun only one of them.
+- The run lost several jobs, but Hakopod could rerun only one of them, or had
+  already rerun another one when it learned about this one.
+- The lost job was rerun, but GitHub had cancelled other jobs that Hakopod must not
+  repeat.
 - The job was running but was not found within the limits below.
 - GitHub gave no usable answer for about 3 hours, or the run did not end within
   24 hours.
 
 A rate limit, a server error or a network failure is retried and is not a
 refusal. The alarm recovers when the run gets a new attempt, for example because
-you rerun it in GitHub; Hakopod looks every 30 minutes. Its own rerun of another
-job does not count. The alarm ends after 7 days otherwise. A successful automatic
+you rerun it in GitHub; Hakopod looks every 30 minutes. Its own rerun of a single
+other job does not count. The alarm ends after 7 days otherwise. A successful automatic
 rerun raises no alarm and stays in pool status.
 
 Limits:
 
 - A search covers runs created up to 7 days before the interruption: 500 runs
   of a repository, or 100 runs of each organization repository. It ends after 3
-  hours. In an organization it also ends after two repositories in a row that
-  GitHub refuses to show (HTTP 403), because each refusal pauses the credential
-  for the pool's runners too.
+  hours. It also ends after GitHub refused two of its requests (HTTP 403), because
+  each refusal pauses the credential for the pool's runners too.
 - Hakopod reads at most 500 jobs of a run. A lost job beyond that raises an alarm
   if Hakopod knows that a job was running, and in a run that large only one lost
   job is rerun, alone.
 - If no job was seen on the runner and some repositories, runs or jobs were left
   out, pool status says **Not checked** instead of **No job was running**. That
-  includes organization repositories without a push in the last 30 days.
+  includes organization repositories without a push in the last 30 days. A webhook
+  that names the job within 24 hours of the interruption still starts the rerun.
 - GitHub's API also says "cancelled" for a job that ran into `timeout-minutes`, so
   such a job can be repeated with the cancelled ones.
 - A failed job that started after the lost one ended, such as a final check with
   `if: always()`, counts as a result of the lost job, not as a job that failed by
   itself. If GitHub also cancelled other jobs, it is repeated with them.
-- A newer run is recognized by its branch. Two tags are two branches to GitHub, so
-  a newer tag does not stop the rerun of an older one.
+- A newer run is recognized by its workflow, branch and event. Two tags are two
+  branches to GitHub, so a newer tag does not stop the rerun of an older one. Nor
+  does a newer run from another event: a manual deploy does not stop the rerun of an
+  older push deploy.
+- Hakopod does not notice a rollback that you make by rerunning an older run in
+  GitHub. That gives the older run a new attempt, not a newer run, so a lost deploy
+  of the later run can be rerun over the rollback. Put deploys on a pool with
+  `spot_retries = 0`, or roll back with a new run.
 - If you remove the pool while a rerun is still waiting, Hakopod stops checking
   the run. Pool status is gone with the pool, and no alarm is raised.
 - GitHub does not say why a job failed. A job that fails by itself on a VM that
   the cloud reclaims moments later counts as lost.
-- If the run got a new attempt before Hakopod asked, Hakopod does not check that
-  the new attempt includes the lost job.
+- If somebody else reran the run before Hakopod asked, Hakopod does not check that
+  the new attempt includes the lost job. It does know what its own reruns include.
+- A run whose result is "cancelled" is left alone without an alarm. GitHub does not
+  say who cancelled it: a person, a newer run of its concurrency group, or a runner
+  that reported its lost job as cancelled when nothing else failed.
+- After the upgrade to this version, an idle pool of another project counts from
+  its next runner on, if none of its runners or jobs were on record.
 - Azure stops reporting an eviction it has not finished yet once the VM is gone.
   If the runner is cleaned up in that short window, the interruption is not
   recorded and the job is not rerun.
