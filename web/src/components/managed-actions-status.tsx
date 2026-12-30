@@ -5,6 +5,7 @@ import { Menu, MenuItem } from '@hakopod/hatch-ui/components/dropdown-menu'
 import { relative } from '../lib/api'
 import { client, unwrap } from '../lib/client'
 import type { Application } from '../lib/types'
+import { spotRerun } from '../lib/actions-reruns'
 import { actionsProvider, actionsProviderName, actionsTargetLabel } from '../lib/actions-provider'
 import { Button } from './ui/button'
 import { Badge } from '@hakopod/hatch-ui/components/badge'
@@ -288,12 +289,14 @@ export function ManagedActionsStatus({
                         {eviction.instance_id} {eviction.instance_type}
                       </code>
                       <span
-                        className={eviction.rerun_error ? 'text-[var(--warning)]' : undefined}
+                        className={
+                          eviction.rerun_state === 'failed' ? 'text-[var(--warning)]' : undefined
+                        }
                         title={eviction.rerun_error}
                       >
                         {eviction.repository && eviction.run_id
-                          ? `${eviction.repository} run ${eviction.run_id}${eviction.run_attempt ? ` attempt ${eviction.run_attempt}` : ''} · ${eviction.rerun_error ? 'not rerun' : eviction.rerun_at ? 'rerun' : 'rerun pending'}`
-                          : 'Idle runner'}
+                          ? `${eviction.repository} run ${eviction.run_id}${eviction.run_attempt ? ` attempt ${eviction.run_attempt}` : ''} · ${spotRerun(eviction.rerun_state)}`
+                          : spotRerun(eviction.rerun_state)}
                       </span>
                       <time className="muted-text" dateTime={eviction.evicted_at}>
                         {new Date(eviction.evicted_at).toLocaleString()}

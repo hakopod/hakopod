@@ -1,4 +1,5 @@
 import { observedServiceImage } from '../lib/service-image'
+import { spotRerun } from '../lib/actions-reruns'
 import { ManagedDatabaseConnections } from './managed-database-connections'
 import { VolumeResizeButton } from './volume-resize'
 import { PublicEndpoints } from './public-endpoints'
@@ -1447,17 +1448,9 @@ function VMRunnerList({
                     <td>
                       {eviction.repository && eviction.run_id
                         ? `${eviction.repository} #${eviction.run_id}${eviction.run_attempt ? ` attempt ${eviction.run_attempt}` : ''}`
-                        : 'Idle runner'}
+                        : '—'}
                     </td>
-                    <td title={eviction.rerun_error}>
-                      {eviction.rerun_error
-                        ? 'Not rerun'
-                        : eviction.rerun_at
-                          ? 'Rerun'
-                          : eviction.run_id
-                            ? 'Pending'
-                            : '—'}
-                    </td>
+                    <td title={eviction.rerun_error}>{spotRerun(eviction.rerun_state)}</td>
                     <td>
                       <time dateTime={eviction.evicted_at} title={eviction.evicted_at}>
                         {relative(eviction.evicted_at)}
