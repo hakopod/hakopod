@@ -13,9 +13,10 @@ func TestMigration118LeavesOldInterruptionsAlone(t *testing.T) {
 	// Recreate the version-117 boundary, then run the embedded migration again.
 	for _, statement := range []string{
 		"DROP INDEX actions_evictions_due", "DROP INDEX actions_evictions_alarm",
-		"ALTER TABLE actions_evictions DROP COLUMN state,DROP COLUMN runner_id,DROP COLUMN slot_created_at,DROP COLUMN job_seen,DROP COLUMN job_id,DROP COLUMN requested_at,DROP COLUMN refusals,DROP COLUMN failures,DROP COLUMN next_check_at,DROP COLUMN alarm_until",
+		"ALTER TABLE actions_evictions DROP COLUMN state,DROP COLUMN target,DROP COLUMN runner_id,DROP COLUMN slot_created_at,DROP COLUMN job_seen,DROP COLUMN job_id,DROP COLUMN requested_at,DROP COLUMN refusals,DROP COLUMN failures,DROP COLUMN next_check_at,DROP COLUMN alarm_until",
 		"ALTER TABLE actions_slots DROP COLUMN job_seen",
 		"ALTER TABLE actions_pools DROP COLUMN rerun_search",
+		"ALTER TABLE actions_demand DROP COLUMN rerun",
 		"CREATE INDEX actions_evictions_pending ON actions_evictions(evicted_at) WHERE run_id>0 AND rerun_at IS NULL",
 		"DELETE FROM schema_migrations WHERE version=118",
 	} {
@@ -59,7 +60,7 @@ func TestMigration118LeavesOldInterruptionsAlone(t *testing.T) {
 			t.Errorf("run %d: state %q, want %q", e.RunID, e.State, want[e.SlotID])
 		}
 		// A late delivery for the old job must not start a rerun either.
-		if err = db.RecordActionsEvictedJob(ctx, e.SlotID, "team/repo", 11, 1, 5, "", ""); err != nil {
+		if err = db.RecordActionsEvictedJob(ctx, e.SlotID, "team/repo", 11, 1, 5, 0, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -77,7 +78,7 @@ func TestMigration118LeavesOldInterruptionsAlone(t *testing.T) {
 	if err = db.RecordActionsEviction(ctx, slot, "aws", "i-new", "c7i.large"); err != nil {
 		t.Fatal(err)
 	}
-	searching, err := db.SearchingActionsEvictions(ctx, pool.ApplicationID, pool.Service)
+	searching, err := db.SearchingActionsEvictions(ctx, pool.ApplicationID, pool.Service, slot.Config.Actions.Target().Name())
 	if err != nil || len(searching) != 1 || !searching[0].JobSeen {
 		t.Fatal("a new interruption is not looked up", searching, err)
 	}

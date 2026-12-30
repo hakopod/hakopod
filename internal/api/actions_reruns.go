@@ -13,10 +13,21 @@ import (
 	"github.com/hakopod/hakopod/internal/store"
 )
 
+// A slow GitHub may use up one interruption group's time, not the next one's.
+// A search stops earlier to leave time for the request it is in.
+var (
+	rerunSearchTime = 10 * time.Second
+	rerunGroupTime  = 20 * time.Second
+)
+
 const (
-	// GitHub calls one pool's search may make per pass. The pool's runners
+	// No more groups are started after this much of a pass.
+	rerunPassTime = 10 * time.Second
+	// GitHub requests one pool's search may make per pass. The pool's runners
 	// often share the credential and its request budget.
 	rerunSearchCalls = 8
+	// Pages of 100 jobs read per run.
+	rerunJobPages = 5
 	// Pages of 50 runs read per repository.
 	rerunRunPages, rerunOrganizationRunPages = 10, 2
 	// How long a job that was seen running is looked for, and how long a run
@@ -33,7 +44,8 @@ const (
 type rerunProvider interface {
 	WorkflowRun(context.Context, string, int64) (actions.WorkflowRun, error)
 	WorkflowRuns(context.Context, string, time.Time, int) ([]actions.WorkflowRun, bool, error)
-	RunJobs(context.Context, string, int64, int64) ([]actions.RunJob, bool, error)
+	NewerWorkflowRun(context.Context, string, actions.WorkflowRun) (bool, error)
+	RunJobs(context.Context, string, int64, int64, int) ([]actions.RunJob, bool, error)
 	PushedRepositories(context.Context, string, time.Time) ([]string, bool, error)
 	RerunJob(context.Context, string, int64) error
 	RerunFailedJobs(context.Context, string, int64) error
@@ -52,50 +64,41 @@ func (s *Server) rerunLostJobs(ctx context.Context) {
 		slog.Warn("Actions spot reruns could not be read", "error", err.Error())
 		return
 	}
-	done := map[string]bool{}
+	done, started := map[string]bool{}, time.Now()
 	for _, e := range due {
-		group := fmt.Sprint(e.ApplicationID, "/", e.Service, "/", e.State, "/", e.Repository, "/", e.RunID, "/", e.RunAttempt)
-		if done[group] || ctx.Err() != nil {
+		group := fmt.Sprint(e.ApplicationID, "/", e.Service, "/", e.State, "/", e.Target, "/", e.Repository, "/", e.RunID, "/", e.RunAttempt)
+		if done[group] {
 			continue
+		}
+		// Every check moves its group's next one back, so the groups left
+		// over come first in the next pass.
+		if ctx.Err() != nil || time.Since(started) > rerunPassTime {
+			break
 		}
 		done[group] = true
 		if err = s.advanceRerun(ctx, e); err != nil {
 			slog.Warn("An Actions spot rerun could not advance", "slot", e.SlotID, "error", err.Error())
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	if err = s.Store.RefreshActionsRerunAlarms(ctx, s.alarmEmailAvailable(ctx)); err != nil {
 		slog.Warn("Actions spot rerun alarms could not be updated", "error", err.Error())
 	}
 }
 
+// recording keeps a result although the group's time is over.
+func recording(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+}
+
 // advanceRerun does one interruption group's next check. Errors from GitHub
 // or the credential come back here to be retried or to end the attempt.
 func (s *Server) advanceRerun(ctx context.Context, e store.ActionsEviction) error {
-	p, err := s.Store.ActionsPool(ctx, e.ApplicationID, e.Service)
-	if err != nil || p == nil || p.Config.Actions == nil {
-		return err
-	}
-	if p.Removed {
-		step := store.ActionsRerunStep{State: "unchecked", Error: "The runner pool was removed."}
-		if e.State == "rerun" || e.State == "failed" {
-			step.State, step.Error = e.State, e.RerunError
-		}
-		return s.Store.StepActionsRerun(ctx, e, step)
-	}
-	client, err := s.rerunClient(ctx, *p)
-	if err == nil {
-		switch e.State {
-		case "searching":
-			err = s.findLostJobs(ctx, *p, client)
-		case "waiting":
-			err = s.rerunLostJob(ctx, *p, client, e)
-		case "rerun":
-			err = s.followRerun(ctx, *p, client, e)
-		case "failed":
-			err = s.watchLostRun(ctx, client, e)
-		}
-	}
-	if err == nil {
+	group, cancel := context.WithTimeout(ctx, rerunGroupTime)
+	defer cancel()
+	err := s.checkRerun(group, &e)
+	if err == nil || ctx.Err() != nil { // the server stops: nothing was learned
 		return nil
 	}
 	// Whatever could not be asked now is asked again; only GitHub's answers
@@ -105,17 +108,49 @@ func (s *Server) advanceRerun(ctx context.Context, e store.ActionsEviction) erro
 	if errors.As(err, &retry) {
 		next = maxTime(next, retry.At)
 	}
-	refused, failed := rerunRefusal(err) != 0, retry == nil || !retry.Local
+	var paused *rerunPausedError
+	refused, failed := rerunRefusal(err) != 0, !errors.As(err, &paused)
 	limit := rerunWaitLimit
 	if e.State == "searching" {
 		limit = 3 * rerunSearchLimit
 	}
+	record, stop := recording(ctx)
+	defer stop()
 	switch reason := rerunFailure(err, e); {
 	case refused && e.Refusals+1 >= rerunRefusalLimit, !refused && failed && e.Failures+1 >= rerunFailureLimit,
 		(e.State == "searching" || e.State == "waiting") && time.Since(e.EvictedAt) > limit:
-		return s.giveUpRerun(ctx, e, reason)
+		return s.giveUpRerun(record, e, reason)
 	}
-	return s.Store.RetryActionsRerun(ctx, e, next, refused, failed && !refused)
+	return s.Store.RetryActionsRerun(record, e, next, refused, failed && !refused)
+}
+
+func (s *Server) checkRerun(ctx context.Context, e *store.ActionsEviction) error {
+	p, err := s.Store.ActionsPool(ctx, e.ApplicationID, e.Service)
+	if err != nil || p == nil || p.Config.Actions == nil {
+		return err
+	}
+	if p.Removed {
+		step := store.ActionsRerunStep{State: "unchecked", Error: "The runner pool was removed."}
+		if e.State == "rerun" || e.State == "failed" {
+			step.State, step.Error = e.State, e.RerunError
+		}
+		return s.Store.StepActionsRerun(ctx, *e, step)
+	}
+	client, err := s.rerunClient(ctx, *p)
+	if err != nil {
+		return err
+	}
+	switch e.State {
+	case "searching":
+		return s.findLostJobs(ctx, *p, client, e)
+	case "waiting":
+		return s.rerunLostJob(ctx, client, *e)
+	case "rerun":
+		return s.followRerun(ctx, *p, client, *e)
+	case "failed":
+		return s.watchLostRun(ctx, client, *e)
+	}
+	return nil
 }
 
 // giveUpRerun ends the checks with a reason. It raises an alarm unless no job
@@ -128,7 +163,7 @@ func (s *Server) giveUpRerun(ctx context.Context, e store.ActionsEviction, reaso
 			if seen {
 				step = store.ActionsRerunStep{State: "failed", Error: reason, Alarm: true}
 			}
-			slots, err := s.searchingSlots(ctx, e.ApplicationID, e.Service, func(v store.ActionsEviction) bool { return v.JobSeen == seen })
+			slots, err := s.searchingSlots(ctx, e, seen)
 			if err != nil {
 				return err
 			}
@@ -143,11 +178,11 @@ func (s *Server) giveUpRerun(ctx context.Context, e store.ActionsEviction, reaso
 	return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: e.State, Error: e.RerunError, Alarm: e.State == "failed"})
 }
 
-func (s *Server) searchingSlots(ctx context.Context, application, service string, match func(store.ActionsEviction) bool) ([]string, error) {
-	list, err := s.Store.SearchingActionsEvictions(ctx, application, service)
+func (s *Server) searchingSlots(ctx context.Context, e store.ActionsEviction, seen bool) ([]string, error) {
+	list, err := s.Store.SearchingActionsEvictions(ctx, e.ApplicationID, e.Service, e.Target)
 	slots := []string{} // empty, not nil: nil would mean the whole group
 	for _, v := range list {
-		if match(v) {
+		if v.JobSeen == seen {
 			slots = append(slots, v.SlotID)
 		}
 	}
@@ -180,6 +215,13 @@ type rerunRefusedError struct {
 func (e *rerunRefusedError) Error() string { return e.err.Error() }
 func (e *rerunRefusedError) Unwrap() error { return e.err }
 
+// rerunPausedError is a request that Hakopod held back for the credential's
+// sake. It says nothing about the run.
+type rerunPausedError struct{ err error }
+
+func (e *rerunPausedError) Error() string { return e.err.Error() }
+func (e *rerunPausedError) Unwrap() error { return e.err }
+
 func rerunRefusal(err error) int {
 	var refused *rerunRefusedError
 	if errors.As(err, &refused) {
@@ -196,6 +238,10 @@ func askGitHub(ctx context.Context, call func(context.Context) error) (asked boo
 	var status *actions.StatusError
 	if errors.As(err, &status) && progress() && !status.Limited && slices.Contains([]int{401, 403, 404, 410, 422}, status.Status) {
 		err = &rerunRefusedError{status.Status, err}
+	}
+	var retry *actions.RetryError
+	if errors.As(err, &retry) && !progress() {
+		err = &rerunPausedError{err}
 	}
 	return progress(), err
 }
@@ -228,7 +274,7 @@ const rerunWatchInterval = 30 * time.Minute
 // rerunLostJob waits until GitHub accepts a rerun of the run, then asks once.
 // GitHub refuses a rerun while any job of the run is queued or in progress,
 // with the same status as a missing permission, so the run is read first.
-func (s *Server) rerunLostJob(ctx context.Context, p store.ActionsPool, client rerunProvider, e store.ActionsEviction) error {
+func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store.ActionsEviction) error {
 	var run actions.WorkflowRun
 	if _, err := askGitHub(ctx, func(ctx context.Context) (err error) {
 		run, err = client.WorkflowRun(ctx, e.Repository, e.RunID)
@@ -254,23 +300,21 @@ func (s *Server) rerunLostJob(ctx context.Context, p store.ActionsPool, client r
 	if e.RequestedAt != nil && time.Since(*e.RequestedAt) < 2*time.Minute {
 		return s.Store.StepActionsRerun(ctx, e, wait) // GitHub may still show the old attempt
 	}
-	var jobs []actions.RunJob
-	if _, err := askGitHub(ctx, func(ctx context.Context) (err error) {
-		jobs, _, err = client.RunJobs(ctx, e.Repository, e.RunID, e.RunAttempt)
-		return
-	}); err != nil {
+	jobs, truncated, err := attemptJobs(ctx, client, e, e.RunAttempt)
+	if err != nil {
 		return err
 	}
 	// Only a job that ended without success on a reclaimed VM was lost.
-	failed, passed := map[string]int64{}, []string{}
+	failed, passed := []string{}, []string{}
 	for _, j := range jobs {
 		slot, ok := strings.CutPrefix(j.RunnerName, "hakopod-")
 		switch {
 		case !ok || !actionsSlotID.MatchString(slot):
 		case j.Lost():
-			failed[slot] = j.ID
-			// Another VM of the same run may still be searched for.
-			if err := s.Store.RecordActionsEvictedJob(ctx, slot, e.Repository, e.RunID, e.RunAttempt, j.ID, p.Project, p.Environment); err != nil {
+			failed = append(failed, slot)
+			// Another VM of the same run may still be searched for, also for a
+			// pool of another project. Its own GitHub target must match.
+			if err := s.Store.RecordActionsEvictedJob(ctx, slot, e.Repository, e.RunID, e.RunAttempt, j.ID, j.RunnerID, "", ""); err != nil {
 				return err
 			}
 		case j.Status == "completed":
@@ -283,54 +327,183 @@ func (s *Server) rerunLostJob(ctx context.Context, p store.ActionsPool, client r
 	if !ended {
 		return s.giveUpRerun(ctx, e, "Not rerun: the run did not end within 24 hours, and GitHub accepts a rerun only after that. Rerun the job in GitHub.")
 	}
-	slots := make([]string, 0, len(failed))
-	for slot := range failed {
-		slots = append(slots, slot)
-	}
-	lost, unsettled, err := s.Store.OpenActionsEvictions(ctx, slots)
+	list, err := s.Store.ActionsRunners(ctx, e, failed)
 	if err != nil {
 		return err
 	}
-	if len(lost) == 0 {
-		if slices.Contains(passed, e.SlotID) {
-			return nil
+	runners, unsettled, listed, unlisted := map[string]store.ActionsRunner{}, false, false, []store.ActionsRunner{}
+	for _, r := range list {
+		runners[r.SlotID] = r
+		unsettled = unsettled || r.State == ""
+		if !r.Lost() {
+			continue
 		}
-		// The delivery or the search named this job, so GitHub is behind or
-		// the run has more jobs than are read.
+		if slices.Contains(failed, r.SlotID) {
+			listed = true
+		} else {
+			unlisted = append(unlisted, r)
+		}
+	}
+	if !listed && len(unlisted) == 0 {
+		return nil // every job ended in time
+	}
+	if !listed && !truncated {
+		// The delivery or the search named this job, so GitHub is behind.
 		return errors.New("GitHub does not list the lost job yet")
 	}
-	// A second single-job rerun would be refused, so first learn whether the
-	// other failed runners were reclaimed too.
-	if unsettled > 0 && time.Since(e.EvictedAt) < 10*time.Minute {
+	// GitHub reruns either one job or all failed ones, so first learn whether
+	// the other failed runners were reclaimed too.
+	if unsettled && time.Since(e.EvictedAt) < 10*time.Minute {
 		return s.Store.StepActionsRerun(ctx, e, wait)
 	}
-	claimed, reason, err := s.Store.ClaimActionsRerun(ctx, e, lost, p.Config.Actions.EffectiveSpotRetries())
+	// A rerun joins its concurrency group again. It could cancel newer work,
+	// or put an old deploy over a newer one.
+	var newer bool
+	if _, err := askGitHub(ctx, func(ctx context.Context) (err error) {
+		newer, err = client.NewerWorkflowRun(ctx, e.Repository, run)
+		return
+	}); err != nil {
+		return err
+	}
+	if newer {
+		if strings.HasPrefix(run.Event, "pull_request") { // nobody needs the old commit's result
+			return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "superseded", Error: "Not rerun: a newer run of this workflow exists."})
+		}
+		return s.giveUpRerun(ctx, e, "Not rerun: a newer run of this workflow exists, and a rerun could undo its work. Rerun the job in GitHub if it is still needed.")
+	}
+	refuse := func(r store.ActionsRunner, reason string) error {
+		group := e
+		group.ApplicationID, group.Service, group.Target, group.State = r.ApplicationID, r.Service, r.Target, "waiting"
+		return s.Store.StepActionsRerun(ctx, group, store.ActionsRerunStep{State: "failed", Error: reason, Alarm: true, Next: rerunWatchInterval}, r.SlotID)
+	}
+	if truncated {
+		for _, r := range unlisted {
+			if err := refuse(r, "Not rerun: the run has more than 500 jobs, and Hakopod did not find the lost one among those it reads. Rerun the job in GitHub."); err != nil {
+				return err
+			}
+		}
+	}
+	pools, err := s.Store.ActionsRerunPools(ctx, e.Repository, e.RunID)
 	if err != nil {
 		return err
 	}
-	if reason != "" {
-		return s.giveUpRerun(ctx, e, "Not rerun: "+reason+" (spot_retries). Rerun the job in GitHub.")
+	// GitHub's rerun of all failed jobs does not know pools: it repeats every
+	// failed and cancelled job. Find out whether it may be used.
+	type lostJob struct {
+		id     int64
+		runner store.ActionsRunner
+	}
+	lost, cancelled, ownFailure, forbidden := []lostJob{}, false, false, truncated
+	for _, j := range jobs {
+		if !j.Lost() {
+			continue
+		}
+		r := runners[strings.TrimPrefix(j.RunnerName, "hakopod-")]
+		refusal := rerunPoolRefusal(pools, r, j.Labels)
+		forbidden = forbidden || refusal != ""
+		switch {
+		case r.Lost() && refusal != "":
+			if err := refuse(r, "Not rerun: "+refusal+" (spot_retries). Rerun the job in GitHub."); err != nil {
+				return err
+			}
+		case r.Lost():
+			lost = append(lost, lostJob{j.ID, r})
+		case j.Conclusion == "cancelled": // by a fail-fast matrix, for example
+			cancelled = true
+		default:
+			ownFailure = true
+		}
+	}
+	if len(lost) == 0 {
+		return nil
+	}
+	all := len(lost) > 1 || cancelled && !ownFailure
+	if all && !forbidden && e.RunAttempt > 1 {
+		// A job that failed in an earlier attempt may still count as failed.
+		older, more, err := attemptJobs(ctx, client, e, 0)
+		if err != nil {
+			return err
+		}
+		forbidden = more || slices.ContainsFunc(older, func(j actions.RunJob) bool {
+			return j.Lost() && rerunPoolRefusal(pools, store.ActionsRunner{}, j.Labels) != ""
+		})
+	}
+	if all = all && !forbidden; !all {
+		// One job alone; prefer this pool's.
+		slices.SortStableFunc(lost, func(a, b lostJob) int {
+			own := func(v lostJob) int {
+				if v.runner.ApplicationID == e.ApplicationID && v.runner.Service == e.Service {
+					return 0
+				}
+				return 1
+			}
+			return own(a) - own(b)
+		})
+		for _, v := range lost[1:] {
+			if err := refuse(v.runner, "Not rerun: GitHub reruns one job of a run or all its failed jobs, and this run has jobs that Hakopod must not repeat or could not check. Another lost job is rerun. Rerun this one in GitHub after that."); err != nil {
+				return err
+			}
+		}
+		lost = lost[:1]
+	}
+	slots := []string{}
+	for _, v := range lost {
+		slots = append(slots, v.runner.SlotID)
+	}
+	claimed, err := s.Store.ClaimActionsRerun(ctx, e, slots)
+	if err != nil {
+		return err
 	}
 	if !claimed {
 		return s.Store.StepActionsRerun(ctx, e, wait)
 	}
 	asked, err := askGitHub(ctx, func(ctx context.Context) error {
-		if len(lost) == 1 {
-			return client.RerunJob(ctx, e.Repository, failed[lost[0]])
+		if !all {
+			return client.RerunJob(ctx, e.Repository, lost[0].id)
 		}
 		return client.RerunFailedJobs(ctx, e.Repository, e.RunID)
 	})
+	record, stop := recording(ctx)
+	defer stop()
 	if err == nil {
-		return s.Store.FinishActionsRerun(ctx, e, true)
+		return s.Store.FinishActionsRerun(record, e, true)
 	}
 	// After a lost answer the claim stays: the next pass sees whether the
 	// run's attempt moved on before it asks again.
 	if !asked || rerunRefusal(err) != 0 {
-		if e := s.Store.FinishActionsRerun(ctx, e, false); e != nil {
+		if e := s.Store.FinishActionsRerun(record, e, false); e != nil {
 			return e
 		}
 	}
 	return err
+}
+
+// rerunPoolRefusal says why a job must not be repeated. Without a known runner
+// every pool that could have run the job has a say.
+func rerunPoolRefusal(pools []store.ActionsRerunPool, r store.ActionsRunner, labels []string) string {
+	for _, p := range pools {
+		known := p.ApplicationID == r.ApplicationID && p.Service == r.Service
+		if known || r.SlotID == "" && p.Refusal != "" && store.ActionsJobMatches(p.Config, labels) {
+			return p.Refusal
+		}
+	}
+	return ""
+}
+
+// attemptJobs reads the jobs of a run attempt, or of all attempts when it is
+// zero. truncated reports a run with more than 500.
+func attemptJobs(ctx context.Context, client rerunProvider, e store.ActionsEviction, attempt int64) (jobs []actions.RunJob, truncated bool, err error) {
+	for page := 1; page <= rerunJobPages; page++ {
+		var next []actions.RunJob
+		if _, err = askGitHub(ctx, func(ctx context.Context) (err error) {
+			next, truncated, err = client.RunJobs(ctx, e.Repository, e.RunID, attempt, page)
+			return
+		}); err != nil || !truncated {
+			return append(jobs, next...), false, err
+		}
+		jobs = append(jobs, next...)
+	}
+	return jobs, true, nil
 }
 
 // followRerun starts runners for a rerun in a scale-to-zero pool. Its queued
@@ -349,16 +522,14 @@ func (s *Server) followRerun(ctx context.Context, p store.ActionsPool, client re
 		return err
 	}
 	if run.RunAttempt > e.RunAttempt {
-		if _, err := askGitHub(ctx, func(ctx context.Context) (err error) {
-			jobs, _, err = client.RunJobs(ctx, e.Repository, e.RunID, e.RunAttempt+1)
-			return
-		}); err != nil {
+		var err error
+		if jobs, _, err = attemptJobs(ctx, client, e, e.RunAttempt+1); err != nil {
 			return err
 		}
 	}
 	for _, j := range jobs {
 		if store.ActionsJobMatches(p.Config, j.Labels) {
-			if err := s.Store.SetActionsDemand(ctx, p.ApplicationID, p.Service, j.ID, j.Status == "queued"); err != nil {
+			if err := s.Store.SetActionsDemand(ctx, p.ApplicationID, p.Service, j.ID, j.Status == "queued", true); err != nil {
 				return err
 			}
 		}
@@ -379,7 +550,11 @@ func (s *Server) watchLostRun(ctx context.Context, client rerunProvider, e store
 	}); err != nil {
 		return err
 	}
-	if run.RunAttempt > e.RunAttempt {
+	own, err := s.Store.ActionsOwnAttempt(ctx, e)
+	if err != nil {
+		return err
+	}
+	if run.RunAttempt > own {
 		return s.Store.StepActionsRerun(ctx, e, store.ActionsRerunStep{State: "already_rerun"})
 	}
 	step := store.ActionsRerunStep{State: "failed", Error: e.RerunError, Alarm: true}
@@ -390,9 +565,9 @@ func (s *Server) watchLostRun(ctx context.Context, client rerunProvider, e store
 }
 
 // findLostJobs looks through GitHub's workflow runs for the jobs of a pool's
-// reclaimed runners. A pass makes a few calls and the next one continues.
-func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client rerunProvider) error {
-	list, err := s.Store.SearchingActionsEvictions(ctx, p.ApplicationID, p.Service)
+// reclaimed runners. A pass makes a few requests and the next one continues.
+func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client rerunProvider, group *store.ActionsEviction) error {
+	list, err := s.Store.SearchingActionsEvictions(ctx, p.ApplicationID, p.Service, group.Target)
 	if err != nil || len(list) == 0 {
 		return err
 	}
@@ -400,14 +575,25 @@ func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client r
 	for _, e := range list {
 		open[e.SlotID] = e
 	}
-	group, target := list[0], p.Config.Actions.Target()
+	target := group.GitHubTarget()
 	search, err := s.Store.ActionsRerunSearch(ctx, p.ApplicationID, p.Service)
 	if err != nil {
 		return err
 	}
-	calls := 0
+	if search != nil && search.Target != group.Target {
+		// The pool moved to another repository. Its older search goes first.
+		others, err := s.Store.SearchingActionsEvictions(ctx, p.ApplicationID, p.Service, search.Target)
+		if err != nil {
+			return err
+		}
+		if len(others) > 0 {
+			return s.Store.StepActionsRerun(ctx, *group, store.ActionsRerunStep{State: "searching", Next: 30 * time.Second})
+		}
+		search = nil
+	}
+	started, calls := time.Now(), 0
 	if search == nil {
-		search = &store.ActionsRerunSearch{Started: time.Now(), Since: time.Now(), Page: 1}
+		search = &store.ActionsRerunSearch{Target: group.Target, Started: time.Now(), Since: time.Now(), Page: 1}
 		for _, e := range list {
 			// The job ran while the slot existed and ended with its VM. An
 			// hour covers a reclaim that the cloud reported late.
@@ -426,13 +612,14 @@ func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client r
 			}); err != nil {
 				return err
 			}
+			group.Failures, group.Refusals = 0, 0
 		}
 	}
 	pages := rerunRunPages
 	if target.Organization != "" {
 		pages = rerunOrganizationRunPages
 	}
-	for len(search.Repositories) > 0 && len(open) > 0 && calls < rerunSearchCalls {
+	for len(search.Repositories) > 0 && len(open) > 0 && calls < rerunSearchCalls && time.Since(started) < rerunSearchTime {
 		repository := search.Repositories[0]
 		if len(search.Runs) == 0 && search.Page == 0 {
 			search.Repositories, search.Page = search.Repositories[1:], 1
@@ -444,32 +631,62 @@ func (s *Server) findLostJobs(ctx context.Context, p store.ActionsPool, client r
 		} else {
 			err = s.matchRunJobs(ctx, p, client, search, repository, open)
 		}
-		if status := rerunRefusal(err); status != 0 {
+		status := rerunRefusal(err)
+		if status != 0 || err == nil { // it got further, so earlier failures no longer count
+			group.Failures, group.Refusals = 0, 0
+		}
+		if status != 0 {
 			// An organization can have repositories the credential cannot read.
-			search.Refused, search.Truncated, search.Runs, search.Page, err = status, true, nil, 0, nil
+			search.Refused, search.Truncated, search.Runs, search.JobPage, search.Page, err = status, true, nil, 0, 0, nil
+			// Every 403 also pauses the credential for the pool's runners.
+			if search.Forbidden++; status != 403 {
+				search.Forbidden = 0
+			} else if search.Forbidden >= rerunRefusalLimit {
+				search.Repositories = nil
+			}
+			continue
 		}
 		if err != nil {
-			if e := s.Store.SaveActionsRerunSearch(ctx, p.ApplicationID, p.Service, search); e != nil {
-				return e
-			}
-			return err
+			break
 		}
+		search.Forbidden = 0
+	}
+	ctx, stop := recording(ctx)
+	defer stop()
+	if err != nil {
+		if e := s.saveRerunSearch(ctx, p, *group, search); e != nil {
+			return e
+		}
+		return err
 	}
 	if len(open) == 0 {
 		return s.Store.SaveActionsRerunSearch(ctx, p.ApplicationID, p.Service, nil)
 	}
 	if len(search.Repositories) > 0 {
-		if err = s.Store.SaveActionsRerunSearch(ctx, p.ApplicationID, p.Service, search); err != nil {
-			return err
+		for _, e := range open {
+			if time.Since(e.EvictedAt) > 3*rerunSearchLimit { // out of time
+				search.Truncated = true
+				if err = s.Store.StepActionsRerun(ctx, e, searchOutcome(e, *search), e.SlotID); err != nil {
+					return err
+				}
+			}
 		}
-		return s.Store.StepActionsRerun(ctx, group, store.ActionsRerunStep{State: "searching", Next: time.Second})
+		return s.saveRerunSearch(ctx, p, *group, search)
 	}
 	for _, e := range open {
-		if err = s.Store.StepActionsRerun(ctx, e, searchOutcome(e, *search, target), e.SlotID); err != nil {
+		if err = s.Store.StepActionsRerun(ctx, e, searchOutcome(e, *search), e.SlotID); err != nil {
 			return err
 		}
 	}
 	return s.Store.SaveActionsRerunSearch(ctx, p.ApplicationID, p.Service, nil)
+}
+
+// saveRerunSearch lets the next pass continue the search.
+func (s *Server) saveRerunSearch(ctx context.Context, p store.ActionsPool, group store.ActionsEviction, search *store.ActionsRerunSearch) error {
+	if err := s.Store.SaveActionsRerunSearch(ctx, p.ApplicationID, p.Service, search); err != nil || group.Failures > 0 || group.Refusals > 0 {
+		return err
+	}
+	return s.Store.StepActionsRerun(ctx, group, store.ActionsRerunStep{State: "searching", Next: time.Second})
 }
 
 // readRunPage queues the runs of one page that can hold a lost job: those
@@ -503,17 +720,22 @@ func (s *Server) readRunPage(ctx context.Context, client rerunProvider, search *
 	return nil
 }
 
-// matchRunJobs attaches every searched runner that took a job of the run.
+// matchRunJobs reads one page of a run's jobs and attaches every searched
+// runner that took one of them.
 func (s *Server) matchRunJobs(ctx context.Context, p store.ActionsPool, client rerunProvider, search *store.ActionsRerunSearch, repository string, open map[string]store.ActionsEviction) error {
 	var jobs []actions.RunJob
+	var more bool
 	run := search.Runs[0]
 	if _, err := askGitHub(ctx, func(ctx context.Context) (err error) {
-		jobs, _, err = client.RunJobs(ctx, repository, run, 0)
+		jobs, more, err = client.RunJobs(ctx, repository, run, 0, search.JobPage+1)
 		return
 	}); err != nil {
 		return err
 	}
-	search.Runs = search.Runs[1:]
+	if search.JobPage++; !more || search.JobPage >= rerunJobPages {
+		search.Truncated = search.Truncated || more
+		search.Runs, search.JobPage = search.Runs[1:], 0
+	}
 	// A later attempt can repeat a job it did not run again; the first counts.
 	slices.SortStableFunc(jobs, func(a, b actions.RunJob) int { return int(a.RunAttempt - b.RunAttempt) })
 	for _, j := range jobs {
@@ -529,7 +751,7 @@ func (s *Server) matchRunJobs(ctx context.Context, p store.ActionsPool, client r
 			}
 			continue
 		}
-		if err := s.Store.RecordActionsEvictedJob(ctx, slot, repository, run, j.RunAttempt, j.ID, p.Project, p.Environment); err != nil {
+		if err := s.Store.RecordActionsEvictedJob(ctx, slot, repository, run, j.RunAttempt, j.ID, j.RunnerID, p.Project, p.Environment); err != nil {
 			return err
 		}
 	}
@@ -538,7 +760,8 @@ func (s *Server) matchRunJobs(ctx context.Context, p store.ActionsPool, client r
 
 // searchOutcome decides about a runner that a whole search did not find. Only
 // a runner that was seen working can have lost a job worth an alarm.
-func searchOutcome(e store.ActionsEviction, search store.ActionsRerunSearch, target actions.Target) store.ActionsRerunStep {
+func searchOutcome(e store.ActionsEviction, search store.ActionsRerunSearch) store.ActionsRerunStep {
+	target := e.GitHubTarget()
 	where := target.Repository
 	if where == "" {
 		where = "the organization " + target.Organization
@@ -548,6 +771,12 @@ func searchOutcome(e store.ActionsEviction, search store.ActionsRerunSearch, tar
 		settled = 0
 	}
 	switch {
+	case search.Forbidden >= rerunRefusalLimit:
+		step := store.ActionsRerunStep{State: "unchecked", Error: fmt.Sprintf("GitHub refused to show the workflow runs of several repositories of %s (HTTP 403), so Hakopod stopped looking for a job.", where)}
+		if e.JobSeen {
+			step = store.ActionsRerunStep{State: "failed", Alarm: true, Error: fmt.Sprintf("Not rerun: GitHub refused to show the workflow runs of several repositories of %s (HTTP 403). Give the pool's jobs credential Actions read and write permission on every repository it serves, then rerun the job in GitHub.", where)}
+		}
+		return step
 	case search.Started.Before(e.EvictedAt.Add(settled)): // an idle runner could still get a job
 		return store.ActionsRerunStep{State: "searching", Next: time.Minute}
 	case !e.JobSeen && search.Refused != 0 && target.Repository != "":

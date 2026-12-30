@@ -235,7 +235,7 @@ func (s *Server) cleanupActionsSlot(ctx context.Context, t cluster.Target, p sto
 			// A failed deletion leaves the runner able to accept another job.
 			// Revalidate on every cleanup retry, including persisted cleanup intent.
 			if err == nil && current.Busy {
-				return false, nil
+				return false, s.Store.ActionsJobSeen(ctx, v.ID)
 			}
 		}
 		if err := actionsFence(ctx, t); err != nil {
