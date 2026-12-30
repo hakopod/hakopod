@@ -1,0 +1,35 @@
+-- A job lost to a spot interruption is found through the GitHub API when no
+-- workflow_job delivery names it, and its rerun waits for the run to end.
+-- job_seen: the slot's runner was seen running a job.
+ALTER TABLE actions_slots ADD COLUMN job_seen boolean NOT NULL DEFAULT false;
+UPDATE actions_slots SET job_seen=true WHERE phase='busy';
+-- One search per pool looks for all its lost jobs; it continues where the
+-- last pass stopped.
+ALTER TABLE actions_pools ADD COLUMN rerun_search jsonb;
+ALTER TABLE actions_evictions
+ -- searching: which job was lost? waiting: for its run to end, then the rerun.
+ -- The others are outcomes; unchecked means Hakopod could not tell.
+ ADD COLUMN state text NOT NULL DEFAULT 'unchecked' CHECK(state IN ('searching','waiting','rerun','already_rerun','no_job','finished','cancelled','failed','unchecked')),
+ -- The slot is deleted during cleanup, so the search keeps what it needs here.
+ ADD COLUMN runner_id bigint NOT NULL DEFAULT 0,
+ ADD COLUMN slot_created_at timestamptz NOT NULL DEFAULT now(),
+ ADD COLUMN job_seen boolean NOT NULL DEFAULT false,
+ ADD COLUMN job_id bigint NOT NULL DEFAULT 0,
+ -- Set before GitHub is asked, so a restart checks the run before asking again.
+ ADD COLUMN requested_at timestamptz,
+ ADD COLUMN refusals integer NOT NULL DEFAULT 0,
+ ADD COLUMN failures integer NOT NULL DEFAULT 0,
+ -- NULL: nothing left to check.
+ ADD COLUMN next_check_at timestamptz,
+ ADD COLUMN alarm_until timestamptz;
+-- Interruptions from before this version keep their outcome and are never
+-- looked at again: no late reruns and no alarms for old runs.
+UPDATE actions_evictions SET state=CASE
+ WHEN rerun_at IS NULL THEN 'unchecked'
+ WHEN rerun_error='' OR rerun_error LIKE 'Covered by the rerun%' THEN 'rerun'
+ ELSE 'failed' END;
+ALTER TABLE actions_evictions ALTER COLUMN state SET DEFAULT 'searching', ALTER COLUMN next_check_at SET DEFAULT now()+interval '1 minute';
+DROP INDEX actions_evictions_pending;
+CREATE INDEX actions_evictions_due ON actions_evictions(next_check_at) WHERE next_check_at IS NOT NULL;
+CREATE INDEX actions_evictions_alarm ON actions_evictions(alarm_until) WHERE alarm_until IS NOT NULL;
+INSERT INTO schema_migrations(version) VALUES(118);

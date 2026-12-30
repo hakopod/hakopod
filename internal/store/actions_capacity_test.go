@@ -277,36 +277,35 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 	if err != nil || len(hot) != 1 || hot[0] != "c7i.xlarge" {
 		t.Fatal(hot, err)
 	}
-	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "other/repo", 9, 1, "", ""); err != nil {
+	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "other/repo", 9, 1, 5, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if pending, _ := db.PendingActionsReruns(ctx); len(pending) != 0 {
+	if pending, _ := db.DueActionsReruns(ctx); len(pending) != 0 {
 		t.Fatal("a repository outside the pool target attached a run")
 	}
-	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "team/repo", 9, 1, "demo", "production"); err != nil {
+	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "team/repo", 9, 1, 5, "demo", "production"); err != nil {
 		t.Fatal(err)
 	}
-	if pending, _ := db.PendingActionsReruns(ctx); len(pending) != 0 {
+	if pending, _ := db.DueActionsReruns(ctx); len(pending) != 0 {
 		t.Fatal("a delivery from another environment attached a run")
 	}
 	for _, slot := range slots[:2] {
-		if err = db.RecordActionsEvictedJob(ctx, slot.ID, "team/repo", 9, 1, "demo", "development"); err != nil {
+		if err = db.RecordActionsEvictedJob(ctx, slot.ID, "team/repo", 9, 1, 5, "demo", "development"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	pending, err := db.PendingActionsReruns(ctx)
+	pending, err := db.DueActionsReruns(ctx)
 	if err != nil || len(pending) != 2 {
 		t.Fatal(pending, err)
 	}
-	covered, err := db.ClaimActionsRerun(ctx, pending[0], 1)
-	if err != nil || covered != 2 {
-		t.Fatal("one rerun covers every lost job of the attempt", covered, err)
+	both := []string{slots[0].ID, slots[1].ID}
+	if ok, reason, err := db.ClaimActionsRerun(ctx, pending[0], both, 1); err != nil || !ok || reason != "" {
+		t.Fatal("rerun not claimed", ok, reason, err)
 	}
-	jobs, err := db.ClaimActionsRerun(ctx, pending[1], 1)
-	if err != nil || jobs != 0 {
-		t.Fatal("attempt rerun twice", jobs, err)
+	if ok, _, err := db.ClaimActionsRerun(ctx, pending[1], both, 1); err != nil || ok {
+		t.Fatal("attempt claimed twice", ok, err)
 	}
-	if err = db.FinishActionsRerun(ctx, pending[0], covered, ""); err != nil {
+	if err = db.FinishActionsRerun(ctx, pending[0], true); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []bool{true, true, false} {
@@ -315,23 +314,14 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 		}
 	}
 	// The next attempt is past the pool's retry budget.
-	if err = db.RecordActionsEvictedJob(ctx, slots[2].ID, "team/repo", 9, 2, "", ""); err != nil {
+	if err = db.RecordActionsEvictedJob(ctx, slots[2].ID, "team/repo", 9, 2, 6, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	pending, _ = db.PendingActionsReruns(ctx)
+	pending, _ = db.DueActionsReruns(ctx)
 	if len(pending) != 1 {
 		t.Fatal(pending)
 	}
-	if jobs, err = db.ClaimActionsRerun(ctx, pending[0], 1); err != nil || jobs != 0 {
-		t.Fatal("rerun beyond spot_retries", jobs, err)
-	}
-	evictions, err := db.ActionsEvictions(ctx, app.ID, "ci")
-	if err != nil || len(evictions) != 3 {
-		t.Fatal(evictions, err)
-	}
-	for _, e := range evictions {
-		if e.RunAttempt == 2 && !strings.Contains(e.RerunError, "spot retries") {
-			t.Fatal("exhausted retries not explained", e)
-		}
+	if ok, reason, err := db.ClaimActionsRerun(ctx, pending[0], []string{slots[2].ID}, 1); err != nil || ok || !strings.Contains(reason, "used its 1 automatic reruns") {
+		t.Fatal("rerun beyond spot_retries", ok, reason, err)
 	}
 }

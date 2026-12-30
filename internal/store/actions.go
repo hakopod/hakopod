@@ -211,7 +211,7 @@ func (s *Store) newActionsSlot(ctx context.Context, p ActionsPool, seal func(Act
 	return v, err
 }
 func (s *Store) UpdateActionsSlot(ctx context.Context, id string, runner int64, phase string) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=now() WHERE id=$1`, id, runner, phase)
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,job_seen=job_seen OR $3='busy',updated_at=now() WHERE id=$1`, id, runner, phase)
 	return err
 }
 
@@ -221,7 +221,7 @@ func (s *Store) ObserveActionsSlot(ctx context.Context, id string, runner int64,
 	if observedAt.IsZero() {
 		return s.UpdateActionsSlot(ctx, id, runner, phase)
 	}
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=$4 WHERE id=$1`, id, runner, phase, observedAt)
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,job_seen=job_seen OR $3='busy',updated_at=$4 WHERE id=$1`, id, runner, phase, observedAt)
 	return err
 }
 func (s *Store) DeleteActionsSlot(ctx context.Context, id string) error {
