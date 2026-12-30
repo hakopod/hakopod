@@ -1159,9 +1159,9 @@ Azure capacity.
 
 An application with a pool on VMs has a **Spending** tab: the estimated compute
 cost for the last 24 hours, 7, 30 or 90 days or your own dates, split into spot
-and on-demand by day (by hour for a day or less), with VM hours, interruptions,
-and a breakdown by pool, instance type and repository. Days begin at midnight
-in your browser's time zone. The same figures come from
+and on-demand by day (by hour for a day or less, by week above 92 days), with VM
+hours, interruptions, and a breakdown by pool, instance type and repository.
+Days begin at midnight in your browser's time zone, and weeks on Monday. The same figures come from
 `GET /api/v1/applications/{id}/actions/spending`, which agents can read over MCP
 and the CLI calls by its operation name. It needs `deployments:read` on the
 application:
@@ -1182,6 +1182,8 @@ What is counted:
   including the time it booted or waited for a job. A running VM counts up to
   now. If Hakopod could not see the VM end, it ends within a minute of the last
   time it was seen.
+- Not a launch that never ran, for example because the cloud had no room or
+  refused it.
 - A [warm pool](#warm-pool) standby from the moment a job claims it.
 - The clouds' own rules: at least one minute on AWS and Google Cloud, whole
   minutes rounded down on Azure, and nothing for a spot VM that AWS took back
@@ -1204,7 +1206,10 @@ Google Cloud publishes prices only through the Cloud Billing Catalog API, which
 the setup below does not enable, so its VMs are listed with their hours and
 without a price. A VM without a price is never counted as 0: the tab says how
 many are missing from the total and why. Hakopod keeps trying, at most once an
-hour while a price is refused, and fills it in for past VMs too. Prices are read
+hour while a price is refused or not listed, and fills it in for past VMs too.
+It cannot fill in an AWS spot price for a VM older than 89 days, whose price
+history is gone, or for one that ended before its zone was known, and the tab
+says so. Prices are read
 apart from launches and jobs, which never wait for one. Only the machine type
 and region (and zone on AWS) are sent. Amounts in different currencies are
 shown side by side and never added.
