@@ -1,5 +1,5 @@
 import { ApplicationSecurity } from '../components/application-security'
-import { ManagedActionsStatus, managedActionsQuery } from '../components/managed-actions-status'
+import { ManagedActionsStatus, actionsUsageQuery } from '../components/managed-actions-status'
 import { VolumeResizeOperations } from '../components/volume-resize'
 import { publicEndpoints } from '../lib/public-endpoints'
 import { PublicEndpoints } from '../components/public-endpoints'
@@ -189,8 +189,7 @@ function ApplicationDetail() {
     refetchIntervalInBackground: false,
     gcTime: 0,
   })
-  // Only says whether there is spending to show; the Overview asks more often for the rest.
-  const pools = useQuery({ ...managedActionsQuery(applicationId), refetchInterval: 60000 })
+  const pools = useQuery({ ...actionsUsageQuery(applicationId), enabled: !selectedService })
   const domains = useQuery({
     queryKey: ['application-domains', applicationId],
     queryFn: ({ signal }) =>
@@ -366,7 +365,7 @@ function ApplicationDetail() {
           </div>
           <PublicEndpoints endpoints={endpoints} compact />
         </div>
-        <div className="app-workspace-actions">
+        <div className="app-workspace-actions app-workspace-actions-long">
           {canDeploy && (
             <Button asChild>
               <Link to="/applications/$applicationId/services/new" params={{ applicationId }}>
