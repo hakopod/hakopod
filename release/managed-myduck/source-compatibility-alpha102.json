@@ -1,0 +1,256 @@
+{
+  "bootstrap": {
+    "commit": "8143e89216c0a7d26aab48b88bf8d145bb5cef0e",
+    "reviewed_release": "v0.1.0-alpha.102",
+    "tag": "v0.1.0-alpha.101",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "8143e89216c0a7d26aab48b88bf8d145bb5cef0e",
+  "delta": {
+    "baseline_sha256": "16d5d868adc845aeb00a9722fd65c0283fe3851482cd3cd9f302b68e93749665",
+    "changes": [
+      {
+        "after": "15e86b431dfc428ff69ba770e6887585da0e7f566126c5bf74fea332d651ba93",
+        "before": "23231a007f2e73eb14bd92a65e597723affb1dfdfdb91c436efe7cc1e4985a14",
+        "path": "api/contracts/agent_policy.py",
+        "reason": "API contract: agent policy lists the site check and status page operations. Not used by this runtime."
+      },
+      {
+        "after": "3754067b2a91c293f5a9c9cee40537ef36f787b68327548590887f6420081f0d",
+        "before": "7614074f968fc7ab0a56bb7a504a4b766177263966fc4f9512fb9697fe8fdcfd",
+        "path": "api/contracts/alarms.py",
+        "reason": "API contract: an alarm can now belong to a site check. Not used by this runtime."
+      },
+      {
+        "after": "76c68c4cc52270c4a0f72ac83491fe18fe90c3517e0630945842dd0f1741fd1f",
+        "before": "5bf0d763fb1305d2ff4ee18e769a1e2929a96b9356e6c429f6bed8e098d4fa29",
+        "path": "api/contracts/compose.py",
+        "reason": "API contract: the Compose conversion also accepts a docker run command. Not used by this runtime."
+      },
+      {
+        "after": "ad05b986f00b41bd185ff9ec5bf4b78d2277f306446ae5380d5fab2cadef64d9",
+        "before": null,
+        "path": "api/contracts/site_checks.py",
+        "reason": "API contract: new operations for site checks, job check-ins and status pages. Not used by this runtime."
+      },
+      {
+        "after": "8671fe887a9ec31553a3b352709af3cdd81e9236a3f1db0c435b841776c98fac",
+        "before": "6bec4026f4ca0010d3abbd87db81be56f7b2055c87e414584672934a73d887a6",
+        "path": "api/openapi.json",
+        "reason": "Generated API contract: site checks, status pages and docker run import. Database operations are unchanged. Not used by this runtime."
+      },
+      {
+        "after": "ffc0e4e1ee86520132ed870f7d282b6f28763609927a7e67eb1f3eb193020038",
+        "before": "7b437fc66279c252e4fa9565b332bfd7410889f01ff00f25fce7a7ab05b1ad01",
+        "path": "api/operation-summaries.json",
+        "reason": "Generated operation summaries for the new operations and the Compose conversion. Not used by this runtime."
+      },
+      {
+        "after": "dfa0cf1931ef2ede241e037c41fe37d2d3d3df18b26f1346a454c93462f5469a",
+        "before": "e7d37c82c104b1d11f093181248925321f0ca9cd4a29a91ec0e9e0e1c3396e53",
+        "path": "api/route_coverage_exclusions.json",
+        "reason": "Coverage list: the two job check-in routes, whose secret address is the credential. Not used by this runtime."
+      },
+      {
+        "after": "ea809c5fe0c45628e959c40e7bf697eea75d2b8d47026bb91bd8bef8ffe024d5",
+        "before": "52aa4e246f280d66e5473b596d44a360cdc8ee6f8dce9b1df55fb1ad522bb64d",
+        "path": "cmd/hakopod-server/main.go",
+        "reason": "Control plane: reads the private networks that site checks may reach. Not used by this runtime."
+      },
+      {
+        "after": "5f2e787e9741d74f2ff1aebad000be0c15c1a59baba7536ccc470dece514a9e3",
+        "before": "4d5f85bf64cc6aa5e7a534693d80aae58f5894d029fc080eb09825c530d53920",
+        "path": "internal/api/agent_access_gate.go",
+        "reason": "Control plane: agent policies find the project of a site check or status page. Not used by this runtime."
+      },
+      {
+        "after": "16708fd5f5899a7dd6726c065ff780a3b5e844284542cdddb16b3b1d86d90a68",
+        "before": "f0e242cc8b6c78d0a54c926b9de1a287bd0f8b602e666453edec5df4b1489897",
+        "path": "internal/api/agent_access_test.go",
+        "reason": "Test code only: agent policies for site checks and status pages; ships nothing."
+      },
+      {
+        "after": "7f7f63e562dafc6b167101603feae9bc43b76750af3a966f0909b0034c375802",
+        "before": "99244c5772ed5f86c48184acd0ad6a17dc82ebc8405aa434aa22d24f5ce51fc5",
+        "path": "internal/api/alarm_email.go",
+        "reason": "Control plane: alarms of deleted site checks are closed during alarm upkeep. Not used by this runtime."
+      },
+      {
+        "after": "671946765292f415725d3fa5c4bca90c487050fb52f6b7c587d6a5c6440eb208",
+        "before": "df142bf068a704d5c945aefd2099c3f6125a86773bdeacee2f711f0aa3612c1d",
+        "path": "internal/api/api.go",
+        "reason": "Control plane: registers the site check and status page routes with their own limits. Database routes are unchanged. Not used by this runtime."
+      },
+      {
+        "after": "b22160f70c1045505e88c82ddb5f9c2c384de08bf19b3525ef8710a998cfe9e2",
+        "before": "43db880f4293c0c08f5fa211165566ff5cefca6a9fb241e503322cac09716eb0",
+        "path": "internal/api/compose.go",
+        "reason": "Control plane: the Compose conversion also accepts a docker run command. Not used by this runtime."
+      },
+      {
+        "after": "db44978213a32f3b8b676463cbdb467fa3e94543e43f9dc55556bddd2d89d238",
+        "before": "f1c2b7b7c43c3ce38d64920a25cffef91979916b7a2858aecd2b6dea7a8eae23",
+        "path": "internal/api/compose_test.go",
+        "reason": "Test code only: covers the docker run conversion; ships nothing."
+      },
+      {
+        "after": "e8536374aba85c7d2ee663245db08264c2e84cd6b7b8620685c8826fb7873cfc",
+        "before": "67ed5a0ae267917866b2e46d946a6d782b12496616ad5f903340a9e492c6be85",
+        "path": "internal/api/installation_access.go",
+        "reason": "Control plane: job check-in addresses stay reachable when only listed networks are admitted. Not used by this runtime."
+      },
+      {
+        "after": "d7013379a9e100a12a2f4fd8a84eb4dc117780e8d803cace12078513b09f7836",
+        "before": null,
+        "path": "internal/api/public_pages.go",
+        "reason": "Control plane: visitor limits and page cache for public status pages. Not used by this runtime."
+      },
+      {
+        "after": "a02d237fc29175ce3e2d042021ab699cec6eb42ab9604d93e7379417038cdef5",
+        "before": null,
+        "path": "internal/api/public_pages_test.go",
+        "reason": "Test code only: covers visitor limits and the page cache; ships nothing."
+      },
+      {
+        "after": "aad325f62dd14f34a947f8394966fe0613bad49aac6a846fabf8688337d71d77",
+        "before": null,
+        "path": "internal/api/site_checks.go",
+        "reason": "Control plane: site check requests, outgoing looks at sites and job check-ins. Not used by this runtime."
+      },
+      {
+        "after": "8c0d6cfd3b0c6c1fbe533efa05d3831262571a4560e54009f4257135b9a32ba3",
+        "before": null,
+        "path": "internal/api/site_checks_http_test.go",
+        "reason": "Test code only: covers the site check and status page routes; ships nothing."
+      },
+      {
+        "after": "f18deec39eaac58c42cacf30383ad4b615a6be846ca4c6eec052f9bff4275d4a",
+        "before": null,
+        "path": "internal/api/site_checks_test.go",
+        "reason": "Test code only: covers looks at sites and their address rules; ships nothing."
+      },
+      {
+        "after": "55f45eede18675c85760083096b7c12c9bde06d0bb72b49970efeeb5c1f16f5b",
+        "before": null,
+        "path": "internal/api/status_pages.go",
+        "reason": "Control plane: status page requests and the public page data. Not used by this runtime."
+      },
+      {
+        "after": "3ecfe464c24132a4598b33252d57d48413eba6f6c5c4475527dc4fa23faec01e",
+        "before": "20e8f5f36fceb555979cfc878760de8f7d38e501a42e5a6ef47796010415db18",
+        "path": "internal/management/runtime.go",
+        "reason": "Control plane: starts the site check loop beside the existing loops, which are unchanged. Not used by this runtime."
+      },
+      {
+        "after": "ae68e6b4e4659faf9578eb35743c7105565034dbdfa5f38701760058ac02d6d1",
+        "before": "651feb0b97334abb36018085d2bc5ae741267dd4d749a3b5d29fe46776e7ea83",
+        "path": "internal/operations/catalog.go",
+        "reason": "Control plane: agent operations keep site checks and status pages inside their project scope. Not used by this runtime."
+      },
+      {
+        "after": "812862ed0a53158dc4913a95c4f231473c871e7cdb5ad30676b91c59bc315503",
+        "before": "6d8071ce6b499e2aaf82efa4102401c7b3c57babc6844663d3b5c3f50cd8d3c0",
+        "path": "internal/operations/catalog_test.go",
+        "reason": "Test code only: covers the scope of site check operations; ships nothing."
+      },
+      {
+        "after": "a0992b6adaa800c2c6b1a2c0b595b649315aefacf51fb586b8ffbf38acfe44a6",
+        "before": "99e535dd99fbd1a6bb9866d9e3badb25bb276374cd5ac06e397d974b6ca8b334",
+        "path": "internal/spec/compose.go",
+        "reason": "Control plane: the docker run import shares the Compose import code, and an import now says when it shares an existing volume. Not used by this runtime."
+      },
+      {
+        "after": "d3ea60a8cfa903ec4470105556fb9fb69a545889606f34e4bab23c6452975c28",
+        "before": null,
+        "path": "internal/spec/docker_run.go",
+        "reason": "Control plane: reads a docker run command as text and converts it to an application. Not used by this runtime."
+      },
+      {
+        "after": "0be36f97da081f8bc1ec441497527d04bd7473efa932275908fffaf9c3296576",
+        "before": null,
+        "path": "internal/spec/docker_run_test.go",
+        "reason": "Test code only: covers the docker run conversion; ships nothing."
+      },
+      {
+        "after": "9e060ce2821bbe462e45b6753752ce13cfc29090838763877341366e7b331792",
+        "before": "532c8955efc8a536186b68bd63b22e2a6cb4d0d16649a380bf4a4d915a6fd7de",
+        "path": "internal/spec/env_files.go",
+        "reason": "Control plane: an import can choose which environment values become secrets. Other callers keep the old rule. Not used by this runtime."
+      },
+      {
+        "after": "268b9efa3bd91b084a8a5db4f7cc590180c0882283ffb930e9187772ad416382",
+        "before": null,
+        "path": "internal/store/117_site_checks.sql",
+        "reason": "Database migration: new tables for site checks and status pages, and one more alarm resource type. Not used by this runtime."
+      },
+      {
+        "after": "d7f4da618b83d69f0616c2eeb05bd05f44d4f5d316e7bcc404a3ba90f0d85082",
+        "before": "cca7c1c307267a0fc618eae0c638646a4d67dd5fb098961c764d196cd5c26245",
+        "path": "internal/store/alarm_lifecycle.go",
+        "reason": "Control plane: node alarms and site check alarms are closed separately. Database alarms are unchanged. Not used by this runtime."
+      },
+      {
+        "after": "5492554baee8d1f6aadd4a1eae15ec2de8e39155c447544ab078a8c0568a78a2",
+        "before": null,
+        "path": "internal/store/site_checks.go",
+        "reason": "Control plane: stores site checks, their history, outages and alarms. Not used by this runtime."
+      },
+      {
+        "after": "337d2ca36f75e01cef538726815a98a24d604c436d3b92bc0196e16de12f7de1",
+        "before": null,
+        "path": "internal/store/site_checks_test.go",
+        "reason": "Test code only: covers stored site checks and status pages; ships nothing."
+      },
+      {
+        "after": "8086cbcc3fd2925d289bb41a1dce6a5dac28dfa2e67c3f79bdabf93f5381eaf0",
+        "before": null,
+        "path": "internal/store/status_pages.go",
+        "reason": "Control plane: stores status pages and reads their public state. Not used by this runtime."
+      },
+      {
+        "after": "f4bc3f6784edf738909f71d6bc325cb314e6ec2ccdb4529b8acc0608554ce43f",
+        "before": "a62961f414a4bf174e69bd3e1bed2247c401147ef9e8ebf632fd9cc5d74551b1",
+        "path": "internal/store/store.go",
+        "reason": "Control plane: the store keeps the key that signs job check-in addresses in memory. Not used by this runtime."
+      },
+      {
+        "after": "4b336cfb83bc733a00a640e581ffc0d9ca4fbec2f5f80d2bcb4afebe06b9cc33",
+        "before": "f7f30bfbb559acf7fc3f15c8dfbe2feda38734b5d9bf305eb9179b85bccbdaf8",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.102 review on the published alpha.101 reviews (source-compatibility-alpha101.json)."
+      }
+    ],
+    "current_sha256": "65d4695e7e5e8eb4958754d89ef4db2bc778d7fcc0c505ffb2aa9b176c375504"
+  },
+  "predecessor": {
+    "commit": "8143e89216c0a7d26aab48b88bf8d145bb5cef0e",
+    "review_sha256": "76e6f7a512fdc965e9ec566bed3ccf034045d7962ffc380af494b53d83be77ae",
+    "tag": "v0.1.0-alpha.101"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "eb0b3414879f3b49b175b96eed80b3caf406231b0747576d20394f0d61455736",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestSiteCheckHTTPScopesSecretsAndCheckIns",
+      "TestStatusPageHTTPPublishesOnlyLabelsAndStates",
+      "TestSiteCheckDialsOnlyValidatedAddresses",
+      "TestInstallationAccessAdmitsCheckInsButNotStatusPages",
+      "TestAgentPolicyCoversSiteChecksAndStatusPagesByID",
+      "TestSiteCheckAlarmsAndNodeAlarmsStayApart",
+      "TestSiteCheckOutageAlarmAndRecovery",
+      "TestDockerRunConversionStoresSecretsWithoutReturningThem",
+      "TestDockerRunRealWorldCommands",
+      "TestComposeConversionScopeRevisionAndNoMutation"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52688731362"
+  },
+  "reviewed_release": "v0.1.0-alpha.102",
+  "runtime": "myduck",
+  "schema_version": 2
+}
