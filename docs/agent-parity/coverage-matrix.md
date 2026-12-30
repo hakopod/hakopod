@@ -145,7 +145,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getAppLogSettings | GET /settings/app-logs | separate installation invocation | web/src/components/app-log-settings.tsx:19<br>web/src/components/app-log-settings.tsx:89 |
 | getAppearance | GET /settings/appearance | separate installation invocation | No literal typed call |
 | getApplication | GET /applications/{id} | generic scoped invocation | web/src/components/backend-certificate-form.tsx:79<br>web/src/components/shell.tsx:240<br>web/src/components/model-connect.tsx:135<br>web/src/components/build-form.tsx:114<br>web/src/components/service-environment-form.tsx:72<br>web/src/components/move-service-dialog.tsx:63<br>web/src/components/virtual-network-connect.tsx:96<br>web/src/components/virtual-network-connect.tsx:123<br>web/src/routes/templates.$templateId.tsx:19<br>web/src/routes/applications.$applicationId.previews.new.tsx:27<br>web/src/routes/applications.$applicationId.previews.new.tsx:238<br>web/src/routes/databases.$databaseId.connect.tsx:75<br>web/src/routes/deployments.$deploymentId.tsx:58<br>web/src/routes/databases.$databaseId.provision-application.tsx:50<br>web/src/routes/applications.$applicationId.services.new.tsx:31<br>web/src/routes/applications.$applicationId.source.tsx:19<br>web/src/routes/applications.$applicationId.configure.tsx:32<br>web/src/routes/applications.$applicationId.tsx:187<br>web/src/routes/builds.new.tsx:23<br>web/src/routes/applications.$applicationId.notifications.tsx:57<br>web/src/routes/applications.$applicationId.domains.tsx:40<br>web/src/routes/applications.$applicationId.domains.tsx:135<br>web/src/routes/applications.$applicationId.environment.tsx:22<br>web/src/routes/databases.$databaseId.migration-lock-recovery.tsx:55<br>web/src/routes/applications.$applicationId.certificates.tsx:21 |
-| getApplicationActionsSpending | GET /applications/{id}/actions/spending | generic scoped invocation | web/src/components/application-spending.tsx:45 |
+| getApplicationActionsSpending | GET /applications/{id}/actions/spending | generic scoped invocation | web/src/components/application-spending.tsx:59 |
 | getApplicationDraft | GET /applications/{id}/draft | generic scoped invocation | web/src/lib/drafts.ts:14 |
 | getApplicationManifests | GET /applications/{id}/manifests | generic scoped invocation | No literal typed call |
 | getApplicationSecurity | GET /applications/{id}/security | generic scoped invocation | web/src/lib/security.ts:44 |
@@ -210,7 +210,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getSecuritySettings | GET /security/settings | separate installation invocation | web/src/lib/security.ts:71 |
 | getServerCleanupOperation | GET /installation/cleanup/operations/{id} | human or protocol prerequisite | No literal typed call |
 | getServiceDelivery | GET /applications/{id}/services/{service}/delivery | generic scoped invocation | web/src/components/service-delivery.tsx:23 |
-| getServiceRuntime | GET /applications/{id}/services/{service}/runtime | generic scoped invocation | web/src/components/pod-terminal.tsx:65<br>web/src/components/service-inspector.tsx:25<br>web/src/components/service-detail.tsx:69<br>web/src/components/logs.tsx:109<br>web/src/routes/applications.$applicationId.tsx:214 |
+| getServiceRuntime | GET /applications/{id}/services/{service}/runtime | generic scoped invocation | web/src/components/pod-terminal.tsx:65<br>web/src/components/service-inspector.tsx:25<br>web/src/components/service-detail.tsx:69<br>web/src/components/logs.tsx:109<br>web/src/routes/applications.$applicationId.tsx:213 |
 | getServiceTLS | GET /applications/{id}/services/{service}/tls | generic scoped invocation | web/src/components/tls-settings.tsx:60 |
 | getShowcase | GET /showcase | generic scoped invocation | web/src/components/sample-banner.tsx:19 |
 | getSiteCheck | GET /site-checks/{id} | generic scoped invocation | web/src/components/site-check-form.tsx:208<br>web/src/lib/site-checks.ts:49 |
@@ -235,7 +235,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | listAgentPolicyVersions | GET /agent-policies/{id}/versions | human or protocol prerequisite | web/src/lib/agent-policies.ts:77 |
 | listAlarms | GET /alarms | generic scoped invocation | web/src/lib/alarms.ts:27 |
 | listApplicationDNSProviders | GET /applications/{id}/domains/dns-providers | generic scoped invocation | web/src/routes/applications.$applicationId.domains.tsx:58 |
-| listApplicationDomains | GET /applications/{id}/domains | generic scoped invocation | web/src/routes/applications.$applicationId.tsx:198<br>web/src/routes/applications.$applicationId.domains.tsx:47 |
+| listApplicationDomains | GET /applications/{id}/domains | generic scoped invocation | web/src/routes/applications.$applicationId.tsx:197<br>web/src/routes/applications.$applicationId.domains.tsx:47 |
 | listApplicationLogSources | GET /applications/{id}/log-sources | generic scoped invocation | web/src/components/logs.tsx:83 |
 | listApplicationPreviews | GET /applications/{id}/previews | generic scoped invocation | web/src/components/application-previews.tsx:36 |
 | listApplicationTLSIssuers | GET /applications/{id}/tls/issuers | generic scoped invocation | web/src/components/tls-settings.tsx:35 |
