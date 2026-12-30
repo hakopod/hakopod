@@ -242,7 +242,8 @@ func (i gceInstance) instance() vm.Instance {
 		lifecycle = "spot"
 	}
 	out := vm.Instance{ID: last(i.Zone) + "/" + i.Name, Type: last(i.MachineType), Lifecycle: lifecycle,
-		State: states[i.Status], LaunchedAt: i.CreationTimestamp, Zone: last(i.Zone), Tags: i.tags()}
+		State: states[i.Status], LaunchedAt: i.CreationTimestamp, Zone: last(i.Zone), Tags: i.tags(),
+		Ran: states[i.Status] != "" && i.Status != "PROVISIONING" && i.Status != "STAGING"}
 	// A claimed standby was created long before it started for its job.
 	if i.LastStart.After(out.LaunchedAt) {
 		out.LaunchedAt = i.LastStart

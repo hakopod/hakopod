@@ -16,7 +16,7 @@ import (
 // endedActionsVM is an instance Hakopod just terminated, as it reads once the
 // cloud has caught up.
 func endedActionsVM(i vm.Instance) vm.Instance {
-	if i.Charged() || i.StoppedAt.IsZero() {
+	if i.Charged() {
 		i.StoppedAt = time.Now()
 	}
 	i.State, i.StillCharged = "terminated", false
@@ -46,7 +46,7 @@ func (s *Server) observeActionsVMs(ctx context.Context, c store.ActionsCapacity,
 		}
 		seen = append(seen, store.ActionsVMObservation{InstanceID: i.ID, SlotID: i.Tags[vm.TagSlot], ApplicationID: application, Service: service,
 			Capacity: c.Name, Cloud: c.Cloud, Region: c.Region, Zone: i.Zone, InstanceType: i.Type, Lifecycle: i.Lifecycle, Source: source,
-			LaunchedAt: moment(i.LaunchedAt), StoppedAt: moment(i.StoppedAt), Charged: i.Charged(), Interrupted: i.Interrupted(), FreeSeconds: i.FreeWithin.Seconds(), Reason: reason})
+			LaunchedAt: moment(i.LaunchedAt), StoppedAt: moment(i.StoppedAt), Ran: i.Ran, Charged: i.Charged(), Interrupted: i.Interrupted(), FreeSeconds: i.FreeWithin.Seconds(), Reason: reason})
 	}
 	if err := s.Store.ObserveActionsVMs(ctx, at, seen); err != nil {
 		slog.Warn("Actions VM usage could not be recorded", "capacity", c.Name, "error", err.Error())
@@ -162,10 +162,16 @@ func (s *Server) priceSpotActionsVMs(ctx context.Context, cache *actionsVMPrices
 	for _, key := range pending {
 		c, ok := settings.Find(key.Capacity)
 		if !ok || c.Cloud != key.Cloud || c.Region != key.Region {
+			if err = s.Store.SaveActionsPriceError(ctx, key, "spot", "no_capacity"); err != nil {
+				return err
+			}
 			continue
 		}
 		p := s.actionsVMPricer(ctx, c)
 		if p == nil {
+			if err = s.Store.SaveActionsPriceError(ctx, key, "spot", "failed"); err != nil {
+				return err
+			}
 			continue
 		}
 		// A price list names one current price. A price history is read for
@@ -179,6 +185,9 @@ func (s *Server) priceSpotActionsVMs(ctx context.Context, cache *actionsVMPrices
 		})
 		if err != nil {
 			slog.Warn("Actions VM spot price could not be read", "capacity", c.Name, "type", key.InstanceType, "error", err.Error())
+			if err = s.Store.SaveActionsPriceError(ctx, key, "spot", actionsPriceError(err)); err != nil {
+				return err
+			}
 		}
 		if ok {
 			if err = s.Store.SaveActionsSpotPrices(ctx, key, prices); err != nil {
@@ -201,6 +210,7 @@ func (s *Server) priceOnDemandActionsVMs(ctx context.Context, cache *actionsVMPr
 		return err
 	}
 	for _, key := range pending {
+		failure := "no_capacity"
 		for _, c := range settings.Capacities {
 			c, _ = settings.Find(c.Name)
 			if c.Cloud != key.Cloud || c.Region != key.Region {
@@ -208,6 +218,7 @@ func (s *Server) priceOnDemandActionsVMs(ctx context.Context, cache *actionsVMPr
 			}
 			p := s.actionsVMPricer(ctx, c)
 			if p == nil {
+				failure = "failed"
 				continue
 			}
 			prices, ok, err := cache.read(ctx, now, strings.Join([]string{"on-demand", c.Name, key.Cloud, key.Region, key.InstanceType}, "/"), 24*time.Hour, func(ctx context.Context) (vm.Prices, error) {
@@ -215,16 +226,36 @@ func (s *Server) priceOnDemandActionsVMs(ctx context.Context, cache *actionsVMPr
 			})
 			if err != nil {
 				slog.Warn("Actions VM on-demand price could not be read", "capacity", c.Name, "type", key.InstanceType, "error", err.Error())
+				failure = actionsPriceError(err)
+			} else if !ok && failure == "no_capacity" {
+				failure = "" // backed off: the VMs it was tried for say why
 			}
 			if ok {
 				if err = s.Store.SaveActionsOnDemandPrice(ctx, key, prices); err != nil {
 					return err
 				}
+				failure = ""
 				break
+			}
+		}
+		if failure != "" {
+			if err = s.Store.SaveActionsPriceError(ctx, key, "on-demand", failure); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// actionsPriceError is what the ledger says about a price that was not read.
+func actionsPriceError(err error) string {
+	switch {
+	case errors.Is(err, vm.ErrPriceDenied):
+		return "denied"
+	case errors.Is(err, vm.ErrNoPrice):
+		return "unlisted"
+	}
+	return "failed"
 }
 
 // actionsVMPricer is nil for a cloud whose prices cannot be read.
@@ -282,8 +313,8 @@ func spendingRange(fromText, toText, zone, group string, now time.Time) (from, t
 		return from, to, nil, "", errors.New("time_zone must be an IANA name such as Europe/Berlin")
 	}
 	group = cmp.Or(group, "day")
-	if group != "day" && group != "hour" {
-		return from, to, nil, "", errors.New("group must be day or hour")
+	if group != "day" && group != "hour" && group != "week" {
+		return from, to, nil, "", errors.New("group must be hour, day or week")
 	}
 	to = now.UTC().Truncate(time.Second)
 	if toText != "" {
@@ -293,7 +324,7 @@ func spendingRange(fromText, toText, zone, group string, now time.Time) (from, t
 	}
 	if fromText == "" {
 		year, month, day := to.In(location).Date()
-		from = time.Date(year, month, day-29, 0, 0, 0, 0, location)
+		from = localMidnight(year, month, day-29, location)
 	} else if from, err = time.Parse(time.RFC3339, fromText); err != nil {
 		return from, to, nil, "", errors.New("from must be an RFC 3339 time")
 	}
@@ -310,14 +341,36 @@ func spendingRange(fromText, toText, zone, group string, now time.Time) (from, t
 	return from, to, location, group, nil
 }
 
-// spendingEdges splits a range at the midnights, or full hours, of a time zone.
-// Days are calendar days there: 23 or 25 hours when the clocks change.
+// localMidnight is the first instant of a day. Where the clocks change at
+// midnight that is 01:00, or the first of two midnights, while time.Date may
+// answer with the day before.
+func localMidnight(year int, month time.Month, day int, location *time.Location) time.Time {
+	utc := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	near := time.Date(year, month, day, 0, 0, 0, 0, location)
+	first := near
+	for _, side := range []time.Duration{12 * time.Hour, -12 * time.Hour} { // the offset before wins
+		_, offset := near.Add(side).Zone()
+		at := utc.Add(-time.Duration(offset) * time.Second).In(location)
+		if at.Day() == utc.Day() && (first.Day() != utc.Day() || at.Before(first)) {
+			first = at
+		}
+	}
+	return first
+}
+
+// spendingEdges splits a range at the midnights, full hours or Mondays of a time
+// zone. Days are calendar days there: 23 or 25 hours when the clocks change.
 func spendingEdges(from, to time.Time, location *time.Location, group string) []time.Time {
 	edges := []time.Time{from}
 	local := from.In(location)
 	year, month, day := local.Date()
+	step := 1
+	if group == "week" {
+		day -= (int(local.Weekday()) + 6) % 7
+		step = 7
+	}
 	for n := 1; ; n++ {
-		next := time.Date(year, month, day+n, 0, 0, 0, 0, location)
+		next := localMidnight(year, month, day+n*step, location)
 		if group == "hour" {
 			next = local.Add(-time.Duration(local.Minute())*time.Minute - time.Duration(local.Second())*time.Second - time.Duration(local.Nanosecond())).Add(time.Duration(n) * time.Hour)
 		}

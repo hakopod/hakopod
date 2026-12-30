@@ -87,7 +87,7 @@ func TestOnDemandPrice(t *testing.T) {
 		}
 	}
 	denied = true
-	if _, err = c.OnDemandPrice(context.Background(), "c7i.xlarge"); err == nil || !strings.HasSuffix(err.Error(), "AccessDeniedException") {
+	if _, err = c.OnDemandPrice(context.Background(), "c7i.xlarge"); err == nil || !strings.HasSuffix(err.Error(), "AccessDeniedException") || !errors.Is(err, vm.ErrPriceDenied) {
 		t.Fatal("missing permission", err)
 	}
 }
@@ -101,12 +101,20 @@ func TestInstanceCharging(t *testing.T) {
 	item("i-ended", "terminated", "Client.UserInitiatedShutdown", "User initiated (2026-11-09 10:15:18 GMT)")
 	item("i-silent", "terminated", "Client.InstanceInitiatedShutdown", "")
 	item("i-running", "running", "", "")
+	item("i-pending", "pending", "", "")
+	item("i-refused", "terminated", "Server.InsufficientInstanceCapacity", "Server.InsufficientInstanceCapacity: no room (2026-11-09 10:00:02 GMT)")
 	c := testClient(t, f)
 	all, err := c.List(context.Background(), nil)
-	if err != nil || len(all) != 4 {
+	if err != nil || len(all) != 6 {
 		t.Fatal(all, err)
 	}
 	for _, i := range all {
+		if ran := map[string]bool{"i-taken": true, "i-silent": true, "i-running": true}; i.Ran != ran[i.ID] {
+			t.Fatalf("ran: %+v", i)
+		}
+		if i.ID == "i-pending" || i.ID == "i-refused" {
+			continue
+		}
 		wantStop := map[string]string{"i-taken": "2026-11-09 10:20:30", "i-ended": "2026-11-09 10:15:18"}[i.ID]
 		stop := ""
 		if !i.StoppedAt.IsZero() {

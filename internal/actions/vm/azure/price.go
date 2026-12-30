@@ -56,9 +56,11 @@ func (c *Client) retailPrice(ctx context.Context, size string, spot bool) (vm.Pr
 		return out, azureError("read retail prices", err)
 	}
 	for _, i := range found.Items {
-		// The same size is also sold for Windows, as Low Priority and
-		// through the old Cloud Services.
-		if i.Type != "Consumption" || i.Unit != "1 Hour" || !strings.HasPrefix(i.Product, "Virtual Machines ") || strings.Contains(i.Product, "Windows") ||
+		// The same size is also sold for Windows, as Low Priority and through
+		// the old Cloud Services. Linux has no name of its own: products are
+		// called "Virtual Machines Dasv5 Series", "Lasv3 Series Linux" or
+		// "DCasv7 Series VM".
+		if i.Type != "Consumption" || i.Unit != "1 Hour" || strings.Contains(i.Product, "Windows") || strings.Contains(i.Product, "Cloud Services") || strings.Contains(i.Product, "CloudServices") ||
 			strings.HasSuffix(i.SKU, " Low Priority") || strings.HasSuffix(i.SKU, " Spot") != spot {
 			continue
 		}

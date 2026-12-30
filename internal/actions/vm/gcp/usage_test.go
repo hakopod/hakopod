@@ -16,6 +16,12 @@ func TestInstanceCharging(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := f.instances[i.ID]
+	for status, ran := range map[string]bool{"PROVISIONING": false, "STAGING": false, "RUNNING": true, "TERMINATED": true} {
+		v["status"] = status
+		if s, err := c.State(ctx, i.ID); err != nil || s.Ran != ran {
+			t.Fatalf("%s %+v %v", status, s, err)
+		}
+	}
 	v["status"], v["creationTimestamp"], v["lastStartTimestamp"] = "RUNNING", "2026-03-01T01:00:00.000-08:00", "2026-03-01T10:00:00.000-08:00"
 	// A standby starts for its job long after it was created, and an earlier
 	// stop is not the end of this run.

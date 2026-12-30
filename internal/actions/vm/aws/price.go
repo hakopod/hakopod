@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"time"
 
 	"github.com/hakopod/hakopod/internal/actions/vm"
+	"github.com/hakopod/hakopod/internal/awsquery"
 )
 
 // SpotPrices reads the Linux price changes of one spot pool, which the
@@ -30,7 +32,7 @@ func (c *Client) SpotPrices(ctx context.Context, instanceType, zone string, from
 			NextToken string `xml:"nextToken"`
 		}
 		if err := c.call(ctx, "DescribeSpotPriceHistory", p, &found); err != nil {
-			return out, awsError("read spot prices", err)
+			return out, priceError("read spot prices", err)
 		}
 		for _, i := range found.Prices {
 			if i.Type != instanceType || i.Zone != zone {
@@ -53,6 +55,15 @@ func (c *Client) SpotPrices(ctx context.Context, instanceType, zone string, from
 	return out, errors.New("more spot price changes than expected; not using a partial history")
 }
 
+// priceError tells a missing permission from a failure worth retrying soon.
+func priceError(action string, err error) error {
+	var api *awsquery.Error
+	if errors.As(err, &api) && (api.Code == "AccessDeniedException" || api.Code == "UnauthorizedOperation") {
+		return fmt.Errorf("%w: %w", vm.ErrPriceDenied, awsError(action, err))
+	}
+	return awsError(action, err)
+}
+
 // OnDemandPrice reads the Linux on-demand price from the Price List API, which
 // needs the optional pricing:GetProducts permission. The API answers from a
 // few regions for all of them.
@@ -69,7 +80,7 @@ func (c *Client) OnDemandPrice(ctx context.Context, instanceType string) (vm.Pri
 	err := pricing.CallJSON(ctx, "api.pricing", "pricing", "AWSPriceListService.GetProducts",
 		map[string]any{"ServiceCode": "AmazonEC2", "FormatVersion": "aws_v1", "MaxResults": 100, "Filters": filters}, &found)
 	if err != nil {
-		return out, awsError("read on-demand prices", err)
+		return out, priceError("read on-demand prices", err)
 	}
 	for _, raw := range found.PriceList {
 		var product struct {
