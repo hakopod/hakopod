@@ -605,14 +605,21 @@ def boundary_checks(namespace):
     exec_runner(namespace, "import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:18082/', timeout=3).status == 200")
     api = json.loads(kube(['-n', 'default', 'get', 'service', 'kubernetes', '-o', 'json']).stdout)['spec']['clusterIP']
     for address, port in [(peer, 18083), (api, 443)]:
-        exec_runner(namespace, f'''import socket
-try:
-    connection = socket.create_connection(({address!r}, {port}), timeout=3)
-except OSError:
-    pass
-else:
-    connection.close()
-    raise RuntimeError("private network boundary allowed the connection")
+        # A failure names the address, says whether the boundary closed again,
+        # and whether the machine answers for an address that does not exist.
+        exec_runner(namespace, f'''import socket, time
+def reaches(address, port):
+    try:
+        socket.create_connection((address, port), timeout=3).close()
+    except OSError:
+        return False
+    return True
+if reaches({address!r}, {port}):
+    later = []
+    for _ in range(5):
+        time.sleep(1)
+        later.append(reaches({address!r}, {port}))
+    raise RuntimeError(f"private network boundary allowed the connection to {address}:{port}; later attempts {{later}}; unassigned address {{reaches('192.0.2.1', {port})}}")
 ''')
     response = kube(['-n', PEER_NAMESPACE, 'exec', 'peer', '--', 'wget', '-T', '3', '-qO-', f'http://{runner}:18082/'], check=False)
     assert response.returncode != 0, 'peer reached the runner HTTP endpoint'
