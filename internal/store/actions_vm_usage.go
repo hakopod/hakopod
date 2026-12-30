@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -43,6 +44,7 @@ type ActionsVMObservation struct {
 	Source        string     `json:"source"`
 	LaunchedAt    *time.Time `json:"launched_at"`
 	StoppedAt     *time.Time `json:"stopped_at"`
+	Ran           bool       `json:"ran"` // the cloud shows it got to run
 	Charged       bool       `json:"charged"`
 	Interrupted   bool       `json:"interrupted"`
 	FreeSeconds   float64    `json:"free_seconds"`
@@ -50,45 +52,71 @@ type ActionsVMObservation struct {
 }
 
 const actionsVMObservations = `jsonb_to_recordset($1::jsonb) AS v(instance_id text,slot_id text,application_id text,service text,capacity text,cloud text,region text,zone text,
- instance_type text,lifecycle text,source text,launched_at timestamptz,stopped_at timestamptz,charged boolean,interrupted boolean,free_seconds float8,reason text)`
+ instance_type text,lifecycle text,source text,launched_at timestamptz,stopped_at timestamptz,ran boolean,charged boolean,interrupted boolean,free_seconds float8,reason text)`
+
+// lockActionsVMs takes rows in one order, so that overlapping writers wait for
+// each other instead of deadlocking.
+const lockActionsVMs = `SELECT instance_id FROM actions_vm_usage WHERE %s ORDER BY instance_id FOR UPDATE`
+
+// A standby shows the stop of its preparation until its start appears, and
+// only a run since its claim counts.
+const (
+	actionsVMRan     = `(v.ran AND (u.source<>'standby' OR v.charged OR v.launched_at>=u.started_at-interval '1 minute' OR v.stopped_at>=u.started_at))`
+	actionsVMClaimed = `(u.source='standby' AND NOT v.charged AND $2::timestamptz<u.started_at+interval '3 minutes' AND COALESCE(v.stopped_at,'-infinity')<u.started_at)`
+)
 
 // ObserveActionsVMs writes what a look at the cloud at a given time showed.
 // It is safe to repeat and to run out of order: a look older than the last
-// news of a VM cannot reopen it, and a VM first seen here gets its row.
+// news of a VM cannot reopen it, and a VM first seen running here gets its
+// row. One that ended without ever running loses it.
 func (s *Store) ObserveActionsVMs(ctx context.Context, at time.Time, seen []ActionsVMObservation) error {
 	if len(seen) == 0 {
 		return nil
+	}
+	ids := []string{}
+	for _, v := range seen {
+		ids = append(ids, v.InstanceID)
 	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	// An end without a time is within a minute of the last news. A standby
-	// still reads as stopped, since before its claim, until its start shows.
-	if _, err = tx.Exec(ctx, `UPDATE actions_vm_usage u SET zone=CASE WHEN v.zone='' THEN u.zone ELSE v.zone END,started_at=n.started_at,seen_at=GREATEST(u.seen_at,$2),ended_at=n.ended_at,
- end_reason=CASE WHEN n.ended_at IS NULL THEN '' WHEN v.interrupted THEN 'interrupted' WHEN u.end_reason<>'' THEN u.end_reason ELSE v.reason END,
- free=n.ended_at IS NOT NULL AND n.ended_at-n.started_at<make_interval(secs=>v.free_seconds),
- priced_at=CASE WHEN u.cloud='aws' AND u.lifecycle='spot' AND n.ended_at IS DISTINCT FROM u.ended_at THEN NULL ELSE u.priced_at END
- FROM `+actionsVMObservations+`
- CROSS JOIN LATERAL (SELECT w.instance_id,CASE WHEN w.source='cold' THEN COALESCE(v.launched_at,w.started_at) ELSE w.started_at END AS started_at,w.seen_at,w.ended_at FROM actions_vm_usage w WHERE w.instance_id=v.instance_id) c
- CROSS JOIN LATERAL (SELECT c.started_at,CASE WHEN v.charged THEN CASE WHEN $2>c.seen_at THEN NULL ELSE c.ended_at END
-  ELSE GREATEST(c.started_at,COALESCE(v.stopped_at,c.ended_at,LEAST($2::timestamptz,c.seen_at+interval '1 minute'))) END AS ended_at) n
- WHERE u.instance_id=v.instance_id
- AND NOT (u.source='standby' AND NOT v.charged AND $2<u.started_at+interval '3 minutes' AND COALESCE(v.stopped_at,'-infinity')<u.started_at)
- AND (v.charged OR u.ended_at IS NULL OR n.ended_at<>u.ended_at OR (v.interrupted AND u.end_reason<>'interrupted'))`, JSON(seen), at); err != nil {
+	if _, err = tx.Exec(ctx, fmt.Sprintf(lockActionsVMs, "instance_id=ANY($1)"), ids); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO actions_vm_usage(instance_id,slot_id,application_id,service,capacity,cloud,region,zone,instance_type,lifecycle,source,repository,started_at,seen_at,ended_at,end_reason,free)
+	if _, err = tx.Exec(ctx, `DELETE FROM actions_vm_usage u USING `+actionsVMObservations+`
+ WHERE u.instance_id=v.instance_id AND NOT u.ran AND NOT v.charged AND NOT `+actionsVMRan+` AND NOT `+actionsVMClaimed, JSON(seen), at); err != nil {
+		return err
+	}
+	// An end without a time is within a minute of the last news. The first end
+	// a look showed stays: deleting a stopped VM later is no new end. seen_at
+	// tells it from an end that was only estimated, which is after it.
+	if _, err = tx.Exec(ctx, `UPDATE actions_vm_usage u SET zone=CASE WHEN v.zone='' THEN u.zone ELSE v.zone END,ran=u.ran OR `+actionsVMRan+`,started_at=n.started_at,seen_at=GREATEST(u.seen_at,$2),ended_at=n.ended_at,
+ end_reason=CASE WHEN n.ended_at IS NULL THEN '' WHEN v.interrupted THEN 'interrupted' WHEN u.end_reason<>'' THEN u.end_reason ELSE v.reason END,
+ free=f.free,
+ priced_at=CASE WHEN u.cloud='aws' AND u.lifecycle='spot' AND n.ended_at IS DISTINCT FROM u.ended_at THEN NULL ELSE u.priced_at END
+ FROM `+actionsVMObservations+`
+ CROSS JOIN LATERAL (SELECT w.instance_id,CASE WHEN w.source='cold' THEN COALESCE(v.launched_at,w.started_at) ELSE w.started_at END AS started_at,w.seen_at,w.ended_at,w.free,
+  CASE WHEN w.source='cold' OR v.stopped_at>=w.started_at THEN v.stopped_at END AS stopped_at FROM actions_vm_usage w WHERE w.instance_id=v.instance_id) c
+ CROSS JOIN LATERAL (SELECT c.started_at,CASE WHEN v.charged THEN CASE WHEN $2>c.seen_at THEN NULL ELSE c.ended_at END
+  WHEN c.ended_at<=c.seen_at THEN GREATEST(c.started_at,LEAST(c.ended_at,c.stopped_at))
+  ELSE GREATEST(c.started_at,COALESCE(c.stopped_at,c.ended_at,LEAST($2::timestamptz,c.seen_at+interval '1 minute'))) END AS ended_at) n
+ CROSS JOIN LATERAL (SELECT n.ended_at IS NOT NULL AND (c.free OR n.ended_at-n.started_at<make_interval(secs=>v.free_seconds)) AS free) f
+ WHERE u.instance_id=v.instance_id AND NOT `+actionsVMClaimed+`
+ AND (v.charged OR u.ended_at IS NULL OR n.ended_at<>u.ended_at OR (v.interrupted AND u.end_reason<>'interrupted') OR f.free<>u.free OR (u.zone='' AND v.zone<>'') OR (v.ran AND NOT u.ran))`, JSON(seen), at); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO actions_vm_usage(instance_id,slot_id,application_id,service,capacity,cloud,region,zone,instance_type,lifecycle,source,repository,ran,started_at,seen_at,ended_at,end_reason,free)
  SELECT v.instance_id,v.slot_id,v.application_id,v.service,v.capacity,v.cloud,v.region,v.zone,v.instance_type,v.lifecycle,v.source,
- COALESCE((SELECT p.config->'actions'->>'repository' FROM actions_pools p WHERE p.application_id=v.application_id AND p.service=v.service),''),
+ COALESCE((SELECT p.config->'actions'->>'repository' FROM actions_pools p WHERE p.application_id=v.application_id AND p.service=v.service),''),true,
  n.started_at,GREATEST(n.started_at,$2),n.ended_at,CASE WHEN v.charged THEN '' WHEN v.interrupted THEN 'interrupted' ELSE v.reason END,
  n.ended_at IS NOT NULL AND n.ended_at-n.started_at<make_interval(secs=>v.free_seconds)
  FROM `+actionsVMObservations+`
  CROSS JOIN LATERAL (SELECT COALESCE(v.launched_at,$2) AS started_at,CASE WHEN NOT v.charged THEN GREATEST(COALESCE(v.launched_at,$2),COALESCE(v.stopped_at,v.launched_at,$2)) END AS ended_at) n
- WHERE EXISTS(SELECT 1 FROM applications a WHERE a.id=v.application_id)
+ WHERE v.ran AND (v.charged OR v.source='cold') AND EXISTS(SELECT 1 FROM applications a WHERE a.id=v.application_id)
  AND (v.charged OR n.ended_at>=(SELECT applied_at FROM schema_migrations WHERE version=$3))
- ON CONFLICT(instance_id) DO NOTHING`, JSON(seen), at, actionsVMUsageMigration); err != nil {
+ ORDER BY v.instance_id ON CONFLICT(instance_id) DO NOTHING`, JSON(seen), at, actionsVMUsageMigration); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -98,18 +126,19 @@ func (s *Store) ObserveActionsVMs(ctx context.Context, at time.Time, seen []Acti
 // complete listing no longer shows, within a minute of when they were last
 // seen. Fresh rows wait: listings lag a launch.
 func (s *Store) CloseVanishedActionsVMs(ctx context.Context, capacity string, at time.Time, listed []string) error {
-	_, err := s.Pool.Exec(ctx, closeActionsVMs+` AND capacity=$2 AND seen_at<$1::timestamptz-interval '90 seconds' AND NOT instance_id=ANY($3)`, at, capacity, listed)
+	_, err := s.Pool.Exec(ctx, fmt.Sprintf(closeActionsVMs, "capacity=$2 AND seen_at<$1::timestamptz-interval '90 seconds' AND NOT instance_id=ANY($3)"), at, capacity, listed)
 	return err
 }
 
 const closeActionsVMs = `UPDATE actions_vm_usage SET ended_at=GREATEST(started_at,LEAST($1::timestamptz,seen_at+interval '1 minute')),end_reason='other',
- priced_at=CASE WHEN cloud='aws' AND lifecycle='spot' THEN NULL ELSE priced_at END WHERE ended_at IS NULL`
+ priced_at=CASE WHEN cloud='aws' AND lifecycle='spot' THEN NULL ELSE priced_at END
+ WHERE instance_id IN (` + lockActionsVMs + `) AND ended_at IS NULL`
 
 // PruneActionsVMUsage drops rows past their retention, and ends rows without
 // news for a day: their capacity is gone or cannot be reached. A VM that is
 // seen running again reopens its row.
 func (s *Store) PruneActionsVMUsage(ctx context.Context, at time.Time) error {
-	if _, err := s.Pool.Exec(ctx, closeActionsVMs+` AND seen_at<$1::timestamptz-interval '1 day'`, at); err != nil {
+	if _, err := s.Pool.Exec(ctx, fmt.Sprintf(closeActionsVMs, "seen_at<$1::timestamptz-interval '1 day'"), at); err != nil {
 		return err
 	}
 	_, err := s.Pool.Exec(ctx, `DELETE FROM actions_vm_usage WHERE ended_at<$1`, at.Add(-ActionsVMUsageRetention))
@@ -136,7 +165,7 @@ type ActionsVMPriceKey struct {
 // AWS keeps 90 days of price history, and names zones per account.
 func (s *Store) PendingActionsSpotPrices(ctx context.Context) ([]ActionsVMPriceKey, error) {
 	return s.pendingActionsPrices(ctx, `SELECT capacity,cloud,region,instance_type,zone,min(started_at),max(COALESCE(ended_at,seen_at)) FROM actions_vm_usage
- WHERE lifecycle='spot' AND priced_at IS NULL AND cloud<>'gcp' AND (cloud<>'aws' OR zone<>'') AND started_at>now()-interval '89 days'
+ WHERE lifecycle='spot' AND priced_at IS NULL AND cloud<>'gcp' AND (cloud<>'aws' OR zone<>'' AND started_at>now()-interval '89 days')
  GROUP BY capacity,cloud,region,instance_type,zone ORDER BY max(started_at) DESC LIMIT 1000`)
 }
 
@@ -180,8 +209,16 @@ func (s *Store) SaveActionsSpotPrices(ctx context.Context, key ActionsVMPriceKey
 	}); err != nil {
 		return err
 	}
-	_, err = s.Pool.Exec(ctx, `UPDATE actions_vm_usage u SET price_per_hour=x.price::numeric,currency=$4,price_source=$5,priced_at=now()
- FROM unnest($1::text[],$2::text[],$3::timestamptz[]) AS x(id,price,ended_at) WHERE u.instance_id=x.id AND u.ended_at IS NOT DISTINCT FROM x.ended_at`, ids, averages, ends, prices.Currency, prices.Source)
+	_, err = s.Pool.Exec(ctx, `WITH l AS MATERIALIZED (`+fmt.Sprintf(lockActionsVMs, "instance_id=ANY($1)")+`) UPDATE actions_vm_usage u SET price_per_hour=x.price::numeric,currency=$4,price_source=$5,priced_at=now()
+ FROM unnest($1::text[],$2::text[],$3::timestamptz[]) AS x(id,price,ended_at) JOIN l ON l.instance_id=x.id WHERE u.instance_id=x.id AND u.ended_at IS NOT DISTINCT FROM x.ended_at`, ids, averages, ends, prices.Currency, prices.Source)
+	return err
+}
+
+// SaveActionsPriceError notes on the VMs still without a price why it could not
+// be read: denied, unlisted, failed or no_capacity.
+func (s *Store) SaveActionsPriceError(ctx context.Context, key ActionsVMPriceKey, lifecycle, reason string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_vm_usage SET price_error=$7 WHERE instance_id IN (`+fmt.Sprintf(lockActionsVMs, `lifecycle=$1 AND cloud=$2 AND region=$3 AND instance_type=$4
+ AND ($1<>'spot' OR (capacity=$5 AND zone=$6)) AND price_per_hour IS NULL AND price_error<>$7`)+`)`, lifecycle, key.Cloud, key.Region, key.InstanceType, key.Capacity, key.Zone, reason)
 	return err
 }
 
@@ -195,7 +232,7 @@ func (s *Store) SaveActionsOnDemandPrice(ctx context.Context, key ActionsVMPrice
 	_, err = s.Pool.Exec(ctx, `UPDATE actions_vm_usage SET on_demand_per_hour=$4::text::numeric,
  price_per_hour=CASE WHEN lifecycle='spot' THEN price_per_hour ELSE $4::text::numeric END,currency=CASE WHEN lifecycle='spot' THEN currency ELSE $5 END,
  price_source=CASE WHEN lifecycle='spot' THEN price_source ELSE $6 END,priced_at=CASE WHEN lifecycle='spot' THEN priced_at ELSE now() END
- WHERE on_demand_per_hour IS NULL AND cloud<>'gcp' AND cloud=$1 AND region=$2 AND instance_type=$3`, key.Cloud, key.Region, key.InstanceType, average.FloatString(10), prices.Currency, prices.Source)
+ WHERE instance_id IN (`+fmt.Sprintf(lockActionsVMs, "on_demand_per_hour IS NULL AND cloud<>'gcp' AND cloud=$1 AND region=$2 AND instance_type=$3")+`)`, key.Cloud, key.Region, key.InstanceType, average.FloatString(10), prices.Currency, prices.Source)
 	return err
 }
 
@@ -241,9 +278,13 @@ type ActionsSpendingRow struct {
 	ActionsSpendingGroup
 }
 
+// ActionsSpendingUnpriced says why VMs have no price: pending, denied,
+// unlisted, failed and no_capacity are still tried; unsupported and expired
+// are not.
 type ActionsSpendingUnpriced struct {
 	Cloud     string `json:"cloud"`
 	Lifecycle string `json:"lifecycle"`
+	Reason    string `json:"reason"`
 	VMs       int64  `json:"vms"`
 	VMSeconds int64  `json:"vm_seconds"`
 }
@@ -251,6 +292,7 @@ type ActionsSpendingUnpriced struct {
 type ActionsSpending struct {
 	CountingSince time.Time                 `json:"counting_since"`
 	Services      []string                  `json:"services"`
+	HasUsage      bool                      `json:"has_usage"`
 	Totals        ActionsSpendingGroup      `json:"totals"`
 	Buckets       []ActionsSpendingBucket   `json:"buckets"`
 	ByService     []ActionsSpendingRow      `json:"by_service"`
@@ -289,36 +331,43 @@ func (s *Store) ActionsSpending(ctx context.Context, application, service string
 		return out, err
 	}
 	if err = tx.QueryRow(ctx, `SELECT GREATEST(applied_at,now()-make_interval(secs=>$2)),
- ARRAY(SELECT service FROM actions_vm_usage WHERE application_id=$3 UNION SELECT service FROM actions_pools WHERE application_id=$3 AND NOT removed AND COALESCE(config->'actions'->>'capacity','')<>'' ORDER BY 1)
- FROM schema_migrations WHERE version=$1`, actionsVMUsageMigration, ActionsVMUsageRetention.Seconds(), application).Scan(&out.CountingSince, &out.Services); err != nil {
+ ARRAY(SELECT service FROM actions_vm_usage WHERE application_id=$3 UNION SELECT service FROM actions_pools WHERE application_id=$3 AND NOT removed AND COALESCE(config->'actions'->>'capacity','')<>'' ORDER BY 1),
+ EXISTS(SELECT 1 FROM actions_vm_usage WHERE application_id=$3)
+ FROM schema_migrations WHERE version=$1`, actionsVMUsageMigration, ActionsVMUsageRetention.Seconds(), application).Scan(&out.CountingSince, &out.Services, &out.HasUsage); err != nil {
 		return out, err
 	}
-	rows, err := tx.Query(ctx, `WITH runs AS MATERIALIZED (
- SELECT instance_id,service,instance_type,repository,cloud,lifecycle,end_reason,free,price_per_hour,on_demand_per_hour,CASE WHEN price_per_hour IS NULL THEN '' ELSE currency END AS currency,started_at AS s,stop AS e,
+	// A run is one piece per bucket. Outside the buckets its first piece stands
+	// for it: counting distinct VMs instead sorts every grouping on disk.
+	rows, err := tx.Query(ctx, `WITH runs AS (
+ SELECT service,instance_type,repository,cloud,lifecycle,end_reason,free,price_per_hour,on_demand_per_hour,CASE WHEN price_per_hour IS NULL THEN '' ELSE currency END AS currency,
+  CASE WHEN price_per_hour IS NOT NULL OR free THEN '' WHEN cloud='gcp' THEN 'unsupported'
+  WHEN cloud='aws' AND lifecycle='spot' AND (started_at<=now()-interval '89 days' OR (zone='' AND ended_at IS NOT NULL)) THEN 'expired'
+  WHEN price_error='' THEN 'pending' ELSE price_error END AS why,started_at AS s,stop AS e,
   CASE WHEN free THEN started_at
   WHEN cloud='azure' THEN started_at+floor(extract(epoch FROM stop-started_at)/60)*interval '1 minute'
   WHEN ended_at IS NULL THEN stop
   ELSE GREATEST(stop,started_at+interval '1 minute') END AS b
  FROM (SELECT *,GREATEST(started_at,COALESCE(ended_at,LEAST(now(),seen_at+interval '10 minutes'))) AS stop FROM actions_vm_usage
   WHERE application_id=$1 AND ($2='' OR service=$2) AND COALESCE(ended_at,'infinity'::timestamptz)>=$3::timestamptz-interval '1 minute' AND started_at<$4) u
-), pieces AS MATERIALIZED (
- SELECT r.*,d.n,e>d.lo OR s>=d.lo AS ran,e>=d.lo AND e<d.hi AS ended_here,
+), pieces AS (
+ SELECT r.*,d.n,e>d.lo OR s>=d.lo AS here,e>=d.lo AND e<d.hi AS ended_here,n=f.first AS first,
   GREATEST(0,extract(epoch FROM LEAST(e,d.hi)-GREATEST(s,d.lo))) AS seconds,
   GREATEST(0,extract(epoch FROM LEAST(b,d.hi)-GREATEST(s,d.lo))) AS charged
- FROM runs r CROSS JOIN LATERAL (SELECT n,($5::timestamptz[])[n] AS lo,($5::timestamptz[])[n+1] AS hi
-  FROM generate_series(GREATEST(1,width_bucket(s,$5::timestamptz[])),LEAST(cardinality($5::timestamptz[])-1,width_bucket(GREATEST(e,b),$5::timestamptz[]))) n) d
+ FROM runs r CROSS JOIN LATERAL (SELECT GREATEST(1,width_bucket(s,$5::timestamptz[])) AS first) f
+ CROSS JOIN LATERAL (SELECT n,($5::timestamptz[])[n] AS lo,($5::timestamptz[])[n+1] AS hi
+  FROM generate_series(f.first,LEAST(cardinality($5::timestamptz[])-1,width_bucket(GREATEST(e,b),$5::timestamptz[]))) n) d
  WHERE GREATEST(e,b)>d.lo OR s>=d.lo
 )
-SELECT GROUPING(n,service,instance_type,repository,cloud),COALESCE(n,0),COALESCE(service,instance_type,repository,cloud,''),COALESCE(lifecycle,''),currency,
+SELECT GROUPING(n,service,instance_type,repository,cloud),COALESCE(n,0),COALESCE(service,instance_type,repository,cloud,''),COALESCE(lifecycle,''),COALESCE(why,''),currency,
  COALESCE(round(1000000*sum(charged*price_per_hour)/3600),0)::bigint,
  COALESCE(round(1000000*sum(charged*price_per_hour) FILTER (WHERE lifecycle='spot')/3600),0)::bigint,
  COALESCE(round(1000000*sum(charged*(on_demand_per_hour-price_per_hour)) FILTER (WHERE lifecycle='spot')/3600),0)::bigint,
- count(DISTINCT instance_id) FILTER (WHERE ran AND lifecycle='spot' AND on_demand_per_hour IS NOT NULL AND price_per_hour IS NOT NULL),
- round(sum(seconds))::bigint,count(DISTINCT instance_id) FILTER (WHERE ran),
- count(DISTINCT instance_id) FILTER (WHERE ended_here AND end_reason='interrupted'),
- count(DISTINCT instance_id) FILTER (WHERE ran AND price_per_hour IS NULL AND NOT free),
+ CASE GROUPING(n) WHEN 0 THEN count(*) FILTER (WHERE here AND lifecycle='spot' AND on_demand_per_hour IS NOT NULL AND price_per_hour IS NOT NULL) ELSE count(*) FILTER (WHERE here AND first AND lifecycle='spot' AND on_demand_per_hour IS NOT NULL AND price_per_hour IS NOT NULL) END,
+ round(sum(seconds))::bigint,CASE GROUPING(n) WHEN 0 THEN count(*) FILTER (WHERE here) ELSE count(*) FILTER (WHERE here AND first) END,
+ count(*) FILTER (WHERE ended_here AND end_reason='interrupted'),
+ CASE GROUPING(n) WHEN 0 THEN count(*) FILTER (WHERE here AND price_per_hour IS NULL AND NOT free) ELSE count(*) FILTER (WHERE here AND first AND price_per_hour IS NULL AND NOT free) END,
  COALESCE(round(sum(seconds) FILTER (WHERE price_per_hour IS NULL AND NOT free)),0)::bigint
-FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(instance_type,currency),(repository,currency),(cloud,lifecycle,currency))`,
+FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(instance_type,currency),(repository,currency),(cloud,lifecycle,why,currency))`,
 		application, service, edges[0], edges[len(edges)-1], edges)
 	if err != nil {
 		return out, err
@@ -326,8 +375,8 @@ FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(
 	tables := map[int]map[string]*ActionsSpendingGroup{0b10111: {}, 0b11011: {}, 0b11101: {}}
 	var set int
 	var bucket, amount, spot, saved, savedVMs, seconds, vms, interrupted, unpriced, unpricedSeconds int64
-	var name, lifecycle, currency string
-	if _, err = pgx.ForEachRow(rows, []any{&set, &bucket, &name, &lifecycle, &currency, &amount, &spot, &saved, &savedVMs, &seconds, &vms, &interrupted, &unpriced, &unpricedSeconds}, func() error {
+	var name, lifecycle, why, currency string
+	if _, err = pgx.ForEachRow(rows, []any{&set, &bucket, &name, &lifecycle, &why, &currency, &amount, &spot, &saved, &savedVMs, &seconds, &vms, &interrupted, &unpriced, &unpricedSeconds}, func() error {
 		g := &out.Totals
 		switch set {
 		case 0b11111:
@@ -335,7 +384,7 @@ FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(
 			g = &out.Buckets[bucket-1].ActionsSpendingGroup
 		case 0b11110:
 			if unpriced > 0 {
-				out.Unpriced = append(out.Unpriced, ActionsSpendingUnpriced{name, lifecycle, unpriced, unpricedSeconds})
+				out.Unpriced = append(out.Unpriced, ActionsSpendingUnpriced{name, lifecycle, why, unpriced, unpricedSeconds})
 			}
 			return nil
 		default:
@@ -360,7 +409,7 @@ FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(
 		slices.SortFunc(out.Buckets[i].Amounts, byCurrency)
 	}
 	slices.SortFunc(out.Unpriced, func(a, b ActionsSpendingUnpriced) int {
-		return cmp.Or(cmp.Compare(a.Cloud, b.Cloud), cmp.Compare(a.Lifecycle, b.Lifecycle))
+		return cmp.Or(cmp.Compare(a.Cloud, b.Cloud), cmp.Compare(a.Lifecycle, b.Lifecycle), cmp.Compare(a.Reason, b.Reason))
 	})
 	for set, list := range map[int]*[]ActionsSpendingRow{0b10111: &out.ByService, 0b11011: &out.ByType, 0b11101: &out.ByRepository} {
 		for name, g := range tables[set] {

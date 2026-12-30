@@ -236,6 +236,14 @@ func instance(i ec2Instance) vm.Instance {
 	if i.byEC2 && out.Gone() {
 		out.FreeWithin = time.Hour
 	}
+	switch i.State {
+	case "running", "stopping", "stopped":
+		out.Ran = true
+	case "shutting-down", "terminated":
+		// Other reasons do not say whether it had started: a launch EC2 had no
+		// room for ends the same way.
+		out.Ran = i.Reason == "Server.SpotInstanceTermination" || i.Reason == "Client.InstanceInitiatedShutdown"
+	}
 	for _, t := range i.Tags {
 		out.Tags[t.Key] = t.Value
 	}

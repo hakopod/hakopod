@@ -290,6 +290,9 @@ func (r *vmActionsRuntime) claimStandby(ctx context.Context, c store.ActionsCapa
 		claimed[vm.TagPoolState] = "claimed"
 		if err = p.Claim(ctx, i.ID, script, claimed); err != nil {
 			_ = p.Terminate(context.WithoutCancel(ctx), i.ID)
+			// Nothing ran, so its usage row goes too.
+			i.Tags, i.State, i.StoppedAt, i.Ran = claimed, "terminated", time.Now(), false
+			r.s.observeActionsVMs(context.WithoutCancel(ctx), c, i.StoppedAt, []vm.Instance{i}, "other")
 			return true, capacityError("Capacity %s: %s", c.Name, err)
 		}
 		return true, nil
@@ -549,6 +552,8 @@ func reapReason(i vm.Instance, slots map[string]store.ActionsVMSlot, now time.Ti
 		return "pool removed"
 	case v.InstanceID != "" && v.InstanceID != i.ID:
 		return "duplicate launch"
+	case v.InstanceReservedAt != nil && now.Sub(*v.InstanceReservedAt) < 3*time.Minute:
+		return "" // a claimed standby still shows its earlier start
 	case !i.LaunchedAt.IsZero() && now.Sub(i.LaunchedAt) > limit+15*time.Minute:
 		return "timed out"
 	}

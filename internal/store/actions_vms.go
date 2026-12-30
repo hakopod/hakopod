@@ -102,11 +102,16 @@ func (s *Store) ReserveActionsInstance(ctx context.Context, slot, capacity strin
 
 // RecordActionsInstance records the launched instance and drops the sealed
 // configuration, which now lives only in the instance's user data. source is
-// cold or standby; an adopted instance keeps the recorded source. The usage
-// ledger gets its row in the same statement.
+// cold or standby; an adopted instance keeps the recorded source. A launch the
+// cloud answered gets its usage row in the same statement. An adopted instance
+// may still be waiting for room: the sweep counts it once it runs.
 func (s *Store) RecordActionsInstance(ctx context.Context, slot, instanceID, instanceType, lifecycle, source string) error {
-	_, err := s.Pool.Exec(ctx, `WITH slot AS (UPDATE actions_slots SET instance_id=$2,instance_type=$3,instance_lifecycle=$4,encrypted_registration=NULL,
- instance_source=CASE WHEN $5='' THEN instance_source ELSE $5 END WHERE id=$1 RETURNING *)`+startActionsVMUsage, slot, instanceID, instanceType, lifecycle, source)
+	query := `UPDATE actions_slots SET instance_id=$2,instance_type=$3,instance_lifecycle=$4,encrypted_registration=NULL,
+ instance_source=CASE WHEN $5='' THEN instance_source ELSE $5 END WHERE id=$1`
+	if source != "" {
+		query = "WITH slot AS (" + query + " RETURNING *)" + startActionsVMUsage
+	}
+	_, err := s.Pool.Exec(ctx, query, slot, instanceID, instanceType, lifecycle, source)
 	return err
 }
 

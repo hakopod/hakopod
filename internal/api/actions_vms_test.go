@@ -57,6 +57,9 @@ func (f *vmFake) Terminate(_ context.Context, id string) error {
 	return nil
 }
 func (f *vmFake) List(_ context.Context, tags map[string]string) ([]vm.Instance, error) {
+	for _, i := range f.instances {
+		i.Ran = i.Ran || i.State == "running"
+	}
 	out := []vm.Instance{}
 next:
 	for _, i := range f.instances {

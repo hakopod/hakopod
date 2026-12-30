@@ -424,7 +424,7 @@ export interface paths {
         };
         /**
          * Read an application's estimated Actions VM cost
-         * @description Adds up the machine time of its VM runner pools by day or hour. Requires deployments:read on the application.
+         * @description Adds up the machine time of its VM runner pools by hour, day or week. Requires deployments:read on the application.
          */
         get: operations["getApplicationActionsSpending"];
         put?: never;
@@ -7236,7 +7236,7 @@ export interface components {
             to: string;
             time_zone: string;
             /** @enum {string} */
-            group: "day" | "hour";
+            group: "hour" | "day" | "week";
             /**
              * Format: date-time
              * @description When this installation began to record VM usage, or the start of its 400-day retention. Earlier spending is unknown.
@@ -7244,6 +7244,8 @@ export interface components {
             counting_since: string;
             /** @description Pools of the application that run or ran jobs on VMs, for the service filter. */
             services: string[];
+            /** @description Whether any VM of the application is on record, inside the range or not. */
+            has_usage: boolean;
             totals: {
                 /** @description One entry per currency; currencies are never added together. Empty when no price is known, which is not zero. */
                 amounts: components["schemas"]["ActionsSpendingAmount"][];
@@ -7256,7 +7258,7 @@ export interface components {
                 unpriced_vms: number;
                 unpriced_seconds: number;
             };
-            /** @description Consecutive days or hours. The first and last can be partial; a VM that ran across an edge is split there. */
+            /** @description Consecutive hours, days or weeks. The first and last can be partial; a VM that ran across an edge is split there. */
             buckets: components["schemas"]["ActionsSpendingBucket"][];
             by_service: components["schemas"]["ActionsSpendingRow"][];
             by_instance_type: components["schemas"]["ActionsSpendingRow"][];
@@ -7265,6 +7267,11 @@ export interface components {
             unpriced: {
                 cloud: string;
                 lifecycle: string;
+                /**
+                 * @description pending: not read yet. denied: the capacity may not read it. unlisted: the cloud lists no single price. failed: the last try failed. no_capacity: no capacity of that cloud and region is left to read it. These are tried again. expired: the price of that time can no longer be read. unsupported: Hakopod reads no prices of this cloud.
+                 * @enum {string}
+                 */
+                reason: "pending" | "denied" | "unlisted" | "failed" | "no_capacity" | "expired" | "unsupported";
                 vms: number;
                 vm_seconds: number;
             }[];
@@ -13325,8 +13332,8 @@ export interface operations {
                 to?: string;
                 /** @description IANA name, for example Europe/Berlin. Days begin at midnight there. */
                 time_zone?: string;
-                /** @description hour is allowed for at most two days. */
-                group?: "day" | "hour";
+                /** @description hour is allowed for at most two days. Weeks begin on Monday. */
+                group?: "hour" | "day" | "week";
                 /** @description Only this pool. */
                 service?: string;
             };
