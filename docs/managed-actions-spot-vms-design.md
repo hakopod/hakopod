@@ -293,7 +293,8 @@ communication". So Hakopod reruns it:
    `POST /repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs`, because GitHub
    refuses a second job rerun after the first has started. So does a lost job
    beside cancelled jobs when none failed by itself, which is what `fail-fast`
-   leaves. If another failed job's runner is not settled yet, the worker waits up
+   leaves. A failed job that started after the lost one ended, such as a last
+   check with `if: always()`, does not count as failed by itself. If another failed job's runner is not settled yet, the worker waits up
    to 10 minutes to learn whether it was reclaimed too.
 
    `rerun-failed-jobs` does not know pools. It is not used when a failed or

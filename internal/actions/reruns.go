@@ -34,14 +34,16 @@ type WorkflowRun struct {
 
 // RunJob is one job of a run with the runner that took it.
 type RunJob struct {
-	ID         int64    `json:"id"`
-	RunID      int64    `json:"run_id"`
-	RunAttempt int64    `json:"run_attempt"`
-	Status     string   `json:"status"`
-	Conclusion string   `json:"conclusion"`
-	RunnerID   int64    `json:"runner_id"`
-	RunnerName string   `json:"runner_name"`
-	Labels     []string `json:"labels"`
+	ID          int64     `json:"id"`
+	RunID       int64     `json:"run_id"`
+	RunAttempt  int64     `json:"run_attempt"`
+	Status      string    `json:"status"`
+	Conclusion  string    `json:"conclusion"`
+	RunnerID    int64     `json:"runner_id"`
+	RunnerName  string    `json:"runner_name"`
+	Labels      []string  `json:"labels"`
+	StartedAt   time.Time `json:"started_at"`
+	CompletedAt time.Time `json:"completed_at"`
 }
 
 // Lost reports a job that ended without success. A stopped runner's job reads
