@@ -276,28 +276,50 @@ communication". So Hakopod reruns it:
    runs for a job whose runner is `hakopod-<slot id>`. There is one search per
    pool, however many VMs were lost, with at most 8 requests per pass, and it is
    saved so the next pass or a restarted server continues it. An idle runner
-   ends quietly as "no job was running".
+   ends quietly as "no job was running". Each group of interruptions has 20
+   seconds per pass and a search stops after 10, so a slow GitHub delays neither
+   other pools nor the alarms. Results are saved even when the time is over.
+   Two answers 403 in a row end a search, and a request that Hakopod held back
+   because the credential is paused does not count as a failure.
 3. Wait. GitHub answers 403 both for a run that is still going and for a missing
    permission, so the worker reads the run first and asks only once it has
    ended. After that a 403 means a refusal. Rate limits are told apart by their
    response headers; response bodies are never read or kept.
-4. Rerun. One lost job uses `POST /repos/{repo}/actions/jobs/{job_id}/rerun`.
+4. Look once for a newer run of the same workflow, branch and event with another
+   commit. If there is one, do not rerun: record it for pull requests, raise the
+   alarm for other events. If the check fails, try again later.
+5. Rerun. One lost job uses `POST /repos/{repo}/actions/jobs/{job_id}/rerun`.
    Several lost jobs of one attempt use
    `POST /repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs`, because GitHub
-   refuses a second job rerun after the first has started. If another failed
-   job's runner is not settled yet, the worker waits up to 10 minutes to learn
-   whether it was reclaimed too.
-5. The request is recorded before it is sent. After a crash or a lost answer the
+   refuses a second job rerun after the first has started. So does a lost job
+   beside cancelled jobs when none failed by itself, which is what `fail-fast`
+   leaves. If another failed job's runner is not settled yet, the worker waits up
+   to 10 minutes to learn whether it was reclaimed too.
+
+   `rerun-failed-jobs` does not know pools. It is not used when a failed or
+   cancelled job, in this attempt or an earlier one, belongs to a pool with no
+   reruns left, to a pool with `spot_retries = 0` or to runner pods. Then one lost
+   job is rerun alone and the others raise the alarm.
+
+   GitHub's documentation speaks only of
+   [failed jobs](https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run).
+   That cancelled jobs are repeated too is published by others: billet
+   [measured it](https://billet.readthedocs.io/en/latest/reference/records/job-reruns.html)
+   on a cancelled run, and actions-gateway
+   [relies on it](https://github.com/actions-gateway/github-actions-gateway/pull/2607)
+   for cancelled matrix jobs. Hakopod has not measured it.
+6. The request is recorded before it is sent. After a crash or a lost answer the
    worker compares the run's attempt number before it asks again, so the rerun
    is neither lost nor repeated.
-6. Each rerun grants the pool one on-demand launch per lost job. In a
+7. Each rerun grants the pool one on-demand launch per lost job. In a
    scale-to-zero pool the worker also reads the new attempt's queued jobs and
-   counts them as demand, since no delivery may announce them.
-7. A job that could not be rerun raises the alarm `actions-job-not-rerun` through
+   counts them as demand, since no delivery may announce them. The demand ends when
+   a runner takes a job, so one rerun does not start two runners.
+8. A job that could not be rerun raises the alarm `actions-job-not-rerun` through
    the existing alarm inbox, email and Slack. It does not open the
    `active_incident` exception of agent policies: a lost build is no reason to
    lift a deploy gate.
-8. An instance type evicted three times in 30 minutes is skipped for an hour;
+9. An instance type evicted three times in 30 minutes is skipped for an hour;
    if every type is skipped, launches go on-demand.
 
 `actions_evictions.state` holds where each interruption stands. Migration 118
