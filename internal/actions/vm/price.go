@@ -21,6 +21,9 @@ type Pricer interface {
 // ErrNoPrice means the cloud answered but lists no single price for this.
 var ErrNoPrice = errors.New("the cloud lists no price for this machine")
 
+// ErrPriceDenied means the capacity's credentials may not read this price.
+var ErrPriceDenied = errors.New("the capacity may not read this price")
+
 // Prices are Linux list prices for one hour of one machine.
 type Prices struct {
 	Points   []PricePoint

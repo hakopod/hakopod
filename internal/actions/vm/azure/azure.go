@@ -251,7 +251,8 @@ func (c *Client) instance(i armVM) vm.Instance {
 		state = "pending"
 	}
 	out := vm.Instance{ID: c.config.ResourceGroup + "/" + i.Name, Type: i.Properties.HardwareProfile.VMSize, Lifecycle: lifecycle,
-		State: state, LaunchedAt: i.Properties.TimeCreated, Tags: i.Tags}
+		State: state, LaunchedAt: i.Properties.TimeCreated, Tags: i.Tags,
+		Ran: powerStates[power] != "" && powerStates[power] != "pending"} // a failed create has no power state
 	if len(i.Zones) > 0 {
 		out.Zone = i.Zones[0]
 	}

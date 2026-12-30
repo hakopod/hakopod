@@ -41,15 +41,16 @@ schemas["ActionsSpendingAmount"] = obj({
 schemas["ActionsSpendingBucket"] = obj({"start": T, "end": T, **SPENDING_GROUP}, ["start", "end", *SPENDING_GROUP])
 schemas["ActionsSpendingRow"] = obj({"name": {**S, "description": "Pool, instance type or repository. Empty when the repository is not known."}, **SPENDING_GROUP}, ["name", *SPENDING_GROUP])
 schemas["ActionsSpending"] = obj({
-    "from": T, "to": T, "time_zone": S, "group": {"type": "string", "enum": ["day", "hour"]},
+    "from": T, "to": T, "time_zone": S, "group": {"type": "string", "enum": ["hour", "day", "week"]},
     "counting_since": {**T, "description": "When this installation began to record VM usage, or the start of its 400-day retention. Earlier spending is unknown."},
     "services": {**array(S), "description": "Pools of the application that run or ran jobs on VMs, for the service filter."},
+    "has_usage": {**B, "description": "Whether any VM of the application is on record, inside the range or not."},
     "totals": obj(SPENDING_GROUP, [*SPENDING_GROUP]),
-    "buckets": {**array(ref("ActionsSpendingBucket")), "description": "Consecutive days or hours. The first and last can be partial; a VM that ran across an edge is split there."},
+    "buckets": {**array(ref("ActionsSpendingBucket")), "description": "Consecutive hours, days or weeks. The first and last can be partial; a VM that ran across an edge is split there."},
     "by_service": array(ref("ActionsSpendingRow")), "by_instance_type": array(ref("ActionsSpendingRow")), "by_repository": array(ref("ActionsSpendingRow")),
-    "unpriced": {**array(obj({"cloud": S, "lifecycle": S, "vms": SPENDING_COUNT, "vm_seconds": SPENDING_COUNT}, ["cloud", "lifecycle", "vms", "vm_seconds"])), "description": "What unpriced_vms consists of."},
+    "unpriced": {**array(obj({"cloud": S, "lifecycle": S, "reason": {"type": "string", "enum": ["pending", "denied", "unlisted", "failed", "no_capacity", "expired", "unsupported"], "description": "pending: not read yet. denied: the capacity may not read it. unlisted: the cloud lists no single price. failed: the last try failed. no_capacity: no capacity of that cloud and region is left to read it. These are tried again. expired: the price of that time can no longer be read. unsupported: Hakopod reads no prices of this cloud."}, "vms": SPENDING_COUNT, "vm_seconds": SPENDING_COUNT}, ["cloud", "lifecycle", "reason", "vms", "vm_seconds"])), "description": "What unpriced_vms consists of."},
     "truncated": {**B, "description": "A breakdown lists only its 50 largest rows. Totals include the rest."},
-}, ["from", "to", "time_zone", "group", "counting_since", "services", "totals", "buckets", "by_service", "by_instance_type", "by_repository", "unpriced", "truncated"])
+}, ["from", "to", "time_zone", "group", "counting_since", "services", "has_usage", "totals", "buckets", "by_service", "by_instance_type", "by_repository", "unpriced", "truncated"])
 schemas["ActionsSpending"]["description"] = "Estimated compute cost of the VMs that ran an application's GitHub Actions jobs, from public list prices. Disks, public IPv4 addresses, data transfer, waiting standbys, image builds, tax, discounts and credits are left out. The cloud bill is the authority."
 route("/applications/{id}/actions/spending", "get", "getApplicationActionsSpending", ref("ActionsSpending"))
 spending = paths["/applications/{id}/actions/spending"]["get"]
@@ -57,11 +58,11 @@ spending["parameters"] += [
     {"name": "from", "in": "query", "schema": T, "description": "Start of the range. Defaults to 30 calendar days in time_zone, today included. At most 400 days before to."},
     {"name": "to", "in": "query", "schema": T, "description": "End of the range, not included. Defaults to now."},
     {"name": "time_zone", "in": "query", "schema": {"type": "string", "maxLength": 64, "default": "UTC"}, "description": "IANA name, for example Europe/Berlin. Days begin at midnight there."},
-    {"name": "group", "in": "query", "schema": {"type": "string", "enum": ["day", "hour"], "default": "day"}, "description": "hour is allowed for at most two days."},
+    {"name": "group", "in": "query", "schema": {"type": "string", "enum": ["hour", "day", "week"], "default": "day"}, "description": "hour is allowed for at most two days. Weeks begin on Monday."},
     {"name": "service", "in": "query", "schema": {"type": "string", "maxLength": 63}, "description": "Only this pool."},
 ]
 spending["summary"] = "Read an application's estimated Actions VM cost"
-spending["description"] = "Adds up the machine time of its VM runner pools by day or hour. Requires deployments:read on the application."
+spending["description"] = "Adds up the machine time of its VM runner pools by hour, day or week. Requires deployments:read on the application."
 
 ID_LIST = lambda pattern, most: {"type": "array", "items": {"type": "string", "pattern": pattern}, "minItems": 1, "maxItems": most, "uniqueItems": True}
 schemas["ActionsCapacity"] = obj({

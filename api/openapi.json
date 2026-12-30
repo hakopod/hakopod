@@ -1957,12 +1957,13 @@
             "schema": {
               "type": "string",
               "enum": [
+                "hour",
                 "day",
-                "hour"
+                "week"
               ],
               "default": "day"
             },
-            "description": "hour is allowed for at most two days."
+            "description": "hour is allowed for at most two days. Weeks begin on Monday."
           },
           {
             "name": "service",
@@ -1997,7 +1998,7 @@
           }
         },
         "summary": "Read an application's estimated Actions VM cost",
-        "description": "Adds up the machine time of its VM runner pools by day or hour. Requires deployments:read on the application.",
+        "description": "Adds up the machine time of its VM runner pools by hour, day or week. Requires deployments:read on the application.",
         "x-hakopod-agent": {
           "boundary": "project",
           "category": "read",
@@ -32325,8 +32326,9 @@
           "group": {
             "type": "string",
             "enum": [
+              "hour",
               "day",
-              "hour"
+              "week"
             ]
           },
           "counting_since": {
@@ -32340,6 +32342,10 @@
               "type": "string"
             },
             "description": "Pools of the application that run or ran jobs on VMs, for the service filter."
+          },
+          "has_usage": {
+            "type": "boolean",
+            "description": "Whether any VM of the application is on record, inside the range or not."
           },
           "totals": {
             "type": "object",
@@ -32390,7 +32396,7 @@
             "items": {
               "$ref": "#/components/schemas/ActionsSpendingBucket"
             },
-            "description": "Consecutive days or hours. The first and last can be partial; a VM that ran across an edge is split there."
+            "description": "Consecutive hours, days or weeks. The first and last can be partial; a VM that ran across an edge is split there."
           },
           "by_service": {
             "type": "array",
@@ -32421,6 +32427,19 @@
                 "lifecycle": {
                   "type": "string"
                 },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "denied",
+                    "unlisted",
+                    "failed",
+                    "no_capacity",
+                    "expired",
+                    "unsupported"
+                  ],
+                  "description": "pending: not read yet. denied: the capacity may not read it. unlisted: the cloud lists no single price. failed: the last try failed. no_capacity: no capacity of that cloud and region is left to read it. These are tried again. expired: the price of that time can no longer be read. unsupported: Hakopod reads no prices of this cloud."
+                },
                 "vms": {
                   "type": "integer",
                   "minimum": 0
@@ -32433,6 +32452,7 @@
               "required": [
                 "cloud",
                 "lifecycle",
+                "reason",
                 "vms",
                 "vm_seconds"
               ],
@@ -32452,6 +32472,7 @@
           "group",
           "counting_since",
           "services",
+          "has_usage",
           "totals",
           "buckets",
           "by_service",

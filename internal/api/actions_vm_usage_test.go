@@ -130,7 +130,7 @@ func TestActionsVMUsageEndings(t *testing.T) {
 	now := time.Now()
 	start := now.Add(-30 * time.Minute)
 	add := func(id string, change func(*vm.Instance)) *vm.Instance {
-		i := &vm.Instance{ID: id, Type: "c7i.xlarge", Lifecycle: "spot", State: "running", LaunchedAt: start, Tags: map[string]string{
+		i := &vm.Instance{ID: id, Type: "c7i.xlarge", Lifecycle: "spot", State: "running", Ran: true, LaunchedAt: start, Tags: map[string]string{
 			vm.TagInstallation: "inst", vm.TagCapacity: "aws-spot", vm.TagPool: p.ApplicationID + "/" + p.Service, vm.TagSlot: store.NewID()}}
 		if change != nil {
 			change(i)
@@ -299,7 +299,7 @@ func TestActionsVMPrices(t *testing.T) {
 		t.Fatal(fake.reads, err)
 	}
 	i := cloud.instances["i-1"]
-	i.State, i.LaunchedAt = "running", time.Now().Add(-time.Hour)
+	i.State, i.LaunchedAt, i.Ran = "running", time.Now().Add(-time.Hour), true
 	cache := &actionsVMPrices{entries: map[string]*actionsVMPrice{}}
 	now := time.Now()
 	price := func(after time.Duration) usageRow {
@@ -432,7 +432,7 @@ func TestActionsSpendingAddsUp(t *testing.T) {
 	if fmt.Sprint(names(got.ByService), got.Services) != "[linux arm] [arm linux]" || len(got.ByType) != 4 || len(got.ByRepository) != 3 || got.Truncated {
 		t.Fatal(names(got.ByService), got.Services, names(got.ByType), names(got.ByRepository))
 	}
-	if len(got.Unpriced) != 1 || got.Unpriced[0] != (store.ActionsSpendingUnpriced{Cloud: "gcp", Lifecycle: "spot", VMs: 1, VMSeconds: 3600}) {
+	if len(got.Unpriced) != 1 || got.Unpriced[0] != (store.ActionsSpendingUnpriced{Cloud: "gcp", Lifecycle: "spot", Reason: "unsupported", VMs: 1, VMSeconds: 3600}) {
 		t.Fatalf("%+v", got.Unpriced)
 	}
 	// One pool only.
@@ -495,7 +495,7 @@ func TestSpendingRange(t *testing.T) {
 	}
 	for _, v := range [][4]string{
 		{"2026-04-02T00:00:00Z", "2026-04-01T00:00:00Z", "", ""}, {"yesterday", "", "", ""}, {"", "soon", "", ""}, {"", "", "Mars/Base", ""}, {"", "", "Local", ""},
-		{"2020-01-01T00:00:00Z", "", "", ""}, {"", "", "", "week"}, {"", "", "", "hour"},
+		{"2020-01-01T00:00:00Z", "", "", ""}, {"", "", "", "month"}, {"", "", "", "hour"},
 	} {
 		if _, _, _, _, err = spendingRange(v[0], v[1], v[2], v[3], now); err == nil {
 			t.Fatal("accepted", v)

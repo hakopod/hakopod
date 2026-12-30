@@ -47,6 +47,9 @@ type Instance struct {
 	LaunchedAt  time.Time
 	Tags        map[string]string
 	Zone        string
+	// Ran is set once the cloud shows that the machine got to run. A create
+	// still waiting for room, or one that failed, is not charged.
+	Ran bool
 	// StoppedAt is when the cloud stopped a machine that is not running, if
 	// it says so.
 	StoppedAt time.Time

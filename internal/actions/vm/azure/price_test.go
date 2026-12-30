@@ -56,6 +56,24 @@ func TestRetailPrices(t *testing.T) {
 	}
 }
 
+// Azure names products in several ways; only the other systems say so.
+func TestRetailPriceProductNames(t *testing.T) {
+	for product, sold := range map[string]bool{
+		"Virtual Machines Dasv5 Series": true, "Lasv3 Series Linux": true, "DCasv7 Series VM": true, "ECadsv5-series Linux": true,
+		"Virtual Machines Dasv5 Series Windows": false, "Lasv3 Series Windows": false, "Dasv5 Series Cloud Services": false, "Easv5 Series CloudServices": false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			io.WriteString(w, `{"Items":[{"currencyCode":"USD","retailPrice":0.5,"unitOfMeasure":"1 Hour","productName":"`+product+`","skuName":"L8as v3","type":"Consumption"}]}`)
+		}))
+		c := &Client{config: Config{Region: "eastus"}, http: srv.Client(), prices: srv.URL}
+		got, err := c.OnDemandPrice(context.Background(), "Standard_L8as_v3")
+		srv.Close()
+		if (err == nil && len(got.Points) == 1) != sold {
+			t.Errorf("%s: %v %v", product, got, err)
+		}
+	}
+}
+
 func TestStoppedVMIsStillCharged(t *testing.T) {
 	c, f := testClient(t, "1")
 	ctx := context.Background()
@@ -67,6 +85,13 @@ func TestStoppedVMIsStillCharged(t *testing.T) {
 	for power, charged := range map[string]bool{"running": true, "stopping": true, "stopped": true, "deallocating": false, "deallocated": false} {
 		f.power[name] = power
 		if s, err := c.State(ctx, i.ID); err != nil || s.Charged() != charged || s.Zone != "1" {
+			t.Fatal(power, s, err)
+		}
+	}
+	// Waiting for room, or refused: Azure shows no power state, or creating.
+	for power, ran := range map[string]bool{"": false, "creating": false, "starting": false, "running": true, "stopped": true, "deallocated": true} {
+		f.power[name] = power
+		if s, err := c.State(ctx, i.ID); err != nil || s.Ran != ran {
 			t.Fatal(power, s, err)
 		}
 	}

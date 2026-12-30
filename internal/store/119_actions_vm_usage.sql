@@ -18,6 +18,8 @@ CREATE TABLE actions_vm_usage (
  source text NOT NULL DEFAULT 'cold',
  repository text NOT NULL DEFAULT '',
  run_id bigint NOT NULL DEFAULT 0,
+ -- Seen running. A launch that failed before it ran loses its row.
+ ran boolean NOT NULL DEFAULT false,
  started_at timestamptz NOT NULL,
  seen_at timestamptz NOT NULL,
  ended_at timestamptz,
@@ -30,6 +32,8 @@ CREATE TABLE actions_vm_usage (
  currency text NOT NULL DEFAULT '',
  price_source text NOT NULL DEFAULT '',
  priced_at timestamptz,
+ -- Why the last try to read the missing price failed, or '' before any.
+ price_error text NOT NULL DEFAULT '' CHECK(price_error IN ('','denied','unlisted','failed','no_capacity')),
  -- The on-demand list price, for on-demand VMs and to compare spot with.
  on_demand_per_hour numeric CHECK(on_demand_per_hour>0)
 );
