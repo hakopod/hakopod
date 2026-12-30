@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "f8af25f54794212118379f2e61cbcd534fea482458dc395531df1a504ae97a67",
+  "contract_sha256": "f0188b4c5343b86d2f3c1dddc90fbb2c7fc00a9059670ccc2b7369a3034ffc48",
   "contract_operation_count": 449,
   "literal_dashboard_call_count": 485,
   "dashboard_contract_gaps": [],
@@ -3740,7 +3740,7 @@
       "method": "GET",
       "path": "/applications/{id}/actions/spending",
       "dashboard_calls": [
-        "web/src/components/application-spending.tsx:59"
+        "web/src/components/application-spending.tsx:60"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {

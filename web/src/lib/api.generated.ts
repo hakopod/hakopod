@@ -7207,6 +7207,8 @@ export interface components {
             interrupted_vms: number;
             /** @description VMs without a known price. They are missing from amounts. */
             unpriced_vms: number;
+            /** @description The spot VMs among unpriced_vms; the others are on-demand. */
+            unpriced_spot_vms: number;
             unpriced_seconds: number;
         };
         ActionsSpendingRow: {
@@ -7221,6 +7223,8 @@ export interface components {
             interrupted_vms: number;
             /** @description VMs without a known price. They are missing from amounts. */
             unpriced_vms: number;
+            /** @description The spot VMs among unpriced_vms; the others are on-demand. */
+            unpriced_spot_vms: number;
             unpriced_seconds: number;
         };
         /** @description Estimated compute cost of the VMs that ran an application's GitHub Actions jobs, from public list prices. Disks, public IPv4 addresses, data transfer, waiting standbys, image builds, tax, discounts and credits are left out. The cloud bill is the authority. */
@@ -7251,6 +7255,8 @@ export interface components {
                 interrupted_vms: number;
                 /** @description VMs without a known price. They are missing from amounts. */
                 unpriced_vms: number;
+                /** @description The spot VMs among unpriced_vms; the others are on-demand. */
+                unpriced_spot_vms: number;
                 unpriced_seconds: number;
             };
             /** @description Consecutive hours, days or weeks. The first and last can be partial; a VM that ran across an edge is split there. */

@@ -18,6 +18,8 @@ import {
   spendingPeriod,
   spendingRanges,
   spendingRefresh,
+  hoursText,
+  kindText,
   splitText,
   unpricedReasons,
   vmHours,
@@ -271,7 +273,7 @@ export function SpendingReport({ data }: { data: Spending }) {
           wide
           label="Estimated compute cost"
           value={costText(totals)}
-          detail={splitText(data)}
+          detail={splitText(data.totals)}
           note={
             totals.unpriced_vms > 0 && totals.amounts.length > 0
               ? `Without ${counted(totals.unpriced_vms, 'VM')} that have no known price`
@@ -302,7 +304,7 @@ export function SpendingReport({ data }: { data: Spending }) {
       {data.unpriced.length > 0 && (
         <Note>
           <strong>
-            {counted(totals.unpriced_vms, 'VM')} ({vmHours(totals.unpriced_seconds)} VM hours){' '}
+            {counted(totals.unpriced_vms, 'VM')} ({hoursText(totals.unpriced_seconds, 'VM ')}){' '}
             {totals.unpriced_vms === 1 ? 'has' : 'have'} no known price and{' '}
             {totals.unpriced_vms === 1 ? 'is' : 'are'} missing from every amount.
           </strong>
@@ -508,7 +510,6 @@ function Key({ color, children }: { color: string; children: string }) {
 function PeriodTable({ data }: { data: Spending }) {
   const [open, setOpen] = useState(false)
   const rows = data.buckets.filter((bucket) => bucket.vms > 0 || bucket.amounts.length).reverse()
-  const currencies = data.totals.amounts.map(({ currency }) => currency)
   const year = crossesYears(data.buckets)
   return (
     <details
@@ -535,20 +536,13 @@ function PeriodTable({ data }: { data: Spending }) {
             </thead>
             <tbody>
               {rows.map((bucket) => {
-                const part = (key: 'spot_micros' | 'on_demand_micros') =>
-                  currencies
-                    .flatMap((currency) => {
-                      const amount = amountIn(bucket, currency)
-                      return amount ? [money(amount[key], currency)] : []
-                    })
-                    .join(' + ') || 'Not known'
                 return (
                   <tr key={bucket.start}>
                     <th scope="row" className="!text-left !normal-case">
                       {bucketLabel(bucket, data.group, { year })}
                     </th>
-                    <td>{part('spot_micros')}</td>
-                    <td>{part('on_demand_micros')}</td>
+                    <td>{kindText(bucket, 'spot')}</td>
+                    <td>{kindText(bucket, 'on_demand')}</td>
                     <td>{costText(bucket)}</td>
                     <td>{vmHours(bucket.vm_seconds)}</td>
                     <td>{bucket.vms.toLocaleString('en-US')}</td>

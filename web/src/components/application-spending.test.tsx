@@ -39,6 +39,7 @@ const group = (patch: Partial<Spending['totals']> = {}): Spending['totals'] => (
   vms: 0,
   interrupted_vms: 0,
   unpriced_vms: 0,
+  unpriced_spot_vms: 0,
   unpriced_seconds: 0,
   ...patch,
 })
@@ -175,6 +176,7 @@ test('unpriced VMs are named, with the reason, and never cost zero', () => {
       vm_seconds: 7200,
       vms: 5,
       unpriced_vms: 3,
+      unpriced_spot_vms: 1,
       unpriced_seconds: 3600,
     }),
     unpriced: [
@@ -185,7 +187,7 @@ test('unpriced VMs are named, with the reason, and never cost zero', () => {
   const words = plain(render(<SpendingReport data={data} />))
   assert.ok(words.includes('Without 3 VMs that have no known price'))
   assert.ok(
-    words.includes('3 VMs (1 VM hours) have no known price and are missing from every amount.'),
+    words.includes('3 VMs (1 VM hour) have no known price and are missing from every amount.'),
     words,
   )
   assert.ok(words.includes('pricing:GetProducts'))
@@ -207,7 +209,7 @@ test('unpriced VMs are named, with the reason, and never cost zero', () => {
   )
   assert.ok(hours.includes('Estimated compute cost Not known') && hours.includes('VM hours by day'))
   assert.ok(!hours.includes('$'))
-  assert.equal(bucketSentence(bucket(1, none), 'day'), 'March 1: cost not known, 1 VM, 1 VM hours')
+  assert.equal(bucketSentence(bucket(1, none), 'day'), 'March 1: cost not known, 1 VM, 1 VM hour')
 })
 
 test('two currencies get two charts', () => {
@@ -308,19 +310,17 @@ test('a long range is drawn as weeks and always fits', () => {
 })
 
 test('the headline splits spot from on-demand', () => {
-  const split = (amounts: Spending['totals']['amounts'], unpriced: Spending['unpriced'] = []) =>
-    splitText({ totals: group({ amounts, vms: 9 }), unpriced })
+  const split = (amounts: Spending['totals']['amounts'], unpriced_vms = 0, unpriced_spot_vms = 0) =>
+    splitText(group({ amounts, vms: 9, unpriced_vms, unpriced_spot_vms }))
   assert.ok(
     plain(render(<SpendingReport data={spending()} />)).includes(
       '$4.00 Spot $3.20, on-demand $0.80',
     ),
   )
   assert.equal(split([usd(2_000_000)]), 'Spot $2.00, on-demand $0.00')
-  const missing = { cloud: 'aws', reason: 'denied', vms: 2, vm_seconds: 60 } as const
-  assert.equal(
-    split([usd(2_000_000)], [{ ...missing, lifecycle: 'on-demand' }]),
-    'Spot $2.00, on-demand not known',
-  )
+  assert.equal(split([usd(2_000_000)], 2), 'Spot $2.00, on-demand not known')
+  assert.equal(split([usd(0, 2_000_000)], 2, 2), 'Spot not known, on-demand $2.00')
+  assert.equal(split([usd(2_000_000)], 2, 2), 'Spot $2.00, on-demand $0.00')
   assert.equal(
     split([{ ...usd(1_000_000), currency: 'EUR' }, usd(2_000_000, 500_000)]),
     'Spot €1.00 + $2.00, on-demand $0.50',
@@ -398,4 +398,20 @@ test('impossible dates are explained beside the date fields', () => {
   )
   assert.match(html, /role="alert"[^>]*>The first day must not be after the last day/)
   assert.ok(html.includes('First day</label>') && html.includes('Last day</label>'))
+})
+
+test('a day says which kind has no known price, in its line and in the table', () => {
+  const day = (amount: ReturnType<typeof usd>, spot: number) =>
+    bucketSentence(
+      bucket(1, {
+        amounts: [amount],
+        vm_seconds: 7200,
+        vms: 2,
+        unpriced_vms: 1,
+        unpriced_spot_vms: spot,
+      }),
+      'day',
+    )
+  assert.ok(day(usd(2_000_000), 0).includes('$2.00 (spot $2.00, on-demand not known)'))
+  assert.ok(day(usd(0, 2_000_000), 1).includes('$2.00 (spot not known, on-demand $2.00)'))
 })
