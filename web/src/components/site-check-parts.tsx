@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Status as HatchStatus } from '@hakopod/hatch-ui/components/status'
 import {
   checkInCommand,
@@ -14,6 +7,7 @@ import {
   type HistoryDay,
   type SiteCheck,
 } from '../lib/site-checks'
+import { useBarStrip } from '../lib/use-bar-strip'
 import { CopyValue, ReviewNotice } from './operation-review'
 import { PageHeader } from './shared'
 
@@ -56,65 +50,17 @@ const barState = (share: number | null) =>
  * arrow keys move between days. Height differs as well as colour.
  */
 export function HistoryStrip({ days, name }: { days: HistoryDay[]; name: string }) {
-  const [chosen, setChosen] = useState<number | null>(null)
-  const last = days.length - 1
-  // A bar is only a few pixels wide on a phone, so the whole strip decides which day is meant.
-  const point = (event: PointerEvent<HTMLUListElement>) => {
-    const { left, width } = event.currentTarget.getBoundingClientRect()
-    const index = Math.floor(((event.clientX - left) / width) * days.length)
-    setChosen(Math.min(last, Math.max(0, index)))
-  }
-  const move = (event: KeyboardEvent<HTMLUListElement>) => {
-    const from = chosen ?? last
-    const to = {
-      ArrowLeft: from - 1,
-      ArrowRight: from + 1,
-      ArrowUp: from - 7,
-      ArrowDown: from + 7,
-      Home: 0,
-      End: last,
-    }[event.key]
-    if (to === undefined) return
-    event.preventDefault()
-    const next = Math.min(last, Math.max(0, to))
-    setChosen(next)
-    event.currentTarget.querySelectorAll('button')[next]?.focus()
-  }
+  const { chosen, list, bar } = useBarStrip(days.length)
   return (
     <div className="history-strip">
-      <ul
-        aria-label={`${name}, last 90 days`}
-        onKeyDown={move}
-        onPointerDown={point}
-        onPointerMove={point}
-        onPointerUp={(event) => {
-          // A drag does not focus anything by itself, and only focus can leave again.
-          if (event.pointerType !== 'mouse' && chosen !== null)
-            event.currentTarget.querySelectorAll('button')[chosen].focus({ preventScroll: true })
-        }}
-        // The finger turned out to scroll the page.
-        onPointerCancel={() => setChosen(null)}
-        onPointerLeave={(event) => {
-          // Lifting a finger keeps the day; a mouse that leaves gives way to the focused day.
-          if (event.pointerType !== 'mouse') return
-          const bars = [...event.currentTarget.querySelectorAll('button')]
-          const focused = bars.indexOf(document.activeElement as HTMLButtonElement)
-          setChosen(focused < 0 ? null : focused)
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setChosen(null)
-        }}
-      >
+      <ul aria-label={`${name}, last 90 days`} {...list}>
         {days.map((item, index) => (
           <li key={item.day}>
             <button
-              type="button"
-              tabIndex={index === (chosen ?? last) ? 0 : -1}
+              {...bar(index)}
               aria-label={item.label}
               title={item.label}
               data-day={barState(item.share)}
-              onFocus={() => setChosen(index)}
-              onClick={() => setChosen(index)}
             >
               <span />
             </button>

@@ -34,7 +34,7 @@ export const allowed = [
   /^database-capacity-plan$/,
   /^database-public-endpoint-operations\/[a-f0-9]{32}$/,
   /^actions\/capabilities$/,
-  /^applications\/[A-Za-z0-9_-]+\/actions$/,
+  /^applications\/[A-Za-z0-9_-]+\/actions(?:\/spending)?$/,
   /^applications\/[A-Za-z0-9_-]+\/actions\/[A-Za-z0-9_-]+\/jobs(?:\/[A-Za-z0-9_-]+\/(?:logs|cancel))?$/,
   /^applications\/[A-Za-z0-9_-]+\/actions\/[A-Za-z0-9_-]+\/hold(?:\/release)?$/,
   /^storage\/retained(?:\/[a-f0-9]{32})?$/,
@@ -194,7 +194,7 @@ export async function proxy({
         path,
       )
         ? 'POST'
-        : /^applications\/[A-Za-z0-9_-]+\/actions\/[A-Za-z0-9_-]+\/hold$/.test(path)
+        : /^applications\/[A-Za-z0-9_-]+\/actions\/(?:spending|[A-Za-z0-9_-]+\/hold)$/.test(path)
           ? 'GET'
           : undefined
     if (actionsMethod && request.method !== actionsMethod)

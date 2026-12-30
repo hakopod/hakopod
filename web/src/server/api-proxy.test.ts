@@ -119,6 +119,12 @@ function request(
 test('native runner cancellation and hold recovery forward exact scoped requests with session and origin protection', async (t) => {
   const entries = [
     {
+      path: 'applications/app-a/actions/spending',
+      method: 'GET',
+      body: undefined,
+      status: 200,
+    },
+    {
       path: 'applications/app-a/actions/runner-a/jobs/slot-a/cancel',
       method: 'POST',
       body: undefined,

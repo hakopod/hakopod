@@ -1,0 +1,21 @@
+/* Runner spending: two series colors that stay apart for color-blind readers on each surface. */
+.spending {
+  --spending-spot: #3987e5;
+  --spending-on-demand: #d95926;
+}
+html.light .spending {
+  --spending-spot: #2a78d6;
+  --spending-on-demand: #eb6834;
+}
+.spending .ops-table table {
+  @apply min-w-0;
+}
+.spending .ops-table :is(th, td) {
+  @apply h-auto w-auto px-2 py-2.5 sm:px-3;
+}
+.spending .ops-table :is(th, td):not(:first-child) {
+  @apply text-right whitespace-nowrap tabular-nums;
+}
+.spending .ops-table-sub {
+  @apply max-w-none;
+}

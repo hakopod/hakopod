@@ -25,6 +25,7 @@
 @import './styles/backups.css';
 @import './styles/models.css';
 @import './styles/site-checks.css';
+@import './styles/spending.css';
 
 /* Match the source set for browser and server builds. */
 @source './';

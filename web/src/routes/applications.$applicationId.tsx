@@ -1,8 +1,9 @@
 import { ApplicationSecurity } from '../components/application-security'
-import { ManagedActionsStatus } from '../components/managed-actions-status'
+import { ManagedActionsStatus, managedActionsQuery } from '../components/managed-actions-status'
 import { VolumeResizeOperations } from '../components/volume-resize'
 import { publicEndpoints } from '../lib/public-endpoints'
 import { PublicEndpoints } from '../components/public-endpoints'
+import { spendingSearch, type SpendingSearch } from '../lib/spending'
 import { serviceProfileLabel } from '../lib/service-resources'
 import { MoveServiceDialog, ServiceMoves } from '../components/move-service-dialog'
 import { RenameResource } from '../components/rename-resource'
@@ -53,6 +54,9 @@ const SampleBanner = lazy(() => import('../components/sample-banner'))
 const ApplicationTopology = lazy(() => import('../components/application-topology'))
 const ApplicationSecrets = lazy(() => import('../components/application-secrets'))
 const ApplicationSource = lazy(() => import('../components/application-source'))
+const ApplicationSpending = lazy(() =>
+  import('../components/application-spending').then((m) => ({ default: m.ApplicationSpending })),
+)
 const IssuerSettings = lazy(() => import('../components/tls-settings'))
 
 export const Route = createFileRoute('/applications/$applicationId')({
@@ -67,7 +71,8 @@ export const Route = createFileRoute('/applications/$applicationId')({
     runner?: string
     inspect?: string
     itab?: string
-  } => ({
+  } & SpendingSearch => ({
+    ...spendingSearch(search),
     service: typeof search.service === 'string' ? search.service : undefined,
     tab:
       typeof search.tab === 'string' &&
@@ -91,6 +96,7 @@ export const Route = createFileRoute('/applications/$applicationId')({
         'settings',
         'activity',
         'details',
+        'spending',
       ].includes(search.tab)
         ? search.tab
         : undefined,
@@ -114,7 +120,7 @@ function ApplicationRoute() {
     <Outlet />
   )
 }
-const applicationTabs = ['overview', 'activity', 'settings'] as const
+const applicationTabs = ['overview', 'activity', 'spending', 'settings'] as const
 const settingsSections = [
   'details',
   'configuration',
@@ -156,6 +162,10 @@ function ApplicationDetail() {
     pod: selectedPod,
     inspect,
     itab,
+    range,
+    from,
+    to,
+    pool,
   } = Route.useSearch()
   const features = useEditionFeatures()
   const scope = useScope()
@@ -179,6 +189,8 @@ function ApplicationDetail() {
     refetchIntervalInBackground: false,
     gcTime: 0,
   })
+  // Only says whether there is spending to show; the Overview asks more often for the rest.
+  const pools = useQuery({ ...managedActionsQuery(applicationId), refetchInterval: 60000 })
   const domains = useQuery({
     queryKey: ['application-domains', applicationId],
     queryFn: ({ signal }) =>
@@ -253,8 +265,29 @@ function ApplicationDetail() {
       params: { applicationId: app.id },
       search: {},
     })
-  const openSettings = (section: SettingsSection) =>
-    setView((current) => ({ ...current, tab: 'settings', section }))
+  // Spending keeps its filters in the URL, so its tab is part of the URL too.
+  const showSpending = (search: SpendingSearch) =>
+    void navigate({
+      to: '/applications/$applicationId',
+      params: { applicationId: app.id },
+      search: { tab: 'spending', ...search },
+      replace: true,
+    })
+  const changeTab = (tab: string) => {
+    setView((current) => ({ ...current, tab }))
+    if (tab === 'spending') showSpending({})
+    else if (selectedTab === 'spending')
+      void navigate({
+        to: '/applications/$applicationId',
+        params: { applicationId: app.id },
+        search: {},
+        replace: true,
+      })
+  }
+  const openSettings = (section: SettingsSection) => {
+    changeTab('settings')
+    setView((current) => ({ ...current, section }))
+  }
   if (selectedService)
     return (
       <Suspense fallback={<Loading />}>
@@ -433,10 +466,7 @@ function ApplicationDetail() {
       <Suspense fallback={null}>
         <SampleBanner applicationId={app.id} />
       </Suspense>
-      <Tabs.Root
-        value={view.tab}
-        onValueChange={(tab) => setView((current) => ({ ...current, tab }))}
-      >
+      <Tabs.Root value={view.tab} onValueChange={changeTab}>
         <Tabs.List
           ref={navigationRoot}
           className="tab-list application-tabs"
@@ -445,6 +475,7 @@ function ApplicationDetail() {
           {[
             ['overview', 'Overview'],
             ['activity', 'Activity'],
+            ...(pools.data?.vm_usage || view.tab === 'spending' ? [['spending', 'Spending']] : []),
             ['settings', 'Settings'],
           ].map(([value, label]) => (
             <Tabs.Trigger className="tab-trigger" key={value} value={value}>
@@ -734,6 +765,15 @@ function ApplicationDetail() {
               Database migrations and external secret values are not rolled back.
             </Note>
           </section>
+        </Tabs.Content>
+        <Tabs.Content value="spending" className="tab-content app-workspace-overview">
+          <Suspense fallback={<Loading rows={4} />}>
+            <ApplicationSpending
+              applicationId={app.id}
+              search={{ range, from, to, pool }}
+              onSearch={showSpending}
+            />
+          </Suspense>
         </Tabs.Content>
         <Tabs.Content value="settings" className="tab-content app-settings">
           <nav className="app-settings-nav" aria-label="Application settings">

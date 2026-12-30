@@ -1,6 +1,7 @@
 import './database-workspace.test'
 import './models.test'
 import './site-checks.test'
+import './application-spending.test'
 import '../lib/security.test'
 import '../lib/sql-language.test'
 import '../lib/toml-language.test'
