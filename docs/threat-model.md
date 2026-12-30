@@ -65,6 +65,19 @@ NetworkPolicies have host-traffic limitations; see ADR 0002. Image-pull, node
 administration and cluster API traffic are platform operations, not workload
 egress privileges. There is no claim of encrypted east-west application traffic.
 
+NetworkPolicies are not in force from a pod's first moment. K3s adds a pod's rules
+after the pod starts: in tests on GitHub's machines a new pod could reach blocked
+addresses, such as the Kubernetes API, for up to 1.1 seconds. K3s has no working
+setting that prevents this. Jobs of managed runner pods do not start before the
+rules are in force; ordinary services and jobs do.
+
+After a start of K3s, and most of all after a reboot, no rule is in force on that
+machine until K3s has seen a new report from its node. Reports used to come every 5
+minutes, and in 17 of 56 test restarts the rules were between 28 seconds and more than
+5 minutes late. The installer now sets a 10-second report interval, which K3s reads at its next
+start, so the first restart after an upgrade already uses it. Worker nodes that you
+join yourself need the same file, see [worker nodes](cockpit.md#network-rules-after-a-restart).
+
 ## Kubernetes patches
 
 [Kubernetes patches](kubernetes-patches.md) are off unless an installation

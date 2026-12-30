@@ -700,6 +700,19 @@ def historic_logs(run=checked, dry_run=False):
     except (OSError, KeyError, subprocess.SubprocessError) as error:
         fail('Could not set up historic log access (' + str(error) + '). Check that the acl package is installed and /var/log is on a filesystem with ACLs, then resume.')
 
+def prompt_node_reports(directory=Path('/var/lib/hakopod/k3s/agent/etc/kubelet.conf.d')):
+    """Let K3s apply network rules within seconds of its start.
+
+    K3s waits for a node report that is newer than its own start. The kubelet
+    sends one at once, often just too early, and the next after up to 5 minutes.
+    Until then no NetworkPolicy is enforced. K3s reads this file at its next
+    start; it is NOT restarted here.
+    """
+    if not directory.parent.is_dir(): return
+    directory.mkdir(mode=0o700, exist_ok=True)
+    write(directory / '10-hakopod.conf', json.dumps({'apiVersion': 'kubelet.config.k8s.io/v1beta1',
+        'kind': 'KubeletConfiguration', 'nodeStatusReportFrequency': '10s'}) + '\n')
+
 def upgrade_historic_logs(run=checked, unit=Path('/etc/systemd/system/hakopod-api.service'), k3s=Path('/etc/hakopod/k3s.yaml')):
     """Apply the historic-log changes to an existing installation. K3s is NOT restarted."""
     if not shutil.which('setfacl'):
@@ -728,7 +741,9 @@ def main():
     if a.action == 'complete':
         marker = read_json('/etc/hakopod/installation.json'); marker['completed'] = True
         write('/etc/hakopod/installation.json', json.dumps(marker) + '\n'); return
-    if a.action == 'historic-logs': return historic_logs()
+    if a.action == 'historic-logs':
+        prompt_node_reports()
+        return historic_logs()
     c = config(a.config); arch = architecture(a.arch)
     if a.action == 'config':
         for key, value in c.items(): print(key + '\t' + (str(value).lower() if isinstance(value, bool) else str(value)))

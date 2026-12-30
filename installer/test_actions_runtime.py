@@ -524,6 +524,9 @@ class MultiNodeTests(unittest.TestCase):
                 command = ' '.join(args)
                 if args[:2] == ['systemctl', 'restart']:
                     self.assertEqual(args[2], 'k3s-agent')
+                    # K3s reads this at its start, so it must be there first.
+                    reports = json.loads((template.parent.parent / 'kubelet.conf.d/10-hakopod.conf').read_text())
+                    self.assertEqual(reports['nodeStatusReportFrequency'], '10s')
                     events.append('restart')
                     generated = template.parent / 'config.toml'
                     generated.write_text(actions_runtime.runtime_section(root / 'actions-runtime' / actions_runtime.VERSION, 'vfs'))

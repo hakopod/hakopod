@@ -31,8 +31,15 @@ func isActionsDedicatedTaint(t corev1.Taint) bool {
 
 const ActionsDaemonImage = "docker.io/library/docker:29.8.1-dind@sha256:3f3c01aaaebf7cce837356b688b7c059a4749f10bd7660dec7c58fc454a283f0"
 
+//go:embed actions-isolation.sh
+var actionsIsolation string
+
 //go:embed actions-daemon.sh
-var actionsDaemon string
+var actionsDaemonStart string
+
+// actionsDaemon starts Docker, which every runner container waits for, only once
+// the pod is isolated.
+var actionsDaemon = actionsIsolation + actionsDaemonStart
 
 func (c *Client) ConfigureActions(reconcile func(context.Context, Target) error, observe func(context.Context, Target, string, spec.Service) (ServiceStatus, error)) {
 	c.actionsReconcile = reconcile
