@@ -647,7 +647,7 @@ credential = "github-runner-token"
 labels = ["hakopod-spot"]
 idle_seconds = 120
 capacity = "aws-spot"
-spot_retries = 2   # default; 0 disables automatic reruns
+spot_retries = 2   # default; 0 disables automatic reruns and raises an alarm
 ```
 
 `capacity` is for GitHub pools only. The capacity decides the machine, so
@@ -758,23 +758,75 @@ image. Pool status shows each slot's `instance_source`, `cold` or `standby`.
 
 ### Spot interruptions
 
-GitHub fails a job whose runner disappears; it does not requeue it. When AWS
-reclaims a spot instance (`Server.SpotInstanceTermination`), Hakopod records the
-interruption. When the `workflow_job` delivery for the failed job arrives,
-Hakopod asks GitHub to rerun the run's failed jobs with the pool's
-`jobs_credential` (or `credential`), once per run attempt and at most
-`spot_retries` times per run. The jobs credential needs Actions write
-permission on the repository; a refusal is shown on the interruption in pool
-status.
+GitHub fails a job whose runner disappears; it does not requeue it. When the
+cloud reclaims a spot VM, Hakopod records the interruption, finds the job that
+ran on it, waits for its workflow run to end and asks GitHub to rerun it. Nobody
+has to do anything, and it works the same on AWS, Google Cloud and Azure.
 
-- Reruns need the **Workflow jobs** webhook described under
-  [Scale to zero](#scale-to-zero), even for a fixed pool.
+1. **Find the job.** The **Workflow jobs** webhook described under
+   [Scale to zero](#scale-to-zero) names it right away if it is set up. It is
+   optional: without a delivery, Hakopod looks through the workflow runs of the
+   pool's repository for a job that ran on exactly this runner. For an
+   organization pool it looks through the 30 most recently pushed repositories.
+   The first look is 1 to 3 minutes after the interruption.
+2. **Wait for the run.** GitHub refuses a rerun while any job of the run is
+   queued or in progress. Hakopod reads the run about every 30 seconds at first
+   and every 5 minutes later, for up to 24 hours. Pool status says **Waiting for the
+   run to finish**.
+3. **Rerun.** One lost job is rerun alone, together with the jobs that depend on
+   it. If the run lost several jobs, Hakopod reruns all its failed jobs in one
+   request, because GitHub refuses a second single-job rerun once the first has
+   started. That request also repeats jobs of the run that failed by themselves.
+
+Hakopod uses the pool's `jobs_credential` (or `credential`). It needs **Actions
+read and write** permission on the repository, and must be able to list the
+repositories of an organization pool.
+
+Not every interrupted runner leads to a rerun. Hakopod leaves the run alone when
+the runner was idle, the job finished in time, a person cancelled the run, or
+the run already has a newer attempt. Jobs that failed on a VM that was not
+reclaimed never start a rerun.
+
+- `spot_retries` limits automatic reruns per workflow run. Put jobs that must
+  not run twice, such as deploys, in a pool with `spot_retries = 0` or on pods.
 - Each rerun lets the pool's next launches use on-demand capacity, one per lost
-  job. A runner that is already idle may still pick the rerun up on spot.
+  job. A runner that is already idle may still pick the rerun up on spot. A
+  scale-to-zero pool starts the runners its rerun needs, with or without the
+  webhook.
 - An instance type interrupted three times within 30 minutes is skipped for an
   hour. If every listed type is skipped, the pool launches on-demand.
-- Reruns repeat every failed job of the run. Put jobs that must not run twice,
-  such as deploys, in a pool with `spot_retries = 0` or on pods.
+
+**When a job is not rerun**, Hakopod raises the [alarm](alarms.md)
+`actions-job-not-rerun` in the pool's project and environment. It names the
+repository, the run and what to do, and uses the email and Slack settings that
+other alarms use. The reasons are:
+
+- GitHub refused the rerun or hid the run from the credential.
+- The run used all its `spot_retries`, or `spot_retries` is 0.
+- The job was running but was not found within the limits below.
+- GitHub gave no usable answer for about 3 hours, or the run did not end within
+  24 hours.
+
+A rate limit, a server error or a network failure is retried and is not a
+refusal. The alarm recovers when the run gets a new attempt, for example because
+you rerun it in GitHub; Hakopod looks every 30 minutes. It ends after 7 days
+otherwise. A successful automatic rerun raises no alarm and stays in pool status.
+
+Limits:
+
+- A search covers runs created up to 7 days before the interruption: 500 runs
+  of a repository, or 100 runs of each organization repository.
+- GitHub does not say why a job failed. A job that fails by itself on a VM that
+  the cloud reclaims moments later counts as lost.
+- If the run got a new attempt before Hakopod asked, Hakopod does not check that
+  the new attempt includes the lost job.
+- Azure stops reporting an eviction it has not finished yet once the VM is gone.
+  If the runner is cleaned up in that short window, the interruption is not
+  recorded and the job is not rerun.
+- Interruptions recorded before the upgrade to this version are not looked at
+  again.
+- This covers jobs on single-use cloud VMs and GitHub only. Jobs in runner pods
+  on spot nodes that you joined to the cluster are not rerun.
 
 ### Cleanup
 

@@ -61,7 +61,8 @@ covers unclassified operations.
 
 `except` holds exceptions. With `active_incident` set, a request that would
 otherwise be blocked or held is allowed while an alarm is active in the same
-project and environment. Each such request sends the Slack event
+project and environment. The alarm for a GitHub Actions job that was not rerun
+does not count. Each such request sends the Slack event
 `agent.policy.exception`.
 
 ## Example: production deploys need approval
