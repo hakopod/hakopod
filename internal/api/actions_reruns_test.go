@@ -947,6 +947,14 @@ func TestSpotRerunTellsTheOtherProject(t *testing.T) {
 
 // One lost matrix job makes GitHub cancel its healthy siblings.
 func TestSpotRerunRepeatsSiblingsThatGitHubCancelled(t *testing.T) {
+	// sibling is a cancelled job that never started.
+	sibling := func(h *rerunHarness, labels ...string) map[string]any {
+		j := h.gh.addJob(h.gh.runs[77], "", "completed", "cancelled")
+		j["labels"] = labels
+		return j
+	}
+	off := int64(0)
+	deploys := func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off }
 	for _, c := range []struct {
 		name string
 		add  func(*rerunHarness)
@@ -961,15 +969,37 @@ func TestSpotRerunRepeatsSiblingsThatGitHubCancelled(t *testing.T) {
 			j["labels"], j["started_at"] = []string{"ubuntu-latest"}, time.Now().Add(-4*time.Minute)
 		}, true},
 		{"a final check of a pool that opted out", func(h *rerunHarness) {
-			off := int64(0)
-			h.addPool("deploys", func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off })
+			h.addPool("deploys", deploys)
 			j := h.gh.addJob(h.gh.runs[77], "", "completed", "failure")
 			j["labels"], j["started_at"] = []string{"deploys"}, time.Now().Add(-4*time.Minute)
 		}, false},
 		{"a cancelled job of a pool that opted out", func(h *rerunHarness) {
-			off := int64(0)
-			h.addPool("deploys", func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off })
-			h.gh.addJob(h.gh.runs[77], "", "completed", "cancelled")["labels"] = []string{"deploys"}
+			h.addPool("deploys", deploys)
+			sibling(h, "deploys")
+		}, false},
+		{"a cancelled job without labels", func(h *rerunHarness) { sibling(h) }, false},
+		{"a runner of Hakopod that no pool explains", func(h *rerunHarness) {
+			sibling(h, "gone")["runner_name"] = "hakopod-" + strings.Repeat("9", 32)
+		}, false},
+		{"another project only claims the job", func(h *rerunHarness) {
+			h.addPool("deploys", deploys)
+			h.exec(`UPDATE actions_pools SET project='tenant-b' WHERE service='deploys'`)
+			sibling(h, "deploys")
+		}, true},
+		{"another project's pool had a runner here", func(h *rerunHarness) {
+			p := h.addPool("deploys", deploys)
+			h.exec(`UPDATE actions_pools SET project='tenant-b' WHERE service='deploys'`)
+			slot, err := h.s.Store.NewActionsSlot(h.Context(), p)
+			if err == nil {
+				err = h.s.Store.UpdateActionsSlot(h.Context(), slot.ID, 808, "online")
+			}
+			if err == nil { // its job is over and the pool is at zero again
+				err = h.s.Store.DeleteActionsSlot(h.Context(), slot.ID)
+			}
+			if err != nil {
+				h.Fatal(err)
+			}
+			sibling(h, "deploys")
 		}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -980,13 +1010,27 @@ func TestSpotRerunRepeatsSiblingsThatGitHubCancelled(t *testing.T) {
 			c.add(h)
 			h.end(77, "failure")
 			h.pass(3)
+			h.wantState("rerun")
 			if c.all {
 				h.wantAsked("run 77")
-			} else {
-				h.wantAsked(jobName(job))
+				h.wantQuiet()
+				return
 			}
+			// The run stays red until somebody reruns the cancelled jobs.
+			h.wantAsked(jobName(job))
+			if a := h.alarms("active"); len(a) != 1 || !strings.Contains(a[0].Summary, "GitHub had cancelled other jobs") {
+				t.Fatalf("%+v", a)
+			}
+			h.pass(2)
+			if len(h.alarms("active")) != 1 {
+				t.Fatal("Hakopod's own rerun ended the alarm")
+			}
+			h.gh.runs[77].attempt = 3
+			h.pass(1)
 			h.wantState("rerun")
-			h.wantQuiet()
+			if a := h.alarms("recovered"); len(a) != 1 || a[0].Summary != "The run was rerun." {
+				t.Fatalf("%+v", a)
+			}
 		})
 	}
 }
@@ -999,6 +1043,7 @@ func TestSpotRerunLeavesARunWithANewerOne(t *testing.T) {
 		alarms                  int
 	}{
 		{"pull request", "pull_request", "", "superseded", 0},
+		{"deploy of the same commit with other inputs", "workflow_dispatch", "commit-77", "failed", 1},
 		{"push", "push", "", "failed", 1},
 		{"same commit", "push", "commit-77", "rerun", 0},
 	} {
@@ -1085,6 +1130,227 @@ func TestSpotRerunPauseIsNoFailure(t *testing.T) {
 	h.now = h.now.Add(20 * time.Minute)
 	h.pass(1)
 	h.wantAsked(jobName(job))
+}
+
+// Refusals between good answers pause the credential just the same.
+func TestSpotRerunSearchCountsAllRefusals(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	h.configure(func(p *store.ActionsPool) { p.Config.Actions.Repository, p.Config.Actions.Organization = "", "team" })
+	h.gh.statuses = map[string]int{}
+	for n := range 20 {
+		h.gh.repositories = append(h.gh.repositories, fmt.Sprintf("team/open-%d", n), fmt.Sprintf("team/hidden-%d", n))
+	}
+	h.gh.statuses["/repos/team/hidden-"] = 403
+	slot := h.lose(h.pool, "a", true)
+	h.tick(60)
+	refused := 0
+	for _, c := range h.gh.calls {
+		if strings.Contains(c, "hidden") {
+			refused++
+		}
+	}
+	if refused > rerunRefusalLimit {
+		t.Error("refused requests", refused)
+	}
+	h.wantSlot(slot, "failed", "HTTP 403")
+}
+
+// A run can lose a second VM long after the first.
+func TestSpotRerunWaitsForALateSecondVM(t *testing.T) {
+	h := newRerunHarness(t, 2)
+	slots := h.runners(true)
+	first := h.job(77, slots[0], "completed", "failure")
+	second := h.job(77, slots[1], "in_progress", "")
+	h.reclaim(slots[0])
+	h.webhook("completed", 77, first)
+	h.pass(1)
+	h.age("15 minutes")
+	second["status"], second["conclusion"] = "completed", "failure"
+	h.end(77, "failure")
+	h.pass(2)
+	h.wantAsked() // the second VM's interruption is not recorded yet
+	h.reclaim(slots[1])
+	h.pass(2)
+	h.wantAsked("run 77")
+	h.wantState("rerun")
+	h.wantQuiet()
+}
+
+// Even later, Hakopod has already rerun the first job alone.
+func TestSpotRerunTellsWhenOnlyAnotherJobWasRerun(t *testing.T) {
+	for _, stale := range []bool{false, true} {
+		t.Run(fmt.Sprint("stale ", stale), func(t *testing.T) {
+			h := newRerunHarness(t, 2)
+			slots := h.runners(true)
+			first := h.job(77, slots[0], "completed", "failure")
+			h.job(77, slots[1], "completed", "failure")
+			h.end(77, "failure")
+			h.gh.runs[77].updated = time.Now().Add(-11 * time.Minute)
+			h.reclaim(slots[0])
+			h.age("15 minutes")
+			h.gh.stale = stale
+			h.pass(2)
+			h.wantAsked(jobName(first))
+			h.reclaim(slots[1])
+			h.pass(3)
+			h.wantAsked(jobName(first))
+			h.wantSlot(slots[1], "failed", "reran another lost job of this run")
+			if a := h.alarms("active"); len(a) != 1 || !strings.Contains(a[0].Summary, "reran another lost job") {
+				t.Fatalf("%+v", a)
+			}
+			h.gh.stale = false
+			h.gh.runs[77].attempt = 3
+			h.pass(1)
+			h.wantSlot(slots[1], "already_rerun", "")
+			if len(h.alarms("recovered")) != 1 {
+				t.Fatal("the alarm did not recover")
+			}
+		})
+	}
+}
+
+// A job found after a rerun of all failed jobs was part of it.
+func TestSpotRerunOfAllCoversALateJob(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	h.job(77, h.lose(h.pool, "a", true), "completed", "failure")
+	h.job(77, h.lose(h.pool, "b", true), "completed", "failure")
+	late := store.ActionsSlot{ID: strings.Repeat("c", 32), RunnerID: 900}
+	job := h.job(77, late, "completed", "failure")
+	h.end(77, "failure")
+	h.pass(3)
+	h.wantAsked("run 77")
+	h.lose(h.pool, "c", true)
+	h.webhook("completed", 77, job)
+	h.pass(2)
+	h.wantAsked("run 77")
+	h.wantState("rerun")
+	h.wantQuiet()
+}
+
+// Only GitHub's yes to one job is a reason to give up on the others.
+func TestSpotRerunTriesTheNextJobAfterARefusal(t *testing.T) {
+	off := int64(0)
+	for _, c := range []struct {
+		name   string
+		status int
+		second func(*rerunHarness) store.ActionsPool
+	}{
+		{"another pool", 403, func(h *rerunHarness) store.ActionsPool { return h.addPool("second", func(*spec.Actions) {}) }},
+		{"the same pool", 404, func(h *rerunHarness) store.ActionsPool { return h.pool }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newRerunHarness(t, 1)
+			h.addPool("deploys", func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off })
+			slot, other := h.lose(h.pool, "a", true), h.lose(c.second(h), "b", true)
+			first, second := h.job(77, slot, "completed", "failure"), h.job(77, other, "completed", "failure")
+			h.gh.addJob(h.gh.runs[77], "", "completed", "failure")["labels"] = []string{"deploys"}
+			h.end(77, "failure")
+			h.webhook("completed", 77, first)
+			h.gh.statuses = map[string]int{fmt.Sprintf("/repos/team/repo/actions/jobs/%d/", first["id"]): c.status}
+			h.exec(`UPDATE actions_evictions SET next_check_at=NULL WHERE slot_id=$1`, other.ID)
+			h.s.rerunLostJobs(t.Context()) // refused, and nothing was rerun yet
+			h.wantAsked()
+			if state, reason := h.stateOf(other); state == "failed" {
+				t.Fatal("given up for a rerun that GitHub refused:", reason)
+			}
+			h.webhook("completed", 77, second)
+			h.exec(`UPDATE actions_evictions SET next_check_at=now() WHERE next_check_at IS NULL`)
+			for range 5 {
+				h.now = h.now.Add(20 * time.Minute) // past the budget's pause
+				h.pass(1)
+			}
+			h.wantAsked(jobName(second))
+			h.wantSlot(other, "rerun", "")
+			h.wantSlot(slot, "failed", "") // for its refusal or because the other one was rerun
+			if len(h.alarms("active")) != 1 {
+				t.Fatal("nobody was told about the refused job")
+			}
+		})
+	}
+}
+
+// While an answer is open, no other pool may ask: whose request started the new
+// attempt could not be told.
+func TestSpotRerunAsksForOnePoolAtATime(t *testing.T) {
+	for _, landed := range []bool{false, true} {
+		t.Run(fmt.Sprint("landed ", landed), func(t *testing.T) {
+			off := int64(0)
+			h := newRerunHarness(t, 1)
+			h.addPool("deploys", func(a *spec.Actions) { a.Labels, a.SpotRetries = []string{"deploys"}, &off })
+			slot, other := h.lose(h.pool, "a", true), h.lose(h.addPool("second", func(*spec.Actions) {}), "b", true)
+			first, second := h.job(77, slot, "completed", "failure"), h.job(77, other, "completed", "failure")
+			h.gh.addJob(h.gh.runs[77], "", "completed", "failure")["labels"] = []string{"deploys"}
+			h.end(77, "failure")
+			h.webhook("completed", 77, first)
+			h.webhook("completed", 77, second)
+			h.gh.stale, h.gh.loseAnswer = true, landed
+			if !landed {
+				h.gh.broken = 1
+			}
+			h.pass(3)
+			posts := 0
+			for _, c := range h.gh.calls {
+				if strings.HasPrefix(c, "POST") {
+					posts++
+				}
+			}
+			if posts != 1 {
+				t.Fatal("requests while the first answer is open:", posts)
+			}
+			h.age("3 minutes")
+			h.gh.stale = false
+			h.now = h.now.Add(20 * time.Minute)
+			h.pass(3)
+			if len(h.gh.asked) != 1 {
+				t.Fatal(h.gh.asked)
+			}
+			rerun, left := slot, other
+			if h.gh.asked[0] == jobName(second) {
+				rerun, left = other, slot
+			}
+			h.wantSlot(rerun, "rerun", "")
+			h.wantSlot(left, "failed", "reran another lost job")
+		})
+	}
+}
+
+// GitHub can name the job after Hakopod stopped looking.
+func TestSpotRerunAcceptsALateWebhook(t *testing.T) {
+	for _, c := range []struct {
+		name, state string
+		busy        bool
+		age         string
+		accepted    bool
+	}{
+		{"no job found", "no_job", false, "5 minutes", true},
+		{"could not tell", "unchecked", false, "5 minutes", true},
+		{"seen but not found", "failed", true, "2 hours", true},
+		{"too old", "no_job", false, "25 hours", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newRerunHarness(t, 1)
+			slot := h.lose(h.pool, "a", c.busy)
+			h.age(c.age)
+			h.gh.noRead = c.state == "unchecked"
+			h.pass(2)
+			h.wantSlot(slot, c.state, "")
+			h.gh.noRead, h.now = false, h.now.Add(20*time.Minute)
+			job := h.job(77, slot, "completed", "failure")
+			h.end(77, "failure")
+			h.webhook("completed", 77, job)
+			h.pass(2)
+			if !c.accepted {
+				h.wantAsked()
+				h.wantSlot(slot, c.state, "")
+				return
+			}
+			h.wantAsked(jobName(job))
+			h.wantSlot(slot, "rerun", "")
+			if a := h.alarms("active"); len(a) != 0 {
+				t.Fatalf("%+v", a)
+			}
+		})
+	}
 }
 
 func TestSpotRerunOfAVeryLargeRun(t *testing.T) {
@@ -1194,4 +1460,81 @@ func shortRerunTimes(t *testing.T) {
 	search, group := rerunSearchTime, rerunGroupTime
 	rerunSearchTime, rerunGroupTime = 200*time.Millisecond, 400*time.Millisecond
 	t.Cleanup(func() { rerunSearchTime, rerunGroupTime = search, group })
+}
+
+func TestDecideRerun(t *testing.T) {
+	const pool, other, deploys = "pool", "other", "deploys"
+	at := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	slot := func(c string) string { return strings.Repeat(c, 32) }
+	runner := func(c, service, state string) store.ActionsRunner {
+		return store.ActionsRunner{SlotID: slot(c), ApplicationID: "app", Service: service, State: state, Attached: state != ""}
+	}
+	job := func(id int64, runner, conclusion string, labels ...string) actions.RunJob {
+		return actions.RunJob{ID: id, RunAttempt: 2, RunnerName: runner, Conclusion: conclusion, Labels: labels, StartedAt: at, CompletedAt: at.Add(5 * time.Minute)}
+	}
+	check := job(9, "GitHub Actions 1", "failure", "ubuntu-latest")
+	check.StartedAt = at.Add(6 * time.Minute)
+	earlier := job(8, "", "failure", deploys)
+	earlier.RunAttempt = 1
+	a, b := runner("a", pool, "waiting"), runner("b", pool, "waiting")
+	lostA, lostB := job(1, "hakopod-"+slot("a"), "failure", "ci"), job(2, "hakopod-"+slot("b"), "failure", "ci")
+	for _, c := range []struct {
+		name    string
+		change  func(*rerunFacts)
+		runners []store.ActionsRunner
+		jobs    []actions.RunJob
+		scope   string
+		ask     []int64
+		refused []string
+	}{
+		{"one lost job", nil, []store.ActionsRunner{a}, []actions.RunJob{lostA}, "job", []int64{1}, nil},
+		{"two lost jobs", nil, []store.ActionsRunner{a, b}, []actions.RunJob{lostA, lostB}, "all", []int64{1, 2}, nil},
+		{"two pools", nil, []store.ActionsRunner{a, runner("b", other, "waiting")}, []actions.RunJob{lostA, lostB}, "all", []int64{1, 2}, nil},
+		{"cancelled siblings", nil, []store.ActionsRunner{a}, []actions.RunJob{lostA, job(3, "", "cancelled", "ci")}, "all", []int64{1}, nil},
+		{"cancelled siblings and a final check", nil, []store.ActionsRunner{a}, []actions.RunJob{lostA, job(3, "", "cancelled", "ci"), check}, "all", []int64{1}, nil},
+		{"cancelled siblings of an own failure", nil, []store.ActionsRunner{a}, []actions.RunJob{lostA, job(3, "", "cancelled", "ci"), job(4, "", "failure", "ci")}, "part", []int64{1}, nil},
+		{"a cancelled deploy", nil, []store.ActionsRunner{a}, []actions.RunJob{lostA, job(3, "", "cancelled", deploys)}, "part", []int64{1}, nil},
+		{"a failed deploy", nil, []store.ActionsRunner{a, b}, []actions.RunJob{lostA, lostB, job(3, "", "failure", deploys)}, "job", []int64{1}, nil},
+		{"a deploy of an earlier attempt", func(f *rerunFacts) { f.older = []actions.RunJob{earlier} }, []store.ActionsRunner{a, b}, []actions.RunJob{lostA, lostB}, "job", []int64{1}, nil},
+		{"earlier attempts not all read", func(f *rerunFacts) { f.olderTruncated = true }, []store.ActionsRunner{a, b}, []actions.RunJob{lostA, lostB}, "job", []int64{1}, nil},
+		{"a lost deploy", nil, []store.ActionsRunner{a, runner("b", deploys, "waiting")}, []actions.RunJob{lostA, lostB}, "job", []int64{1}, []string{slot("b")}},
+		{"only a lost deploy", nil, []store.ActionsRunner{runner("b", deploys, "waiting")}, []actions.RunJob{lostB}, "", nil, []string{slot("b")}},
+		{"the other pool's turn", func(f *rerunFacts) { f.service = other }, []store.ActionsRunner{a, runner("b", other, "waiting")}, []actions.RunJob{lostA, lostB, job(3, "", "failure", deploys)}, "job", []int64{2}, nil},
+		{"no job of this pool", func(f *rerunFacts) { f.service = other }, []store.ActionsRunner{a}, []actions.RunJob{lostA}, "", nil, nil},
+		{"after a refusal to the other pool", nil, []store.ActionsRunner{a, runner("b", other, "failed")}, []actions.RunJob{lostA, lostB}, "all", []int64{1}, nil},
+		{"a job without labels", nil, []store.ActionsRunner{a, b}, []actions.RunJob{lostA, lostB, job(3, "", "failure")}, "job", []int64{1}, nil},
+		{"an unknown runner of Hakopod", nil, []store.ActionsRunner{a, b}, []actions.RunJob{lostA, lostB, job(3, "hakopod-"+slot("9"), "failure", "gone")}, "job", []int64{1}, nil},
+		{"a runner of an unknown pool", nil, []store.ActionsRunner{a, b, runner("c", "gone", "")}, []actions.RunJob{lostA, lostB, job(3, "hakopod-"+slot("c"), "failure", "ci")}, "job", []int64{1}, nil},
+		{"too many jobs", func(f *rerunFacts) { f.truncated = true }, []store.ActionsRunner{a, b}, []actions.RunJob{lostA}, "job", []int64{1}, []string{slot("b")}},
+		{"another attempt's interruption", nil, []store.ActionsRunner{{SlotID: slot("a"), ApplicationID: "app", Service: pool, State: "waiting"}}, []actions.RunJob{lostA}, "", nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := rerunFacts{application: "app", service: pool, attempt: 2, jobs: c.jobs, runners: map[string]store.ActionsRunner{}}
+			for _, r := range c.runners {
+				f.runners[r.SlotID] = r
+			}
+			for service, label := range map[string]string{pool: "ci", other: "ci", deploys: deploys} {
+				p := store.ActionsRerunPool{ApplicationID: "app", Service: service, Config: spec.Service{Actions: &spec.Actions{Labels: []string{label}}}}
+				if service == deploys {
+					p.Refusal = "automatic reruns are off for this pool"
+				}
+				f.pools = append(f.pools, p)
+			}
+			if c.change != nil {
+				c.change(&f)
+			}
+			plan := decideRerun(f)
+			var ask []int64
+			for _, v := range plan.jobs {
+				ask = append(ask, v.id)
+			}
+			var refused []string
+			for r := range plan.refused {
+				refused = append(refused, r.SlotID)
+			}
+			if plan.scope != c.scope || !slices.Equal(ask, c.ask) || !slices.Equal(refused, c.refused) {
+				t.Fatalf("scope %q jobs %v refused %v; want %q %v %v", plan.scope, ask, refused, c.scope, c.ask, c.refused)
+			}
+		})
+	}
 }

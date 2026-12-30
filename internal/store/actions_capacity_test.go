@@ -299,10 +299,10 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 		t.Fatal(pending, err)
 	}
 	both := []string{slots[0].ID, slots[1].ID}
-	if ok, err := db.ClaimActionsRerun(ctx, pending[0], both); err != nil || !ok {
+	if ok, err := db.ClaimActionsRerun(ctx, pending[0], both, "all"); err != nil || !ok {
 		t.Fatal("rerun not claimed", ok, err)
 	}
-	if ok, err := db.ClaimActionsRerun(ctx, pending[1], both); err != nil || ok {
+	if ok, err := db.ClaimActionsRerun(ctx, pending[1], both, "all"); err != nil || ok {
 		t.Fatal("attempt claimed twice", ok, err)
 	}
 	if err = db.FinishActionsRerun(ctx, pending[0], true); err != nil {
@@ -325,7 +325,7 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 		if _, err = db.Pool.Exec(ctx, `UPDATE actions_pools SET config=jsonb_set(config,'{actions,spot_retries}',to_jsonb($1::int))`, retries); err != nil {
 			t.Fatal(err)
 		}
-		pools, err := db.ActionsRerunPools(ctx, "team/repo", 9)
+		pools, err := db.ActionsRerunPools(ctx, pending[0])
 		if err != nil || len(pools) != 1 || (pools[0].Refusal == "") != (want == "") || !strings.Contains(pools[0].Refusal, want) {
 			t.Fatal("spot_retries", retries, pools, err)
 		}

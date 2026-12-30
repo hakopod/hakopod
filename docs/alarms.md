@@ -38,7 +38,8 @@ The enabled and email settings of the project or environment do. The incident is
 written in the same transaction as the check's result.
 
 Runner pools on cloud VMs add `actions-job-not-rerun`. It fires when a spot
-interruption stopped a GitHub Actions job and Hakopod could not rerun it. There
+interruption stopped a GitHub Actions job and Hakopod could not rerun it, or reran
+it while other jobs that GitHub had cancelled still need a rerun by hand. There
 is one incident per pool and run attempt, in the pool's project and environment,
 and its text says why and what to do. The job is already lost, so the hold does
 not apply; the enabled and email settings do. It recovers when the run gets a new
