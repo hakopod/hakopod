@@ -212,6 +212,7 @@ func deleteApplicationMetadata(ctx context.Context, tx pgx.Tx, a Application) er
 		`DELETE FROM sandbox_sessions WHERE application_id=$1 AND status='closed' AND NOT cleanup_pending`,
 		`DELETE FROM deployment_events WHERE deployment_id IN (SELECT id FROM deployments WHERE application_id=$1)`,
 		`DELETE FROM deployments WHERE application_id=$1`,
+		`DELETE FROM actions_vm_usage WHERE application_id=$1`,
 		`DELETE FROM applications WHERE id=$1`,
 	} {
 		args := []any{id}
