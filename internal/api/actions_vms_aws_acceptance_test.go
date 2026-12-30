@@ -46,7 +46,7 @@ const stockUbuntu = "resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stab
 type awsRig struct {
 	t            *testing.T
 	s            *Server
-	gh           jitFake
+	runs         *acceptanceRuns
 	cloud        *vmaws.Client
 	view         vm.Provider // what the worker sees; cloud unless an interruption is simulated
 	pool         store.ActionsPool
@@ -92,7 +92,8 @@ func newAWSRig(t *testing.T, c store.ActionsCapacity, retries int64) *awsRig {
 		t.Fatal(err)
 	}
 	fake := &actionsFake{runners: map[int64]actions.Runner{}, pods: map[string]bool{}, configs: map[string]bool{}}
-	gh := jitFake{fake, &[]string{}, new(bool)}
+	runs := &acceptanceRuns{attempt: 1}
+	gh := jitFake{fake, runs}
 	// actionsVMClient stays nil: the worker builds its own vm/aws client.
 	s := &Server{Store: db, actionsTestRuntime: fake, actionsClient: func(string) (runnerProvider, error) { return gh, nil }}
 	s.Auth.EncryptionKey = base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
@@ -101,7 +102,7 @@ func newAWSRig(t *testing.T, c store.ActionsCapacity, retries int64) *awsRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &awsRig{t: t, s: s, gh: gh, cloud: cloud, view: cloud, pool: pools[0], installation: installation, capacity: c.Name, start: time.Now()}
+	r := &awsRig{t: t, s: s, runs: runs, cloud: cloud, view: cloud, pool: pools[0], installation: installation, capacity: c.Name, start: time.Now()}
 	t.Cleanup(r.cleanup)
 	t.Logf("installation %s, capacity %s", installation, c.Name)
 	return r
@@ -445,6 +446,27 @@ func (p *reclaimed) List(ctx context.Context, tags map[string]string) ([]vm.Inst
 	return list, err
 }
 
+// acceptanceRuns plays GitHub's run 77 with one job, which has always ended
+// by the time it is read.
+type acceptanceRuns struct {
+	rerunProvider
+	attempt int64
+	job     actions.RunJob
+	reruns  []int64
+}
+
+func (a *acceptanceRuns) WorkflowRun(context.Context, string, int64) (actions.WorkflowRun, error) {
+	return actions.WorkflowRun{ID: 77, RunAttempt: a.attempt, Status: "completed", Conclusion: "failure"}, nil
+}
+func (a *acceptanceRuns) RunJobs(context.Context, string, int64, int64) ([]actions.RunJob, bool, error) {
+	return []actions.RunJob{a.job}, false, nil
+}
+func (a *acceptanceRuns) RerunJob(_ context.Context, _ string, id int64) error {
+	a.reruns = append(a.reruns, id)
+	a.attempt++
+	return nil
+}
+
 // TestAcceptanceActionsVMSpotInterruption: a real spot interruption marks
 // the slot interrupted, the failed run is rerun once and its next launch is
 // on-demand; a second interruption beyond spot_retries is not rerun. Without
@@ -522,18 +544,20 @@ func TestAcceptanceActionsVMSpotInterruption(t *testing.T) {
 			return slices.ContainsFunc(evictions, func(e store.ActionsEviction) bool { return e.SlotID == slot.ID })
 		})
 		timings["notice_to_interrupted"] = time.Since(notice).Round(time.Second)
+		r.runs.job = actions.RunJob{ID: attempt, RunAttempt: attempt, Status: "completed", Conclusion: "failure", RunnerName: "hakopod-" + slot.ID}
 		body := fmt.Sprintf(`{"action":"completed","workflow_job":{"id":%d,"labels":["hakopod"],"run_id":77,"run_attempt":%d,"conclusion":"failure","runner_name":"hakopod-%s"},"repository":{"full_name":"team/repo"}}`, attempt, attempt, slot.ID)
 		if err := r.s.recordActionsJob(ctx, defaultGitConnection("github"), []byte(body)); err != nil {
 			t.Fatal(err)
 		}
 		r.sweep()
+		r.s.rerunLostJobs(ctx)
 		timings["notice_to_rerun_decided"] = time.Since(notice).Round(time.Second)
 		return slot, timings
 	}
 
 	first, timings := evict(1)
-	if len(*r.gh.reruns) != 1 || (*r.gh.reruns)[0] != "team/repo#77" {
-		t.Fatal("interrupted run not rerun", *r.gh.reruns)
+	if !slices.Equal(r.runs.reruns, []int64{1}) {
+		t.Fatal("interrupted job not rerun", r.runs.reruns)
 	}
 	// The slot that replaced the interrupted one may already be on spot; once
 	// it ends, the next launch spends the rerun's on-demand grant.
@@ -572,15 +596,15 @@ func TestAcceptanceActionsVMSpotInterruption(t *testing.T) {
 	}
 	second, timings := evict(2)
 	t.Logf("TIMINGS second interruption: %v", timings)
-	if len(*r.gh.reruns) != 1 {
-		t.Fatal("rerun beyond spot_retries", *r.gh.reruns)
+	if len(r.runs.reruns) != 1 {
+		t.Fatal("rerun beyond spot_retries", r.runs.reruns)
 	}
 	evictions, err := r.s.Store.ActionsEvictions(ctx, r.pool.ApplicationID, r.pool.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(evictions, func(e store.ActionsEviction) bool { return e.SlotID == second.ID })
-	if i < 0 || evictions[i].RerunAt == nil || !strings.Contains(evictions[i].RerunError, "already used its 1 spot retries") {
+	if i < 0 || evictions[i].State != "failed" || !strings.Contains(evictions[i].RerunError, "already used its 1 automatic reruns") {
 		t.Fatalf("second interruption not refused as over spot_retries: %+v", evictions)
 	}
 }

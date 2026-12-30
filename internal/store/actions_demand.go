@@ -53,14 +53,7 @@ func (s *Store) RecordActionsJobEvent(ctx context.Context, e ActionsJobEvent) er
 		return err
 	}
 	for _, p := range matched {
-		if e.Action == "queued" {
-			// Bounded per pool; GitHub's own 24-hour limit expires the rest.
-			_, err = s.Pool.Exec(ctx, `INSERT INTO actions_demand(application_id,service,job_id) SELECT $1,$2,$3
- WHERE (SELECT count(*) FROM actions_demand WHERE application_id=$1 AND service=$2)<256 ON CONFLICT DO NOTHING`, p.application, p.service, e.JobID)
-		} else {
-			_, err = s.Pool.Exec(ctx, `DELETE FROM actions_demand WHERE application_id=$1 AND service=$2 AND job_id=$3`, p.application, p.service, e.JobID)
-		}
-		if err != nil {
+		if err = s.SetActionsDemand(ctx, p.application, p.service, e.JobID, e.Action == "queued"); err != nil {
 			return err
 		}
 		if _, err = s.Pool.Exec(ctx, `UPDATE actions_pools SET active_at=now(),next_reconcile_at=LEAST(next_reconcile_at,now()) WHERE application_id=$1 AND service=$2`, p.application, p.service); err != nil {
@@ -68,6 +61,20 @@ func (s *Store) RecordActionsJobEvent(ctx context.Context, e ActionsJobEvent) er
 		}
 	}
 	return nil
+}
+
+// SetActionsDemand adds or removes one queued job of a scale-to-zero pool. A
+// new job wakes the pool.
+func (s *Store) SetActionsDemand(ctx context.Context, application, service string, jobID int64, queued bool) error {
+	if !queued {
+		_, err := s.Pool.Exec(ctx, `DELETE FROM actions_demand WHERE application_id=$1 AND service=$2 AND job_id=$3`, application, service, jobID)
+		return err
+	}
+	// Bounded per pool; GitHub's own 24-hour limit expires the rest.
+	_, err := s.Pool.Exec(ctx, `WITH added AS (INSERT INTO actions_demand(application_id,service,job_id) SELECT $1,$2,$3
+ WHERE (SELECT count(*) FROM actions_demand WHERE application_id=$1 AND service=$2)<256 ON CONFLICT DO NOTHING RETURNING 1)
+ UPDATE actions_pools SET active_at=now(),next_reconcile_at=LEAST(next_reconcile_at,now()) WHERE application_id=$1 AND service=$2 AND EXISTS(SELECT 1 FROM added)`, application, service, jobID)
+	return err
 }
 
 // ActionsDemand reports queued jobs for a pool and whether it is still inside

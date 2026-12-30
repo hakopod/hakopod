@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hakopod/hakopod/internal/actions"
 	"github.com/hakopod/hakopod/internal/actions/vm"
 	vmaws "github.com/hakopod/hakopod/internal/actions/vm/aws"
 	vmazure "github.com/hakopod/hakopod/internal/actions/vm/azure"
@@ -422,6 +421,10 @@ func (s *Server) runActionsVMReaper(ctx context.Context) {
 		step, cancel := context.WithTimeout(ctx, 25*time.Second)
 		s.reapActionsVMs(step)
 		cancel()
+		// Reruns have their own time, so a slow cloud cannot starve them.
+		step, cancel = context.WithTimeout(ctx, 25*time.Second)
+		s.rerunLostJobs(step)
+		cancel()
 		select {
 		case <-ctx.Done():
 			return
@@ -430,25 +433,36 @@ func (s *Server) runActionsVMReaper(ctx context.Context) {
 	}
 }
 
+// lockActionsWork lets one replica at a time do a named piece of work. It
+// returns nil when another holds the lock.
+func (s *Server) lockActionsWork(ctx context.Context, name string) func() {
+	conn, err := s.Store.Pool.Acquire(ctx)
+	if err != nil {
+		return nil
+	}
+	var locked bool
+	if err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock(hashtextextended($1,0))", name).Scan(&locked); err != nil || !locked {
+		conn.Release()
+		return nil
+	}
+	return func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		if _, e := conn.Exec(cleanup, "SELECT pg_advisory_unlock(hashtextextended($1,0))", name); e != nil {
+			conn.Conn().Close(cleanup)
+		}
+		conn.Release()
+	}
+}
+
 // One worker at a time sweeps, keeps warm pools and builds images, so
 // replicas do not launch standbys or builders twice.
 func (s *Server) reapActionsVMs(ctx context.Context) {
-	conn, err := s.Store.Pool.Acquire(ctx)
-	if err != nil {
+	unlock := s.lockActionsWork(ctx, "hakopod.actions.vms")
+	if unlock == nil {
 		return
 	}
-	defer conn.Release()
-	var locked bool
-	if err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock(hashtextextended('hakopod.actions.vms',0))").Scan(&locked); err != nil || !locked {
-		return
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
-		defer stop()
-		if _, e := conn.Exec(cleanup, "SELECT pg_advisory_unlock(hashtextextended('hakopod.actions.vms',0))"); e != nil {
-			conn.Conn().Close(cleanup)
-		}
-	}()
+	defer unlock()
 	settings, _, err := s.Store.ActionsCapacitySettings(ctx)
 	if err != nil {
 		return
@@ -474,62 +488,6 @@ func (s *Server) reapActionsVMs(ctx context.Context) {
 			slog.Warn("Actions warm pool could not be kept", "capacity", c.Name, "error", err.Error())
 		}
 	}
-	if err := s.rerunEvictedJobs(ctx); err != nil {
-		slog.Warn("Actions spot reruns could not be checked", "error", err.Error())
-	}
-}
-
-// rerunEvictedJobs asks GitHub to rerun the failed jobs of runs that lost a
-// runner to a spot interruption, at most spot_retries attempts per run. Each
-// rerun grants the pool on-demand launches for the jobs it lost. Outcomes,
-// including a refusal, are kept on the eviction and shown in pool status.
-func (s *Server) rerunEvictedJobs(ctx context.Context) error {
-	pending, err := s.Store.PendingActionsReruns(ctx)
-	if err != nil {
-		return err
-	}
-	for _, e := range pending {
-		p, err := s.Store.ActionsPool(ctx, e.ApplicationID, e.Service)
-		if err != nil {
-			return err
-		}
-		if p == nil || p.Config.Actions == nil {
-			continue
-		}
-		jobs, err := s.Store.ClaimActionsRerun(ctx, e, p.Config.Actions.EffectiveSpotRetries())
-		if err != nil || jobs == 0 {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		failure := ""
-		config := p.Config
-		jobsAccess := *config.Actions
-		jobsAccess.Credential = jobsAccess.EffectiveJobsCredential()
-		config.Actions = &jobsAccess
-		client, err := s.runnerClient(ctx, actionsTarget(*p), config)
-		if err == nil {
-			rerun, ok := client.(interface {
-				RerunFailedJobs(context.Context, string, int64) error
-			})
-			if !ok {
-				return errors.New("the runner provider cannot rerun jobs")
-			}
-			err = rerun.RerunFailedJobs(ctx, e.Repository, e.RunID)
-		}
-		var status *actions.StatusError
-		switch {
-		case errors.As(err, &status) && (status.Status == 403 || status.Status == 404):
-			failure = fmt.Sprintf("GitHub refused the rerun (HTTP %d). Give the pool's jobs credential Actions write permission on %s.", status.Status, e.Repository)
-		case err != nil:
-			failure = "The rerun could not be requested: " + safeActionsError(err)
-		}
-		if err = s.Store.FinishActionsRerun(ctx, e, jobs, failure); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *Server) reapActionsCapacity(ctx context.Context, c store.ActionsCapacity, now time.Time) error {

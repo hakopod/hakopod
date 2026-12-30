@@ -44,11 +44,12 @@ func (s *Server) recordActionsJob(ctx context.Context, connectionID string, body
 		event.Project, event.Environment = c.Project, c.Environment
 	}
 	// GitHub fails a job whose runner vanished. If a spot interruption took
-	// that runner's VM, attach the run so the reaper can rerun it.
+	// that runner's VM, attach the run so it is rerun sooner. Without this
+	// delivery the rerun worker finds the job itself.
 	job := payload.WorkflowJob
-	if slot, ok := strings.CutPrefix(job.RunnerName, "hakopod-"); ok && payload.Action == "completed" && job.Conclusion == "failure" && actionsSlotID.MatchString(slot) {
+	if slot, ok := strings.CutPrefix(job.RunnerName, "hakopod-"); ok && payload.Action == "completed" && (job.Conclusion == "failure" || job.Conclusion == "cancelled") && actionsSlotID.MatchString(slot) {
 		s.recordActionsInterruption(ctx, slot)
-		if err := s.Store.RecordActionsEvictedJob(ctx, slot, payload.Repository.FullName, job.RunID, job.RunAttempt, event.Project, event.Environment); err != nil {
+		if err := s.Store.RecordActionsEvictedJob(ctx, slot, payload.Repository.FullName, job.RunID, job.RunAttempt, job.ID, event.Project, event.Environment); err != nil {
 			return err
 		}
 	}

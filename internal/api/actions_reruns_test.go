@@ -1,0 +1,718 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hakopod/hakopod/internal/actions"
+	"github.com/hakopod/hakopod/internal/store"
+)
+
+// rerunGitHub is the part of the GitHub API that reruns use. A rerun of a run
+// that is still going is refused with the same 403 as a missing permission.
+type rerunGitHub struct {
+	repositories []string
+	runs         map[int64]*rerunRun
+	asked        []string // accepted reruns
+	calls        []string
+	noWrite      bool // no Actions write permission
+	noRead       bool
+	broken       int  // the next reruns answer 502
+	loseAnswer   bool // the next rerun is accepted, but its answer is lost
+	stale        bool // runs still show the attempt before the rerun
+	next         int64
+}
+type rerunRun struct {
+	repository, status, conclusion string
+	attempt                        int64
+	updated                        time.Time
+	jobs                           []map[string]any
+}
+
+func (g *rerunGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host != "api.github.com" {
+		return nil, errors.New("unexpected host")
+	}
+	g.calls = append(g.calls, r.Method+" "+r.URL.Path)
+	status, body := g.answer(r)
+	if status == 0 {
+		return nil, errors.New("connection lost")
+	}
+	data, _ := json.Marshal(body)
+	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(data))), Request: r}, nil
+}
+
+func (g *rerunGitHub) answer(r *http.Request) (int, any) {
+	refused := map[string]string{"message": "provider text that must not be kept"}
+	if g.noRead {
+		return 403, refused
+	}
+	show := func(id int64, run *rerunRun) map[string]any {
+		attempt, status, conclusion := run.attempt, run.status, run.conclusion
+		if g.stale && attempt > 1 {
+			attempt, status, conclusion = attempt-1, "queued", ""
+		}
+		return map[string]any{"id": id, "run_attempt": attempt, "status": status, "conclusion": conclusion, "updated_at": run.updated}
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if parts[0] == "orgs" {
+		out := []any{}
+		for _, name := range g.repositories {
+			out = append(out, map[string]any{"full_name": name, "pushed_at": time.Now()})
+		}
+		return 200, out
+	}
+	repository, parts := parts[1]+"/"+parts[2], parts[4:]
+	if len(parts) == 1 {
+		out := []any{}
+		for id, run := range g.runs {
+			if run.repository == repository && r.URL.Query().Get("page") == "1" {
+				out = append(out, show(id, run))
+			}
+		}
+		return 200, map[string]any{"workflow_runs": out}
+	}
+	id, _ := strconv.ParseInt(parts[1], 10, 64)
+	accept := func(run *rerunRun, name string, again func(map[string]any) bool) (int, any) {
+		if g.noWrite || run.status != "completed" {
+			return 403, refused
+		}
+		if g.broken > 0 {
+			g.broken--
+			return 502, refused
+		}
+		g.asked = append(g.asked, name)
+		run.attempt++
+		run.status, run.conclusion, run.updated = "queued", "", time.Now()
+		for _, j := range slices.Clone(run.jobs) {
+			if j["run_attempt"] == run.attempt-1 && again(j) {
+				g.addJob(run, "", "queued", "")
+			}
+		}
+		if g.loseAnswer {
+			g.loseAnswer = false
+			return 0, nil
+		}
+		return 201, map[string]any{}
+	}
+	if parts[0] == "jobs" {
+		for _, run := range g.runs {
+			for _, j := range run.jobs {
+				if j["id"] == id && run.repository == repository {
+					return accept(run, fmt.Sprintf("job %d", id), func(other map[string]any) bool { return other["id"] == id })
+				}
+			}
+		}
+		return 404, refused
+	}
+	run := g.runs[id]
+	if run == nil || run.repository != repository {
+		return 404, refused
+	}
+	switch {
+	case len(parts) == 2:
+		return 200, show(id, run)
+	case parts[2] == "rerun-failed-jobs":
+		return accept(run, fmt.Sprintf("run %d", id), func(j map[string]any) bool { return j["conclusion"] != "success" })
+	}
+	out := []any{}
+	for _, j := range run.jobs {
+		if parts[2] == "jobs" || fmt.Sprint(j["run_attempt"]) == parts[3] {
+			out = append(out, j)
+		}
+	}
+	return 200, map[string]any{"jobs": out}
+}
+
+func (g *rerunGitHub) addJob(run *rerunRun, runner, status, conclusion string) map[string]any {
+	g.next++
+	j := map[string]any{"id": 1000 + g.next, "run_id": 0, "run_attempt": run.attempt, "status": status, "conclusion": conclusion, "runner_id": 0, "runner_name": runner, "labels": []string{"hakopod"}}
+	run.jobs = append(run.jobs, j)
+	return j
+}
+
+type rerunHarness struct {
+	*testing.T
+	s     *Server
+	f     *actionsFake
+	cloud *vmFake
+	gh    *rerunGitHub
+	pool  store.ActionsPool
+}
+
+func newRerunHarness(t *testing.T, replicas int32) *rerunHarness {
+	s, f, cloud, p := vmHarness(t, replicas)
+	setCapacity(t, s, func(c *store.ActionsCapacity) { c.MaxInstances = 10 })
+	gh := &rerunGitHub{runs: map[int64]*rerunRun{}}
+	old := http.DefaultTransport
+	http.DefaultTransport = gh
+	t.Cleanup(func() { http.DefaultTransport = old })
+	return &rerunHarness{t, s, f, cloud, gh, p}
+}
+
+func (h *rerunHarness) exec(query string, args ...any) {
+	h.Helper()
+	if _, err := h.s.Store.Pool.Exec(context.Background(), query, args...); err != nil {
+		h.Fatal(err)
+	}
+}
+
+func (h *rerunHarness) configure(change func(*store.ActionsPool)) {
+	h.Helper()
+	change(&h.pool)
+	h.exec(`UPDATE actions_pools SET config=$1,removed=$2`, store.JSON(h.pool.Config), h.pool.Removed)
+}
+
+func (h *rerunHarness) reconcile() {
+	h.Helper()
+	for range 4 {
+		_ = h.s.reconcileActionsPool(context.Background(), actionsTarget(h.pool), h.pool)
+	}
+}
+
+// runners starts the pool's runners; busy ones are seen running a job.
+func (h *rerunHarness) runners(busy bool) []store.ActionsSlot {
+	h.Helper()
+	h.reconcile()
+	for _, i := range h.cloud.instances {
+		if i.State == "pending" {
+			i.State = "running"
+		}
+	}
+	for id, r := range h.f.runners {
+		r.Busy = busy
+		h.f.runners[id] = r
+	}
+	h.reconcile()
+	slots, err := h.s.Store.ActionsSlots(context.Background(), h.pool.ApplicationID, h.pool.Service)
+	if err != nil || len(slots) == 0 {
+		h.Fatal(slots, err)
+	}
+	return slots
+}
+
+// job puts a job of a run on a slot's runner.
+func (h *rerunHarness) job(run int64, slot store.ActionsSlot, status, conclusion string) map[string]any {
+	if h.gh.runs[run] == nil {
+		h.gh.runs[run] = &rerunRun{repository: "team/repo", status: "in_progress", attempt: 1, updated: time.Now()}
+	}
+	j := h.gh.addJob(h.gh.runs[run], "hakopod-"+slot.ID, status, conclusion)
+	j["runner_id"] = slot.RunnerID
+	return j
+}
+
+func (h *rerunHarness) end(run int64, conclusion string) {
+	h.gh.runs[run].status, h.gh.runs[run].conclusion, h.gh.runs[run].updated = "completed", conclusion, time.Now()
+}
+
+// reclaim takes the slots' VMs away; the pool records it and cleans up.
+func (h *rerunHarness) reclaim(slots ...store.ActionsSlot) {
+	h.Helper()
+	for _, v := range slots {
+		h.cloud.instances[v.InstanceID].State, h.cloud.instances[v.InstanceID].StateReason = "terminated", "Server.SpotInstanceTermination"
+		delete(h.f.runners, v.RunnerID)
+	}
+	h.reconcile()
+	for _, v := range slots {
+		if left, err := h.s.Store.ActionsSlot(context.Background(), v.ID); err != nil || left != nil {
+			h.Fatal("the reclaimed slot was not cleaned up", err)
+		}
+	}
+}
+
+func (h *rerunHarness) webhook(action string, run int64, job map[string]any) {
+	h.Helper()
+	body := store.JSON(map[string]any{"action": action, "repository": map[string]any{"full_name": h.gh.runs[run].repository}, "workflow_job": map[string]any{
+		"id": job["id"], "labels": job["labels"], "run_id": run, "run_attempt": job["run_attempt"], "conclusion": job["conclusion"], "runner_name": job["runner_name"]}})
+	if err := h.s.recordActionsJob(context.Background(), defaultGitConnection("github"), body); err != nil {
+		h.Fatal(err)
+	}
+}
+
+// pass makes everything due and runs the rerun worker.
+func (h *rerunHarness) pass(times int) {
+	h.Helper()
+	for range times {
+		h.exec(`UPDATE actions_evictions SET next_check_at=now() WHERE next_check_at IS NOT NULL`)
+		h.s.rerunLostJobs(context.Background())
+	}
+}
+
+func (h *rerunHarness) age(by string) {
+	h.Helper()
+	h.exec(`UPDATE actions_evictions SET evicted_at=evicted_at-$1::interval,slot_created_at=slot_created_at-$1::interval,requested_at=requested_at-$1::interval`, by)
+}
+
+func (h *rerunHarness) wantAsked(want ...string) {
+	h.Helper()
+	if !slices.Equal(h.gh.asked, want) {
+		h.Fatalf("reruns %v, want %v; calls %v", h.gh.asked, want, h.gh.calls)
+	}
+}
+
+func (h *rerunHarness) wantState(want string) store.ActionsEviction {
+	h.Helper()
+	evictions, err := h.s.Store.ActionsEvictions(context.Background(), h.pool.ApplicationID, h.pool.Service)
+	if err != nil || len(evictions) == 0 {
+		h.Fatal(evictions, err)
+	}
+	for _, e := range evictions {
+		if e.State != want {
+			h.Fatalf("state %q (%s), want %q", e.State, e.RerunError, want)
+		}
+	}
+	return evictions[0]
+}
+
+func (h *rerunHarness) alarms(status string) []store.Alarm {
+	h.Helper()
+	list, err := h.s.Store.Alarms(context.Background(), store.Principal{ID: "root", Admin: true, Permissions: []string{"admin"}}, store.AlarmScope{}, status, "", 50)
+	if err != nil {
+		h.Fatal(err)
+	}
+	return list.Items
+}
+
+func (h *rerunHarness) wantQuiet() {
+	h.Helper()
+	if a := h.alarms(""); len(a) != 0 {
+		h.Fatalf("unexpected alarm: %+v", a)
+	}
+}
+
+func TestSpotRerunWithoutWebhook(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	job := h.job(77, slot, "completed", "failure")
+	h.job(78, store.ActionsSlot{ID: strings.Repeat("a", 32)}, "completed", "failure") // another pool's failure
+	h.end(77, "failure")
+	h.end(78, "failure")
+	h.reclaim(slot)
+	h.pass(3)
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+	if e := h.wantState("rerun"); e.RunID != 77 || e.RunAttempt != 1 || e.RerunAt == nil {
+		t.Fatalf("%+v", e)
+	}
+	h.wantQuiet()
+	// The replacement already started on spot; the next launch is on-demand.
+	launches := len(h.cloud.launches)
+	for _, i := range h.cloud.instances {
+		i.State = "terminated"
+	}
+	h.reconcile()
+	if len(h.cloud.launches) != launches+1 || h.cloud.launches[launches].Spot {
+		t.Fatal("the rerun did not get an on-demand launch")
+	}
+}
+
+func TestSpotRerunWithoutWebhookInOrganizationPool(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	h.configure(func(p *store.ActionsPool) {
+		p.Config.Actions.Repository, p.Config.Actions.Organization = "", "team"
+	})
+	slot := h.runners(true)[0]
+	for n := range 12 {
+		h.gh.repositories = append(h.gh.repositories, fmt.Sprintf("team/other-%d", n))
+		h.gh.runs[int64(100+n)] = &rerunRun{repository: fmt.Sprintf("team/other-%d", n), status: "completed", conclusion: "failure", attempt: 1, updated: time.Now()}
+	}
+	h.gh.repositories = append(h.gh.repositories, "team/repo", "elsewhere/repo")
+	job := h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	before := len(h.gh.calls)
+	h.pass(1)
+	if made := len(h.gh.calls) - before; made > rerunSearchCalls {
+		t.Fatal("one pass made too many requests", made)
+	}
+	h.wantState("searching")
+	h.pass(5) // the search continues where it stopped
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+	h.wantState("rerun")
+	if slices.ContainsFunc(h.gh.calls, func(c string) bool { return strings.Contains(c, "elsewhere") }) {
+		t.Fatal("searched a repository outside the organization")
+	}
+}
+
+func TestSpotRerunWebhookBeforeReclaimIsKnown(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	job := h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.webhook("completed", 77, job) // the cloud still shows the VM running
+	h.pass(1)
+	h.wantAsked()
+	h.reclaim(slot)
+	h.pass(3)
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+	h.wantState("rerun")
+}
+
+func TestSpotRerunWaitsForTheRun(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	job := h.job(77, slot, "completed", "failure") // a sibling job still runs
+	h.reclaim(slot)
+	h.webhook("completed", 77, job)
+	h.pass(4)
+	h.wantAsked()
+	h.wantState("waiting")
+	h.end(77, "failure")
+	h.gh.stale = true // right after the rerun GitHub still shows the old attempt
+	h.pass(4)
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+	h.wantState("rerun")
+	h.wantQuiet()
+	if slices.Contains(h.gh.calls[:len(h.gh.calls)-1], "POST /repos/team/repo/actions/runs/77/rerun-failed-jobs") {
+		t.Fatal("asked while the run was going")
+	}
+}
+
+func TestSpotRerunRefusedRaisesAlarm(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	h.gh.noWrite = true
+	h.pass(6)
+	h.wantAsked()
+	e := h.wantState("failed")
+	if !strings.Contains(e.RerunError, "HTTP 403") || !strings.Contains(e.RerunError, "Actions read and write permission on team/repo") || strings.Contains(e.RerunError, "provider text") {
+		t.Fatal(e.RerunError)
+	}
+	posts := 0
+	for _, c := range h.gh.calls {
+		if strings.HasPrefix(c, "POST") {
+			posts++
+		}
+	}
+	if posts != rerunRefusalLimit {
+		t.Fatal("a refusal is final after a second look", posts)
+	}
+	active := h.alarms("active")
+	if len(active) != 1 || !strings.Contains(active[0].Summary, "team/repo run 77") || !strings.Contains(active[0].Summary, "permission") ||
+		active[0].Project != "tenant-a" || active[0].Environment != "production" || active[0].Service != "runner" || active[0].ObservationStatus != "unhealthy" {
+		t.Fatalf("%+v", active)
+	}
+	// The alarm follows the pool's scope, and is no incident for agent policies.
+	reader := store.Principal{ID: "reader", Permissions: []string{"deployments:read"}, IdentityPermissions: []string{"deployments:read"}, Project: "tenant-b"}
+	if list, err := h.s.Store.Alarms(t.Context(), reader, store.AlarmScope{}, "", "", 50); err != nil || len(list.Items) != 0 {
+		t.Fatal("another project sees the alarm", list, err)
+	}
+	reader.Project = "tenant-a"
+	if list, err := h.s.Store.Alarms(t.Context(), reader, store.AlarmScope{}, "", "", 50); err != nil || len(list.Items) != 1 {
+		t.Fatal("the pool's project does not see the alarm", list, err)
+	}
+	if _, incident, err := h.s.Store.AgentAccessContext(t.Context(), "root", "tenant-a", "production"); err != nil || incident {
+		t.Fatal("a lost job opened the incident exception", err)
+	}
+	// Somebody fixes it by rerunning the job.
+	h.gh.runs[77].attempt = 2
+	h.pass(1)
+	h.wantState("already_rerun")
+	if a := h.alarms("recovered"); len(a) != 1 || a[0].Summary != "The run was rerun." || a[0].ObservationStatus != "healthy" {
+		t.Fatalf("%+v", a)
+	}
+	h.wantAsked()
+}
+
+func TestSpotRerunAlarmEndsAfterAWeek(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	h.gh.noWrite = true
+	h.pass(4)
+	if len(h.alarms("active")) != 1 {
+		t.Fatal("no alarm")
+	}
+	h.exec(`UPDATE actions_evictions SET alarm_until=now(),rerun_at=now()-interval '8 days'`)
+	h.pass(2)
+	if a := h.alarms("active"); len(a) != 0 {
+		t.Fatalf("%+v", a)
+	}
+	if a := h.alarms("recovered"); len(a) != 1 || a[0].ObservationStatus != "unknown" {
+		t.Fatalf("%+v", a)
+	}
+}
+
+func TestSpotRerunTransientErrorThenSuccess(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	job := h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	h.gh.broken = 1
+	h.pass(2)
+	h.wantAsked()
+	h.wantState("waiting")
+	h.age("3 minutes") // the claim of an unanswered request is over
+	h.pass(1)
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+	h.wantState("rerun")
+	h.wantQuiet()
+}
+
+func TestSpotRerunGivesUpWithAnAlarm(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	h.gh.broken = 100
+	for range rerunFailureLimit + 2 {
+		h.pass(1)
+		h.exec(`UPDATE actions_evictions SET requested_at=requested_at-interval '3 minutes'`)
+	}
+	h.wantState("failed")
+	if len(h.alarms("active")) != 1 {
+		t.Fatal("nobody was told")
+	}
+}
+
+// The process stops, or the connection breaks, between the claim and GitHub's
+// answer. Neither may lose the rerun or cause a second one.
+func TestSpotRerunSurvivesALostAnswer(t *testing.T) {
+	for name, landed := range map[string]bool{"request arrived": true, "request never sent": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newRerunHarness(t, 1)
+			slot := h.runners(true)[0]
+			job := h.job(77, slot, "completed", "failure")
+			h.end(77, "failure")
+			h.reclaim(slot)
+			want := fmt.Sprintf("job %d", job["id"])
+			if landed {
+				h.gh.loseAnswer = true
+				h.pass(2)
+			} else {
+				h.pass(0)
+				h.webhook("completed", 77, job)
+				h.exec(`UPDATE actions_evictions SET requested_at=now()`)
+				h.pass(2)
+				h.wantAsked() // too early to tell
+				h.age("3 minutes")
+			}
+			h.pass(3)
+			h.wantAsked(want)
+			h.wantState("rerun")
+			var grants int
+			if err := h.s.Store.Pool.QueryRow(t.Context(), `SELECT on_demand_launches FROM actions_pools`).Scan(&grants); err != nil || grants != 1 {
+				t.Fatal("on-demand grant", grants, err)
+			}
+		})
+	}
+}
+
+func TestSpotRerunLeavesOtherRunsAlone(t *testing.T) {
+	for _, c := range []struct {
+		name, state string
+		busy        bool
+		prepare     func(*rerunHarness, store.ActionsSlot)
+	}{
+		{"rerun by a person", "already_rerun", true, func(h *rerunHarness, v store.ActionsSlot) {
+			h.job(77, v, "completed", "failure")
+			h.gh.runs[77].attempt = 2
+			h.gh.addJob(h.gh.runs[77], "", "queued", "")
+		}},
+		{"run cancelled by a person", "cancelled", true, func(h *rerunHarness, v store.ActionsSlot) {
+			h.job(77, v, "completed", "cancelled")
+			h.end(77, "cancelled")
+		}},
+		{"job finished in time", "finished", true, func(h *rerunHarness, v store.ActionsSlot) {
+			h.job(77, v, "completed", "success")
+			h.gh.addJob(h.gh.runs[77], "GitHub Actions 1", "completed", "failure")
+			h.end(77, "failure")
+		}},
+		{"idle runner", "no_job", false, func(h *rerunHarness, v store.ActionsSlot) {
+			h.job(77, store.ActionsSlot{ID: strings.Repeat("b", 32)}, "completed", "failure")
+			h.end(77, "failure")
+		}},
+		{"idle runner without read permission", "unchecked", false, func(h *rerunHarness, v store.ActionsSlot) { h.gh.noRead = true }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newRerunHarness(t, 1)
+			slot := h.runners(c.busy)[0]
+			c.prepare(h, slot)
+			h.reclaim(slot)
+			h.age("5 minutes")
+			h.pass(4)
+			h.wantAsked()
+			h.wantState(c.state)
+			h.wantQuiet()
+			before := len(h.gh.calls)
+			h.pass(2)
+			if len(h.gh.calls) != before {
+				t.Fatal("kept asking GitHub", h.gh.calls[before:])
+			}
+		})
+	}
+}
+
+// A job cancelled on its own, in a run nobody cancelled, was lost.
+func TestSpotRerunOfACancelledJob(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	job := h.job(77, slot, "completed", "cancelled")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	h.webhook("completed", 77, job)
+	h.pass(1)
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+}
+
+// The runner's VM was not reclaimed, so the job failed on its own.
+func TestSpotRerunIgnoresAFailureOfTheJob(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	job := h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.cloud.instances[slot.InstanceID].State = "terminated"
+	delete(h.f.runners, slot.RunnerID)
+	h.webhook("completed", 77, job)
+	h.reconcile()
+	h.pass(3)
+	h.wantAsked()
+	h.wantQuiet()
+	if e, err := h.s.Store.ActionsEvictions(t.Context(), h.pool.ApplicationID, h.pool.Service); err != nil || len(e) != 0 {
+		t.Fatal(e, err)
+	}
+}
+
+func TestSpotRerunOfTwoJobsInOneRun(t *testing.T) {
+	h := newRerunHarness(t, 2)
+	slots := h.runners(true)
+	if len(slots) != 2 {
+		t.Fatal(slots)
+	}
+	first := h.job(77, slots[0], "completed", "failure")
+	h.job(77, slots[1], "completed", "failure")
+	h.end(77, "failure")
+	// The second VM's reclaim is not known yet: a rerun of only the first
+	// job would shut the second one out.
+	h.cloud.instances[slots[0].InstanceID].State, h.cloud.instances[slots[0].InstanceID].StateReason = "terminated", "Server.SpotInstanceTermination"
+	h.webhook("completed", 77, first)
+	h.pass(2)
+	h.wantAsked()
+	h.reclaim(slots...)
+	h.pass(2)
+	h.wantAsked("run 77")
+	h.wantState("rerun")
+	var grants int
+	if err := h.s.Store.Pool.QueryRow(t.Context(), `SELECT on_demand_launches FROM actions_pools`).Scan(&grants); err != nil || grants != 2 {
+		t.Fatal("one on-demand launch per lost job", grants, err)
+	}
+}
+
+func TestSpotRerunStopsAtSpotRetries(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	one := int64(1)
+	h.configure(func(p *store.ActionsPool) { p.Config.Actions.SpotRetries = &one })
+	for attempt := range 2 {
+		slot := h.runners(true)[0]
+		job := h.job(77, slot, "completed", "failure")
+		h.end(77, "failure")
+		h.reclaim(slot)
+		h.webhook("completed", 77, job)
+		h.pass(3)
+		if len(h.gh.asked) != 1 {
+			t.Fatal("attempt", attempt+1, h.gh.asked)
+		}
+	}
+	active := h.alarms("active")
+	if len(active) != 1 || !strings.Contains(active[0].Summary, "already used its 1 automatic reruns") {
+		t.Fatalf("%+v", active)
+	}
+}
+
+func TestSpotRerunTellsWhenTheJobIsNotFound(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	h.reclaim(slot)
+	h.pass(2)
+	h.wantState("searching")
+	h.wantQuiet()
+	h.age("2 hours")
+	h.pass(1)
+	h.wantState("failed")
+	if a := h.alarms("active"); len(a) != 1 || !strings.Contains(a[0].Summary, "could not find the job") || !strings.Contains(a[0].Summary, "team/repo") {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// Without a webhook nothing tells a scale-to-zero pool that the rerun is queued.
+func TestSpotRerunStartsARunnerInAScaleToZeroPool(t *testing.T) {
+	h := newRerunHarness(t, 1)
+	slot := h.runners(true)[0]
+	h.configure(func(p *store.ActionsPool) { p.Config.Actions.IdleSeconds = 60 })
+	job := h.job(77, slot, "completed", "failure")
+	h.end(77, "failure")
+	h.reclaim(slot)
+	h.exec(`UPDATE actions_pools SET active_at=now()-interval '1 hour'`)
+	launches := len(h.cloud.launches)
+	h.reconcile()
+	if len(h.cloud.launches) != launches {
+		t.Fatal("an idle pool started a runner")
+	}
+	h.pass(3)
+	h.wantAsked(fmt.Sprintf("job %d", job["id"]))
+	h.reconcile()
+	if len(h.cloud.launches) != launches+1 || h.cloud.launches[launches].Spot {
+		t.Fatal("the rerun got no on-demand runner", len(h.cloud.launches)-launches)
+	}
+	// Once the job runs, it is no longer demand; the pool can go to zero.
+	jobs := h.gh.runs[77].jobs
+	jobs[len(jobs)-1]["status"] = "in_progress"
+	h.gh.runs[77].status = "in_progress"
+	h.pass(1)
+	var demand int
+	if err := h.s.Store.Pool.QueryRow(t.Context(), `SELECT count(*) FROM actions_demand`).Scan(&demand); err != nil || demand != 0 {
+		t.Fatal(demand, err)
+	}
+	h.end(77, "success")
+	h.pass(1)
+	before := len(h.gh.calls)
+	h.pass(1)
+	if len(h.gh.calls) != before {
+		t.Fatal("kept following a finished rerun")
+	}
+}
+
+// A pause that another request with the same credential caused is not GitHub's
+// answer to this one, and a rate limit is not a missing permission.
+func TestSpotRerunRefusalIsGitHubsOwnAnswer(t *testing.T) {
+	budget := actions.NewRequestBudget(nil)
+	client, err := actions.NewWithBudget("control-plane-fixture-only", &budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := http.Header{"Retry-After": {"60"}}
+	old := http.DefaultTransport
+	http.DefaultTransport = actionsTestTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 403, Header: header, Body: io.NopCloser(strings.NewReader("{}")), Request: r}, nil
+	})
+	defer func() { http.DefaultTransport = old }()
+	ask := func() (bool, error) {
+		return askGitHub(t.Context(), func(ctx context.Context) error { return client.RerunFailedJobs(ctx, "team/repo", 1) })
+	}
+	if asked, err := ask(); !asked || err == nil || rerunRefusal(err) != 0 {
+		t.Fatal("a rate limit reads as a refusal", asked, err)
+	}
+	if asked, err := ask(); asked || err == nil || rerunRefusal(err) != 0 {
+		t.Fatal("a paused credential reads as a refusal", asked, err)
+	}
+	header = http.Header{}
+	budget = actions.NewRequestBudget(nil)
+	if asked, err := ask(); !asked || rerunRefusal(err) != 403 {
+		t.Fatal("a refusal is not recognised", asked, err)
+	}
+}

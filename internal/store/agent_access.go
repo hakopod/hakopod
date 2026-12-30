@@ -415,7 +415,9 @@ func (s *Store) AgentAccessContext(ctx context.Context, identityID, project, env
 		return teams, false, err
 	}
 	var active bool
-	err = s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM alarm_incidents WHERE status='active' AND project=$1 AND (environment=$2 OR environment='') LIMIT 1)", project, environment).Scan(&active)
+	// A lost CI job is no incident: its alarm can stay for days and must not
+	// open a policy's incident exception.
+	err = s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM alarm_incidents WHERE status='active' AND rule<>$3 AND project=$1 AND (environment=$2 OR environment='') LIMIT 1)", project, environment, actionsRerunRule).Scan(&active)
 	return teams, active, err
 }
 
