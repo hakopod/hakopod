@@ -173,7 +173,7 @@ func TestNewerWorkflowRun(t *testing.T) {
 	}
 	// Runs of one commit are the same work only for events without inputs.
 	for event, newer := range map[string]bool{"push": false, "pull_request": false, "pull_request_target": false, "merge_group": false, "schedule": false,
-		"workflow_dispatch": true, "repository_dispatch": true, "workflow_run": true, "release": true} {
+		"workflow_dispatch": true, "repository_dispatch": true, "pull_request_review": true, "pull_request_review_comment": true, "workflow_run": true, "release": true} {
 		old, later := run, run
 		old.Event, later.Event, later.ID, later.RunNumber = event, event, 2, 6
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
