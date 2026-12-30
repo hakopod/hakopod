@@ -206,9 +206,11 @@ During review, save an application-scoped fine-grained GitHub token with
    **Self-hosted runners: read and write** organization permission, or
    **Administration: read and write** for a repository pool. Both scopes also
    need **Actions: Read-only** under repository permissions for job steps and
-   completed logs. Give the token access to every repository whose jobs the pool
-   will run, including private repositories. Do not put the token itself in TOML
-   or Git.
+   completed logs. A pool on spot VMs needs **Actions: Read and write** instead,
+   because Hakopod reruns the jobs that an interruption stops. If the pool has a
+   separate `jobs_credential`, that one needs it. Give the token access to every
+   repository whose jobs the pool will run, including private repositories. Do not
+   put the token itself in TOML or Git.
 The service page shows GitHub-observed runner
    state and the time of its last observation.
 
@@ -767,20 +769,35 @@ has to do anything, and it works the same on AWS, Google Cloud and Azure.
    [Scale to zero](#scale-to-zero) names it right away if it is set up. It is
    optional: without a delivery, Hakopod looks through the workflow runs of the
    pool's repository for a job that ran on exactly this runner. For an
-   organization pool it looks through the 30 most recently pushed repositories.
+   organization pool it looks through the 30 most recently pushed repositories
+   that had a push in the last 30 days.
    The first look is 1 to 3 minutes after the interruption.
 2. **Wait for the run.** GitHub refuses a rerun while any job of the run is
    queued or in progress. Hakopod reads the run about every 30 seconds at first
    and every 5 minutes later, for up to 24 hours. Pool status says **Waiting for the
    run to finish**.
-3. **Rerun.** One lost job is rerun alone, together with the jobs that depend on
-   it. If the run lost several jobs, Hakopod reruns all its failed jobs in one
-   request, because GitHub refuses a second single-job rerun once the first has
-   started. That request also repeats jobs of the run that failed by themselves.
+3. **Check for newer work.** A rerun joins its concurrency group again, so it
+   could cancel a newer run or put an old deploy over a newer one. If a newer run
+   of the same workflow, branch and event exists for another commit, Hakopod does
+   not rerun. For pull requests the old commit no longer matters and pool status
+   says so. For other events an alarm asks a person to decide.
+4. **Rerun.** One lost job is rerun alone, together with the jobs that depend on
+   it. Hakopod uses GitHub's **Re-run failed jobs** instead when the run lost
+   several jobs, because GitHub refuses a second single-job rerun once the first
+   has started, or when GitHub cancelled other jobs and none failed by itself. That
+   is what a `fail-fast` matrix does to the healthy jobs beside a lost one.
 
 Hakopod uses the pool's `jobs_credential` (or `credential`). It needs **Actions
 read and write** permission on the repository, and must be able to list the
 repositories of an organization pool.
+
+**Re-run failed jobs does not know pools.** It repeats every failed and cancelled
+job of the run, whichever runners they use. Hakopod does not use it when one of
+those jobs belongs to a pool with `spot_retries = 0`, to runner pods, or to a pool
+that has used its reruns for this run. It then reruns one lost job alone and
+raises an alarm for the other lost ones; cancelled jobs stay cancelled. A job
+without a known runner counts for every pool that has its labels. Jobs outside
+Hakopod's pools, for example on GitHub's own runners, are repeated.
 
 Not every interrupted runner leads to a rerun. Hakopod leaves the run alone when
 the runner was idle, the job finished in time, a person cancelled the run, or
@@ -788,7 +805,12 @@ the run already has a newer attempt. Jobs that failed on a VM that was not
 reclaimed never start a rerun.
 
 - `spot_retries` limits automatic reruns per workflow run. Put jobs that must
-  not run twice, such as deploys, in a pool with `spot_retries = 0` or on pods.
+  not run twice, such as deploys, in a pool of their own labels with
+  `spot_retries = 0`, or on pods. One exception remains: rerunning a job also
+  runs the jobs that depend on it, on any pool. A deploy that `needs` a lost test
+  job starts once the test passes. If such a job has `if: always()` and already
+  ran, it runs a second time. GitHub's API does not show these dependencies, so
+  Hakopod cannot check them.
 - Each rerun lets the pool's next launches use on-demand capacity, one per lost
   job. A runner that is already idle may still pick the rerun up on spot. A
   scale-to-zero pool starts the runners its rerun needs, with or without the
@@ -803,19 +825,40 @@ other alarms use. The reasons are:
 
 - GitHub refused the rerun or hid the run from the credential.
 - The run used all its `spot_retries`, or `spot_retries` is 0.
+- A newer run of the workflow exists and the event is not a pull request.
+- The run lost several jobs, but Hakopod could rerun only one of them.
 - The job was running but was not found within the limits below.
 - GitHub gave no usable answer for about 3 hours, or the run did not end within
   24 hours.
 
 A rate limit, a server error or a network failure is retried and is not a
 refusal. The alarm recovers when the run gets a new attempt, for example because
-you rerun it in GitHub; Hakopod looks every 30 minutes. It ends after 7 days
-otherwise. A successful automatic rerun raises no alarm and stays in pool status.
+you rerun it in GitHub; Hakopod looks every 30 minutes. Its own rerun of another
+job does not count. The alarm ends after 7 days otherwise. A successful automatic
+rerun raises no alarm and stays in pool status.
 
 Limits:
 
 - A search covers runs created up to 7 days before the interruption: 500 runs
-  of a repository, or 100 runs of each organization repository.
+  of a repository, or 100 runs of each organization repository. It ends after 3
+  hours. In an organization it also ends after two repositories in a row that
+  GitHub refuses to show (HTTP 403), because each refusal pauses the credential
+  for the pool's runners too.
+- Hakopod reads at most 500 jobs of a run. A lost job beyond that raises an alarm
+  if Hakopod knows that a job was running, and in a run that large only one lost
+  job is rerun, alone.
+- If no job was seen on the runner and some repositories, runs or jobs were left
+  out, pool status says **Not checked** instead of **No job was running**. That
+  includes organization repositories without a push in the last 30 days.
+- GitHub's API also says "cancelled" for a job that ran into `timeout-minutes`, so
+  such a job can be repeated with the cancelled ones.
+- A job that only reports the result of others, such as a final check with
+  `if: always()`, counts as a job that failed by itself. In such a run only the
+  lost job is rerun, and the jobs that `fail-fast` cancelled stay cancelled.
+- A newer run is recognized by its branch. Two tags are two branches to GitHub, so
+  a newer tag does not stop the rerun of an older one.
+- If you remove the pool while a rerun is still waiting, Hakopod stops checking
+  the run. Pool status is gone with the pool, and no alarm is raised.
 - GitHub does not say why a job failed. A job that fails by itself on a VM that
   the cloud reclaims moments later counts as lost.
 - If the run got a new attempt before Hakopod asked, Hakopod does not check that

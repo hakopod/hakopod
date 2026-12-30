@@ -22,7 +22,8 @@ with 30-day/1,000-job retention per pool. Every request checks application scope
 log bodies require logs:read. Provider requests use the control-plane credential
 and validate repository, run attempt and exact recorded runner identity before
 fetching logs. Organization membership alone is not sufficient authorization.
-GitHub Actions read permission is needed in addition to runner management.
+GitHub Actions read permission is needed in addition to runner management. Pools
+on spot VMs need read and write, to rerun interrupted jobs.
 
 Completed-log downloads follow only GitHub's HTTPS blob-storage redirect, without
 forwarding Authorization or accepting another redirect. Bodies and deadlines are

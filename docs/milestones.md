@@ -14,11 +14,14 @@ no longer required. A job that could not be rerun raises an alarm. See
 Verified with real PostgreSQL and a fake GitHub API behind the real client: pools
 with and without the webhook, repository and organization pools, waiting,
 refusals, retries, a restart around the request, scale to zero, alarms, and the
-upgrade of old records.
+upgrade of old records. The fake has the real request budget, latency and pages.
+With it: a slow search, pools that opted out, cancelled matrix jobs, newer runs of
+the same workflow, and runs with more than 500 jobs.
 
 Not verified: an actual spot interruption followed by a rerun, any request to the
-real GitHub API, delivery of the alarm by email or Slack, and the dashboard text
-in a browser.
+real GitHub API, that GitHub's rerun of failed jobs also repeats cancelled ones
+(published by others, see the [design](managed-actions-spot-vms-design.md)),
+delivery of the alarm by email or Slack, and the dashboard text in a browser.
 
 ## Site checks and status pages — 2026-12-30
 
