@@ -171,6 +171,21 @@ func TestNewerWorkflowRun(t *testing.T) {
 			}
 		})
 	}
+	// Runs of one commit are the same work only for events without inputs.
+	for event, newer := range map[string]bool{"push": false, "pull_request": false, "pull_request_target": false, "merge_group": false, "schedule": false,
+		"workflow_dispatch": true, "repository_dispatch": true, "workflow_run": true, "release": true} {
+		old, later := run, run
+		old.Event, later.Event, later.ID, later.RunNumber = event, event, 2, 6
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"workflow_runs": []WorkflowRun{later, old}})
+		}))
+		c, _ := New("github_fixture_private_credential")
+		c.base = server.URL
+		if got, err := c.NewerWorkflowRun(context.Background(), "team/repo", old); err != nil || got != newer {
+			t.Error("a later", event, "run of the same commit reads as newer:", got, err)
+		}
+		server.Close()
+	}
 	c, _ := New("github_fixture_private_credential")
 	if _, err := c.NewerWorkflowRun(context.Background(), "team/repo", WorkflowRun{ID: 1}); err == nil {
 		t.Fatal("an unknown workflow reads as not newer")

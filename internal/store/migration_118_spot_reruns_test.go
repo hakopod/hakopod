@@ -13,9 +13,9 @@ func TestMigration118LeavesOldInterruptionsAlone(t *testing.T) {
 	// Recreate the version-117 boundary, then run the embedded migration again.
 	for _, statement := range []string{
 		"DROP INDEX actions_evictions_due", "DROP INDEX actions_evictions_alarm",
-		"ALTER TABLE actions_evictions DROP COLUMN state,DROP COLUMN target,DROP COLUMN runner_id,DROP COLUMN slot_created_at,DROP COLUMN job_seen,DROP COLUMN job_id,DROP COLUMN requested_at,DROP COLUMN refusals,DROP COLUMN failures,DROP COLUMN next_check_at,DROP COLUMN alarm_until",
+		"ALTER TABLE actions_evictions DROP COLUMN state,DROP COLUMN target,DROP COLUMN runner_id,DROP COLUMN slot_created_at,DROP COLUMN job_seen,DROP COLUMN job_id,DROP COLUMN requested_at,DROP COLUMN rerun_scope,DROP COLUMN refusals,DROP COLUMN failures,DROP COLUMN next_check_at,DROP COLUMN alarm_until",
 		"ALTER TABLE actions_slots DROP COLUMN job_seen",
-		"ALTER TABLE actions_pools DROP COLUMN rerun_search",
+		"ALTER TABLE actions_pools DROP COLUMN rerun_search,DROP COLUMN accepted_target",
 		"ALTER TABLE actions_demand DROP COLUMN rerun",
 		"CREATE INDEX actions_evictions_pending ON actions_evictions(evicted_at) WHERE run_id>0 AND rerun_at IS NULL",
 		"DELETE FROM schema_migrations WHERE version=118",
@@ -45,11 +45,16 @@ func TestMigration118LeavesOldInterruptionsAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Pool.Exec(ctx, `UPDATE actions_slots SET phase='busy' WHERE id=$1`, slot.ID); err != nil {
+	if _, err := db.Pool.Exec(ctx, `UPDATE actions_slots SET phase='busy',runner_id=7,config=jsonb_set(config,'{actions,repository}','"team/repo"') WHERE id=$1`, slot.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
+	}
+	// A runner that GitHub accepted before the upgrade still proves the pool.
+	var accepted string
+	if err := db.Pool.QueryRow(ctx, `SELECT accepted_target FROM actions_pools WHERE service=$1`, pool.Service).Scan(&accepted); err != nil || accepted != "team/repo" {
+		t.Fatal("accepted target", accepted, err)
 	}
 	evictions, err := db.ActionsEvictions(ctx, pool.ApplicationID, pool.Service)
 	if err != nil || len(evictions) != len(old) {

@@ -7155,7 +7155,7 @@ export interface components {
             run_id?: number;
             run_attempt?: number;
             /**
-             * @description searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod reran it. already_rerun: somebody else did. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. superseded: a newer run of the same workflow exists for another commit of the pull request. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field.
+             * @description searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod started a rerun with it; with rerun_error, cancelled jobs of the run still need one and an alarm is raised. already_rerun: somebody else reran the run. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. superseded: a newer run of the same workflow exists for the pull request. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field.
              * @enum {string}
              */
             rerun_state: "searching" | "waiting" | "rerun" | "already_rerun" | "no_job" | "finished" | "cancelled" | "superseded" | "failed" | "unchecked";
@@ -7164,7 +7164,7 @@ export interface components {
              * @description When Hakopod asked GitHub for the rerun, or gave up.
              */
             rerun_at?: string;
-            /** @description Why the job was not rerun and how to fix it, for example a jobs credential without Actions write permission. */
+            /** @description Why the job was not rerun, or what the run still needs, and what to do about it. */
             rerun_error?: string;
         };
         ActionsCapacity: {
