@@ -138,6 +138,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       case '/api/alarms': data = { items: [], next_cursor: '', summary: { active: 0, unread: 0 } }; break
       case '/api/agent-approvals': data = { items: [], next_cursor: '', pending: 0 }; break
       case applicationPath: data = application; break
+      case `${applicationPath}/actions`: data = { items: [], vm_usage: false }; break
       case `${applicationPath}/draft`:
         status = 404
         data = failure('no changes are staged.', 'no_draft')
