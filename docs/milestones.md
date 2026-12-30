@@ -4,6 +4,24 @@ The first milestone's acceptance contract was written before implementation in
 docs/IMPLEMENTATION-CONTRACT.md. Implementation, individual verification and
 the full acceptance gate are recorded separately below.
 
+## Spending on runner VMs — 2026-12-30
+
+An application whose pools run jobs on cloud VMs has a Spending tab with the
+estimated compute cost by day, split into spot and on-demand, for a chosen
+period. A usage ledger records every VM from now on; earlier spending cannot be
+shown. AWS spot and Azure prices are read from the clouds, AWS on-demand prices
+need the optional `pricing:GetProducts` permission, and Google Cloud VMs are
+shown without a price. See [spending](managed-actions.md#spending).
+
+Implemented. Verified with PostgreSQL and simulated clouds: launches, restarts,
+lost responses, interruptions, reaped and vanished VMs, standbys, late and
+refused prices, days in several time zones, and that other projects cannot read
+it. Azure's public price API was read live to check that one price per VM size is
+picked. The dashboard was reviewed locally with sample data.
+
+Not verified: the AWS price calls and the ledger against a real cloud account,
+and no figure has been compared with a real cloud bill.
+
 ## Site checks and status pages — 2026-12-30
 
 Hakopod can look at a public URL on a schedule, wait for check-ins from cron

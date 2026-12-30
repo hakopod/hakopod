@@ -386,6 +386,69 @@ standard library, so no Azure SDK module enters go.mod.
   image or gallery version from a generalised VM). Validation refuses both,
   and every Claim and image call returns an error.
 
+## Spending
+
+`actions_vm_usage` (migration 119) has one row per VM, keyed by the cloud's
+instance ID, because `actions_slots` rows are deleted at cleanup. It has no
+foreign keys, so it cannot make a launch fail. Deleting the application deletes
+its rows; rows otherwise go 400 days after the VM ended.
+
+Writing it so that nothing is lost, doubled or left open:
+
+- The statement that records an instance on its slot also inserts its row, so a
+  restart cannot fall between them. A second insert for the same instance does
+  nothing.
+- The reaper's sweep writes what each listing shows. It opens the row of a VM
+  whose launch response was lost (from its pool tag), corrects the start to the
+  cloud's launch time, and ends a VM the cloud says has stopped, at the cloud's
+  own stop time where it gives one.
+- `seen_at` is the last news of a VM. One that a complete listing no longer
+  shows ends within a minute of it, not when the outage ended. An open row
+  without news for a day, because its capacity is gone, ends the same way.
+- A look at the cloud that is older than `seen_at` cannot reopen a row, so late
+  or repeated sweeps by several replicas agree. A newer look that shows the VM
+  running does reopen it: listings can miss a VM.
+- A ledger error is logged and the next sweep repeats it. It never stops a job
+  or a cleanup.
+
+A standby counts from its claim. Its preparation belongs to the capacity and not
+to a pool, and capacities are shared by applications, so preparing standbys,
+their stopped disks and image builds are left out and the view says so.
+
+Prices are filled in by a separate worker each minute, with its own lock and
+timeouts, a cache, and a backoff from a minute to an hour. AWS spot is priced at
+launch and again after the end, when the hours it ran are known. The amount is
+computed in SQL as `numeric` and returned in millionths of the currency.
+
+Billing rules applied, from the clouds' documentation:
+
+- EC2 charges per second in `running`, at least 60 seconds:
+  https://aws.amazon.com/ec2/pricing/on-demand/ and
+  https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html
+- EC2 spot charges each UTC hour at the price in effect when it began:
+  https://aws.amazon.com/ec2/spot/faqs/. The history covers 90 days:
+  https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSpotPriceHistory.html
+- EC2 charges nothing for a Linux spot instance it interrupts in its first hour,
+  and the seconds used if we end it:
+  https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/billing-for-interrupted-spot-instances.html.
+  A runner that powers itself off during the notice counts as charged: that page
+  does not name the case.
+- Compute Engine charges per second, at least a minute:
+  https://cloud.google.com/compute/vm-instance-pricing. A spot VM preempted in
+  its first minute is free: https://cloud.google.com/compute/docs/instances/spot
+- Azure charges whole minutes, rounded down:
+  https://learn.microsoft.com/en-us/azure/virtual-machines/vm-usage. A stopped VM
+  is charged until it is deallocated:
+  https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing
+- On-demand prices: https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_pricing_GetProducts.html
+  and https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices
+
+Boot time is counted as running, which can add some seconds per VM on EC2, where
+`pending` is free. Azure has no price history, so a spot VM keeps the price read
+soon after its launch. Compute Engine prices would need the Cloud Billing Catalog
+API enabled and SKUs matched to machine types by their description; they are
+left unknown.
+
 ## Open questions
 
 - Should capacity be shareable across projects, or bound to one project and
