@@ -212,10 +212,12 @@ func (s *Store) newActionsSlot(ctx context.Context, p ActionsPool, seal func(Act
 }
 
 // actionsAcceptedTarget keeps where GitHub accepted a pool's runner: slot $1
-// with runner ID $2. The slot is gone when somebody asks.
+// with runner ID $2. The slot is gone when somebody asks. A runner from before the
+// pool moved to another target does not count.
 const actionsAcceptedTarget = `WITH accepted AS (UPDATE actions_pools p SET accepted_target=t.name
  FROM (SELECT application_id,service,COALESCE(NULLIF(config->'actions'->>'repository',''),config->'actions'->>'organization','') AS name FROM actions_slots WHERE id=$1 AND $2::bigint>0) t
- WHERE p.application_id=t.application_id AND p.service=t.service AND p.accepted_target<>t.name) `
+ WHERE p.application_id=t.application_id AND p.service=t.service AND p.accepted_target<>t.name
+ AND t.name=COALESCE(NULLIF(p.config->'actions'->>'repository',''),p.config->'actions'->>'organization','')) `
 
 func (s *Store) UpdateActionsSlot(ctx context.Context, id string, runner int64, phase string) error {
 	if phase == "busy" {

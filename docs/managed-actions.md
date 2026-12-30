@@ -838,7 +838,7 @@ other alarms use. The reasons are:
 - A newer run of the workflow exists and the event is not a pull request.
 - The run lost several jobs, but Hakopod could rerun only one of them, or had
   already rerun another one when it learned about this one.
-- The lost job was rerun, but GitHub had cancelled other jobs that Hakopod must not
+- The lost job was rerun, but GitHub had cancelled other jobs that Hakopod did not
   repeat.
 - The job was running but was not found within the limits below.
 - GitHub gave no usable answer for about 3 hours, or the run did not end within
@@ -872,6 +872,11 @@ Limits:
   branches to GitHub, so a newer tag does not stop the rerun of an older one. Nor
   does a newer run from another event: a manual deploy does not stop the rerun of an
   older push deploy.
+- For a push, a schedule, a merge queue, `pull_request` and `pull_request_target`,
+  a newer run of the same commit counts as the same work and does not stop the
+  rerun. If one workflow deploys a preview and removes it when the pull request
+  closes, a lost deploy can be rerun after the removal. Run such a deploy on a pool
+  with `spot_retries = 0`.
 - Hakopod does not notice a rollback that you make by rerunning an older run in
   GitHub. That gives the older run a new attempt, not a newer run, so a lost deploy
   of the later run can be rerun over the rollback. Put deploys on a pool with
@@ -887,6 +892,9 @@ Limits:
   that reported its lost job as cancelled when nothing else failed.
 - After the upgrade to this version, an idle pool of another project counts from
   its next runner on, if none of its runners or jobs were on record.
+- An interruption is recorded only while the cloud still lists the VM. If Hakopod
+  or its access to the cloud is down until the VM drops off that list, the job is
+  not rerun and no alarm is raised.
 - Azure stops reporting an eviction it has not finished yet once the VM is gone.
   If the runner is cleaned up in that short window, the interruption is not
   recorded and the job is not rerun.

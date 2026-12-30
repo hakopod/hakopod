@@ -284,11 +284,12 @@ func (s *Store) ActionsOwnReruns(ctx context.Context, e ActionsEviction) (map[in
 func (s *Store) ClaimActionsRerun(ctx context.Context, e ActionsEviction, slots []string, scope string) (bool, error) {
 	result, err := s.Pool.Exec(ctx, `UPDATE actions_evictions SET requested_at=CASE WHEN slot_id=ANY($1) THEN now() END,rerun_scope=CASE WHEN slot_id=ANY($1) THEN $5 ELSE '' END
  WHERE repository=$2 AND run_id=$3 AND run_attempt=$4 AND state='waiting' AND (slot_id=ANY($1) OR requested_at IS NOT NULL)
+ AND (requested_at IS NULL OR requested_at<now()-interval '2 minutes')
  AND NOT EXISTS(SELECT 1 FROM actions_evictions x WHERE x.repository=$2 AND x.run_id=$3 AND x.run_attempt=$4 AND x.state='waiting' AND x.requested_at>=now()-interval '2 minutes')`, slots, e.Repository, e.RunID, e.RunAttempt, scope)
 	return result.RowsAffected() > 0, err
 }
 
-const actionsRerunPart = "The lost job was rerun, but GitHub had cancelled other jobs that Hakopod must not repeat. Rerun them in GitHub."
+const actionsRerunPart = "The lost job was rerun, but GitHub had cancelled other jobs that Hakopod did not repeat. Rerun them in GitHub."
 
 // FinishActionsRerun records the answer to a claimed rerun. A rerun grants
 // each pool one on-demand launch per job it lost. A scale-to-zero pool is checked
