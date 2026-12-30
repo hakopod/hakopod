@@ -128,7 +128,7 @@ function Detail() {
             <span>Updated {relative(d.updated_at).toLowerCase()}</span>
           </div>
         </div>
-        <div className="app-workspace-actions">
+        <div className="app-workspace-actions app-workspace-actions-long">
           {canQuery && d.spec.engine === 'postgresql' && d.status === 'ready' && (
             <Button asChild>
               <Link to="/databases/$databaseId/query" params={{ databaseId: id }} search={search}>

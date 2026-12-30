@@ -29,6 +29,17 @@ export const managedActionsQuery = (applicationId: string) =>
     gcTime: 0,
   })
 
+/**
+ * The same answer read once per page visit, to know whether there is spending to show. While the
+ * Overview asks every ten seconds, this sees its answers too.
+ */
+export const actionsUsageQuery = (applicationId: string) =>
+  queryOptions({
+    ...managedActionsQuery(applicationId),
+    refetchInterval: false,
+    staleTime: Infinity,
+  })
+
 export function ManagedActionsStatus({
   application,
   service,
