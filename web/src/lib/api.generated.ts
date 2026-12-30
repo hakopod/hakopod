@@ -6956,7 +6956,7 @@ export interface components {
             idle_seconds?: number;
             /** @description Runners kept online while a scale-to-zero pool is idle. Defaults to 0; requires idle_seconds and must not exceed replicas. */
             min_replicas?: number;
-            /** @description Optional application secret for provider job details and logs. Defaults to credential when omitted or empty. */
+            /** @description Optional application secret for provider job details and logs. It needs Actions read and write permission on GitHub for pools on spot VMs, whose interrupted jobs are rerun. Defaults to credential when omitted or empty. */
             jobs_credential?: string;
             /** @description Optional GitLab cache using installation-approved S3 storage. credential names an application secret containing access_key, secret_key and optional session_token. Storage credentials remain on the manager. GitHub uses its own workflow cache configuration. */
             cache?: {
@@ -6964,7 +6964,7 @@ export interface components {
             };
             /** @description GitHub pools only. Runs each job on a single-use VM in this installation Actions capacity instead of a runner pod. The capacity decides the machine, so size, resources, architecture, node_name, workspace_size_gib and cache are refused. The pool's project and environment must be allowed to use it. */
             capacity?: string;
-            /** @description Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed job of the run when it lost several. */
+            /** @description Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed and cancelled job of the run, but never one of a pool with 0. */
             spot_retries?: number;
         };
         ActionsPool: {
@@ -7155,10 +7155,10 @@ export interface components {
             run_id?: number;
             run_attempt?: number;
             /**
-             * @description searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod reran it. already_rerun: somebody else did. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field.
+             * @description searching: looking for the job the VM ran. waiting: the run must end before GitHub accepts a rerun. rerun: Hakopod reran it. already_rerun: somebody else did. no_job: the runner was idle. finished: the job ended before the VM did. cancelled: a person cancelled the run. superseded: a newer run of the same workflow exists for another commit of the pull request. failed: not rerun, see rerun_error; an alarm is raised. unchecked: Hakopod could not tell, or the interruption is older than this field.
              * @enum {string}
              */
-            rerun_state: "searching" | "waiting" | "rerun" | "already_rerun" | "no_job" | "finished" | "cancelled" | "failed" | "unchecked";
+            rerun_state: "searching" | "waiting" | "rerun" | "already_rerun" | "no_job" | "finished" | "cancelled" | "superseded" | "failed" | "unchecked";
             /**
              * Format: date-time
              * @description When Hakopod asked GitHub for the rerun, or gave up.

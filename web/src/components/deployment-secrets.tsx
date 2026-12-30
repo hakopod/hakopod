@@ -187,6 +187,9 @@ export function DeploymentSecrets({
                   organization={githubRunners.some((actions) => Boolean(actions.organization))}
                   repository={githubRunners.some((actions) => Boolean(actions.repository))}
                   jobs={githubJobs.length > 0}
+                  rerun={githubJobs.some(
+                    (actions) => actions.capacity && actions.spot_retries !== 0,
+                  )}
                 />
               )}
               {cacheCredential && (

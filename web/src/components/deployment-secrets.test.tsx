@@ -122,6 +122,21 @@ test('separate runner credentials ask only for their own GitHub permissions', ()
   assert.doesNotMatch(jobs, /Generate and save/)
 })
 
+test('a pool that reruns interrupted jobs asks for write access to Actions', () => {
+  for (const [retries, access] of [
+    [undefined, 'Read and write'],
+    [0, 'Read-only'],
+  ] as const) {
+    const plan = runnerPlan('job-observation')
+    Object.assign(plan.spec.services.runner!.actions!, {
+      capacity: 'aws-spot',
+      spot_retries: retries,
+    })
+    const html = render({ ...plan, missing_secrets: ['job-observation'] })
+    assert.ok(html.includes(`<strong>Actions: ${access}</strong>`))
+  }
+})
+
 test('omitted, empty and identical job references keep existing combined credential guidance', () => {
   for (const reference of [undefined, '', 'runner-management']) {
     const html = render({ ...runnerPlan(reference), missing_secrets: ['runner-management'] })
