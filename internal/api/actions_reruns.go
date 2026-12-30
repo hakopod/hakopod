@@ -391,9 +391,10 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 	// failed and cancelled job. Find out whether it may be used.
 	type lostJob struct {
 		id     int64
+		ended  time.Time
 		runner store.ActionsRunner
 	}
-	lost, cancelled, ownFailure, forbidden := []lostJob{}, false, false, truncated
+	lost, failures, cancelled, forbidden := []lostJob{}, []actions.RunJob{}, false, truncated
 	for _, j := range jobs {
 		if !j.Lost() {
 			continue
@@ -407,16 +408,21 @@ func (s *Server) rerunLostJob(ctx context.Context, client rerunProvider, e store
 				return err
 			}
 		case r.Lost():
-			lost = append(lost, lostJob{j.ID, r})
+			lost = append(lost, lostJob{j.ID, j.CompletedAt, r})
 		case j.Conclusion == "cancelled": // by a fail-fast matrix, for example
 			cancelled = true
 		default:
-			ownFailure = true
+			failures = append(failures, j)
 		}
 	}
 	if len(lost) == 0 {
 		return nil
 	}
+	// A job that started after the lost one ended often only reports it, such
+	// as a last check with if: always(). It did not fail by itself.
+	ownFailure := slices.ContainsFunc(failures, func(j actions.RunJob) bool {
+		return lost[0].ended.IsZero() || j.StartedAt.Before(lost[0].ended)
+	})
 	all := len(lost) > 1 || cancelled && !ownFailure
 	if all && !forbidden && e.RunAttempt > 1 {
 		// A job that failed in an earlier attempt may still count as failed.
