@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "f0188b4c5343b86d2f3c1dddc90fbb2c7fc00a9059670ccc2b7369a3034ffc48",
+  "contract_sha256": "f54383be9b9647f9fce75e16dc65e4b55d78e20791e2460510fa66a5ad0e7121",
   "contract_operation_count": 449,
   "literal_dashboard_call_count": 485,
   "dashboard_contract_gaps": [],
@@ -3740,7 +3740,7 @@
       "method": "GET",
       "path": "/applications/{id}/actions/spending",
       "dashboard_calls": [
-        "web/src/components/application-spending.tsx:60"
+        "web/src/components/application-spending.tsx:61"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4765,9 +4765,9 @@
       "method": "GET",
       "path": "/applications/{id}/actions",
       "dashboard_calls": [
-        "web/src/components/service-detail.tsx:1351",
+        "web/src/components/service-detail.tsx:1352",
         "web/src/components/managed-actions-workflows.tsx:93",
-        "web/src/components/managed-actions-status.tsx:21"
+        "web/src/components/managed-actions-status.tsx:22"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5368,7 +5368,7 @@
       "dashboard_calls": [
         "web/src/components/pod-terminal.tsx:65",
         "web/src/components/service-inspector.tsx:25",
-        "web/src/components/service-detail.tsx:69",
+        "web/src/components/service-detail.tsx:70",
         "web/src/components/logs.tsx:109",
         "web/src/routes/applications.$applicationId.tsx:213"
       ],
@@ -9405,7 +9405,7 @@
       "method": "POST",
       "path": "/applications/{id}/services/{service}/restart",
       "dashboard_calls": [
-        "web/src/components/service-detail.tsx:1206"
+        "web/src/components/service-detail.tsx:1207"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
