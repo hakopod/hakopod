@@ -277,20 +277,20 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 	if err != nil || len(hot) != 1 || hot[0] != "c7i.xlarge" {
 		t.Fatal(hot, err)
 	}
-	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "other/repo", 9, 1, 5, "", ""); err != nil {
+	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "other/repo", 9, 1, 5, 0, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if pending, _ := db.DueActionsReruns(ctx); len(pending) != 0 {
 		t.Fatal("a repository outside the pool target attached a run")
 	}
-	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "team/repo", 9, 1, 5, "demo", "production"); err != nil {
+	if err = db.RecordActionsEvictedJob(ctx, slots[0].ID, "team/repo", 9, 1, 5, 0, "demo", "production"); err != nil {
 		t.Fatal(err)
 	}
 	if pending, _ := db.DueActionsReruns(ctx); len(pending) != 0 {
 		t.Fatal("a delivery from another environment attached a run")
 	}
 	for _, slot := range slots[:2] {
-		if err = db.RecordActionsEvictedJob(ctx, slot.ID, "team/repo", 9, 1, 5, "demo", "development"); err != nil {
+		if err = db.RecordActionsEvictedJob(ctx, slot.ID, "team/repo", 9, 1, 5, 0, "demo", "development"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -299,10 +299,10 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 		t.Fatal(pending, err)
 	}
 	both := []string{slots[0].ID, slots[1].ID}
-	if ok, reason, err := db.ClaimActionsRerun(ctx, pending[0], both, 1); err != nil || !ok || reason != "" {
-		t.Fatal("rerun not claimed", ok, reason, err)
+	if ok, err := db.ClaimActionsRerun(ctx, pending[0], both); err != nil || !ok {
+		t.Fatal("rerun not claimed", ok, err)
 	}
-	if ok, _, err := db.ClaimActionsRerun(ctx, pending[1], both, 1); err != nil || ok {
+	if ok, err := db.ClaimActionsRerun(ctx, pending[1], both); err != nil || ok {
 		t.Fatal("attempt claimed twice", ok, err)
 	}
 	if err = db.FinishActionsRerun(ctx, pending[0], true); err != nil {
@@ -314,14 +314,20 @@ func TestActionsCapacitySettingsAndVMSlots(t *testing.T) {
 		}
 	}
 	// The next attempt is past the pool's retry budget.
-	if err = db.RecordActionsEvictedJob(ctx, slots[2].ID, "team/repo", 9, 2, 6, "", ""); err != nil {
+	if err = db.RecordActionsEvictedJob(ctx, slots[2].ID, "team/repo", 9, 2, 6, 0, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	pending, _ = db.DueActionsReruns(ctx)
 	if len(pending) != 1 {
 		t.Fatal(pending)
 	}
-	if ok, reason, err := db.ClaimActionsRerun(ctx, pending[0], []string{slots[2].ID}, 1); err != nil || ok || !strings.Contains(reason, "used its 1 automatic reruns") {
-		t.Fatal("rerun beyond spot_retries", ok, reason, err)
+	for retries, want := range map[int]string{0: "automatic reruns are off", 1: "used its 1 automatic reruns", 2: ""} {
+		if _, err = db.Pool.Exec(ctx, `UPDATE actions_pools SET config=jsonb_set(config,'{actions,spot_retries}',to_jsonb($1::int))`, retries); err != nil {
+			t.Fatal(err)
+		}
+		pools, err := db.ActionsRerunPools(ctx, "team/repo", 9)
+		if err != nil || len(pools) != 1 || (pools[0].Refusal == "") != (want == "") || !strings.Contains(pools[0].Refusal, want) {
+			t.Fatal("spot_retries", retries, pools, err)
+		}
 	}
 }

@@ -26,6 +26,7 @@ func (s *Server) recordActionsJob(ctx context.Context, connectionID string, body
 			RunID      int64    `json:"run_id"`
 			RunAttempt int64    `json:"run_attempt"`
 			Conclusion string   `json:"conclusion"`
+			RunnerID   int64    `json:"runner_id"`
 			RunnerName string   `json:"runner_name"`
 		} `json:"workflow_job"`
 		Repository struct {
@@ -49,7 +50,7 @@ func (s *Server) recordActionsJob(ctx context.Context, connectionID string, body
 	job := payload.WorkflowJob
 	if slot, ok := strings.CutPrefix(job.RunnerName, "hakopod-"); ok && payload.Action == "completed" && (job.Conclusion == "failure" || job.Conclusion == "cancelled") && actionsSlotID.MatchString(slot) {
 		s.recordActionsInterruption(ctx, slot)
-		if err := s.Store.RecordActionsEvictedJob(ctx, slot, payload.Repository.FullName, job.RunID, job.RunAttempt, job.ID, event.Project, event.Environment); err != nil {
+		if err := s.Store.RecordActionsEvictedJob(ctx, slot, payload.Repository.FullName, job.RunID, job.RunAttempt, job.ID, job.RunnerID, event.Project, event.Environment); err != nil {
 			return err
 		}
 	}

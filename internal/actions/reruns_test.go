@@ -62,13 +62,17 @@ func TestRerunRequests(t *testing.T) {
 	if runs, more, err := c.WorkflowRuns(ctx, "team/repo", since, 1); err != nil || more || len(runs) != 1 {
 		t.Fatal(runs, more, err)
 	}
-	if list, truncated, err := c.RunJobs(ctx, "team/repo", 42, 1); err != nil || truncated || len(list) != 101 || !list[0].Lost() {
-		t.Fatal(len(list), truncated, err)
+	if list, more, err := c.RunJobs(ctx, "team/repo", 42, 1, 1); err != nil || !more || len(list) != 100 || !list[0].Lost() {
+		t.Fatal(len(list), more, err)
 	}
-	if list, truncated, err := c.RunJobs(ctx, "team/repo", 42, 0); err != nil || !truncated || len(list) != 500 {
-		t.Fatal(len(list), truncated, err)
+	if list, more, err := c.RunJobs(ctx, "team/repo", 42, 1, 2); err != nil || more || len(list) != 1 {
+		t.Fatal(len(list), more, err)
 	}
-	if repositories, more, err := c.PushedRepositories(ctx, "team", since); err != nil || more || !slices.Equal(repositories, []string{"team/new"}) {
+	if list, more, err := c.RunJobs(ctx, "team/repo", 42, 0, 5); err != nil || !more || len(list) != 100 {
+		t.Fatal(len(list), more, err)
+	}
+	// team/old was left out, and a schedule can still run there.
+	if repositories, more, err := c.PushedRepositories(ctx, "team", since); err != nil || !more || !slices.Equal(repositories, []string{"team/new"}) {
 		t.Fatal(repositories, more, err)
 	}
 	if err := c.RerunJob(ctx, "team/repo", 7); err != nil {
@@ -87,7 +91,7 @@ func TestRerunRequests(t *testing.T) {
 	sent := len(got)
 	_, e1 := c.WorkflowRun(ctx, "../x", 1)
 	_, _, e2 := c.WorkflowRuns(ctx, "team/repo?x", since, 1)
-	_, _, e3 := c.RunJobs(ctx, "team/repo", 0, 1)
+	_, _, e3 := c.RunJobs(ctx, "team/repo", 0, 1, 1)
 	_, _, e4 := c.PushedRepositories(ctx, "../team", since)
 	if e1 == nil || e2 == nil || e3 == nil || e4 == nil || c.RerunJob(ctx, "team/repo", 0) == nil || len(got) != sent {
 		t.Fatal("invalid input reached GitHub", got[sent:])
@@ -131,5 +135,44 @@ func TestRateLimitsAreNotRefusals(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNewerWorkflowRun(t *testing.T) {
+	run := WorkflowRun{ID: 1, WorkflowID: 9, RunNumber: 5, Event: "push", HeadBranch: "a&b", HeadSHA: "old", CreatedAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	run.HeadRepository.ID = 3
+	for name, test := range map[string]struct {
+		change func(*WorkflowRun)
+		newer  bool
+	}{
+		"newer":       {func(*WorkflowRun) {}, true},
+		"same commit": {func(r *WorkflowRun) { r.HeadSHA = "old" }, false},
+		"older":       {func(r *WorkflowRun) { r.RunNumber = 4 }, false},
+		"a fork":      {func(r *WorkflowRun) { r.HeadRepository.ID = 4 }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			other := run
+			other.ID, other.RunNumber, other.HeadSHA = 2, 6, "new"
+			test.change(&other)
+			var got string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL.RequestURI()
+				_ = json.NewEncoder(w).Encode(map[string]any{"workflow_runs": []WorkflowRun{other, run}})
+			}))
+			defer server.Close()
+			c, _ := New("github_fixture_private_credential")
+			c.base = server.URL
+			newer, err := c.NewerWorkflowRun(context.Background(), "team/repo", run)
+			if err != nil || newer != test.newer {
+				t.Fatal(newer, err)
+			}
+			if want := "/repos/team/repo/actions/workflows/9/runs?branch=a%26b&created=%3E%3D2026-12-01T00%3A00%3A00Z&event=push&exclude_pull_requests=true&page=1&per_page=100"; got != want {
+				t.Fatal(got)
+			}
+		})
+	}
+	c, _ := New("github_fixture_private_credential")
+	if _, err := c.NewerWorkflowRun(context.Background(), "team/repo", WorkflowRun{ID: 1}); err == nil {
+		t.Fatal("an unknown workflow reads as not newer")
 	}
 }

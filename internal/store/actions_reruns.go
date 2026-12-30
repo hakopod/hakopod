@@ -37,9 +37,19 @@ type ActionsEviction struct {
 	RequestedAt   *time.Time `json:"-"`
 	Refusals      int        `json:"-"`
 	Failures      int        `json:"-"`
+	Target        string     `json:"-"` // actions.Target.Name of its runner
 }
 
-const actionsEvictionColumns = `slot_id,application_id,service,capacity,instance_id,instance_type,evicted_at,repository,run_id,run_attempt,state,rerun_at,rerun_error,runner_id,slot_created_at,job_seen,job_id,requested_at,refusals,failures`
+// GitHubTarget is where the lost runner was registered, even if the pool has
+// moved to another repository since.
+func (e ActionsEviction) GitHubTarget() actions.Target {
+	if strings.Contains(e.Target, "/") {
+		return actions.Target{Repository: e.Target}
+	}
+	return actions.Target{Organization: e.Target}
+}
+
+const actionsEvictionColumns = `slot_id,application_id,service,capacity,instance_id,instance_type,evicted_at,repository,run_id,run_attempt,state,rerun_at,rerun_error,runner_id,slot_created_at,job_seen,job_id,requested_at,refusals,failures,target`
 
 func (s *Store) actionsEvictions(ctx context.Context, where string, args ...any) ([]ActionsEviction, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT `+actionsEvictionColumns+` FROM actions_evictions WHERE `+where, args...)
@@ -53,11 +63,15 @@ func (s *Store) actionsEvictions(ctx context.Context, where string, args ...any)
 // for 30 days: long enough for the rerun and the instance type cool-down. An
 // idle runner may still get a job until its VM is gone, so it is looked up later.
 func (s *Store) RecordActionsEviction(ctx context.Context, slot ActionsSlot, capacity, instanceID, instanceType string) error {
+	target := ""
+	if slot.Config.Actions != nil {
+		target = slot.Config.Actions.Target().Name()
+	}
 	_, err := s.Pool.Exec(ctx, `WITH expired AS (DELETE FROM actions_evictions WHERE evicted_at<now()-interval '30 days'),
  seen AS (SELECT COALESCE((SELECT job_seen FROM actions_slots WHERE id=$1),false) AS job)
- INSERT INTO actions_evictions(slot_id,application_id,service,capacity,instance_id,instance_type,runner_id,slot_created_at,job_seen,next_check_at)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8,job,now()+CASE WHEN job THEN interval '1 minute' ELSE interval '3 minutes' END FROM seen ON CONFLICT(slot_id) DO NOTHING`,
-		slot.ID, slot.ApplicationID, slot.Service, capacity, instanceID, instanceType, slot.RunnerID, slot.CreatedAt)
+ INSERT INTO actions_evictions(slot_id,application_id,service,capacity,instance_id,instance_type,runner_id,slot_created_at,target,job_seen,next_check_at)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,job,now()+CASE WHEN job THEN interval '1 minute' ELSE interval '3 minutes' END FROM seen ON CONFLICT(slot_id) DO NOTHING`,
+		slot.ID, slot.ApplicationID, slot.Service, capacity, instanceID, instanceType, slot.RunnerID, slot.CreatedAt, target)
 	return err
 }
 
@@ -77,9 +91,10 @@ func (s *Store) ActionsEvictions(ctx context.Context, application, service strin
 	return s.actionsEvictions(ctx, `application_id=$1 AND service=$2 ORDER BY evicted_at DESC,slot_id LIMIT 20`, application, service)
 }
 
-// SearchingActionsEvictions lists a pool's interruptions whose job is unknown.
-func (s *Store) SearchingActionsEvictions(ctx context.Context, application, service string) ([]ActionsEviction, error) {
-	return s.actionsEvictions(ctx, `application_id=$1 AND service=$2 AND state='searching' ORDER BY evicted_at,slot_id LIMIT 200`, application, service)
+// SearchingActionsEvictions lists a pool's interruptions whose job is unknown,
+// for runners of one repository or organization.
+func (s *Store) SearchingActionsEvictions(ctx context.Context, application, service, target string) ([]ActionsEviction, error) {
+	return s.actionsEvictions(ctx, `application_id=$1 AND service=$2 AND target=$3 AND state='searching' ORDER BY evicted_at,slot_id LIMIT 200`, application, service, target)
 }
 
 // DueActionsReruns lists interruptions with something left to check.
@@ -89,11 +104,11 @@ func (s *Store) DueActionsReruns(ctx context.Context) ([]ActionsEviction, error)
 
 // RecordActionsEvictedJob attaches the job that ran on an evicted runner. The
 // delivering connection's scope bounds which pools it can reach, and the
-// repository must belong to the pool's own GitHub target.
-func (s *Store) RecordActionsEvictedJob(ctx context.Context, slot, repository string, runID, attempt, jobID int64, project, environment string) error {
-	var config spec.Service
-	err := s.Pool.QueryRow(ctx, `SELECT p.config FROM actions_evictions e JOIN actions_pools p USING(application_id,service)
- WHERE e.slot_id=$1 AND e.state='searching' AND ($2='' OR (p.project=$2 AND p.environment=$3))`, slot, project, environment).Scan(&config)
+// repository must belong to the runner's own GitHub target.
+func (s *Store) RecordActionsEvictedJob(ctx context.Context, slot, repository string, runID, attempt, jobID, runnerID int64, project, environment string) error {
+	var e ActionsEviction
+	err := s.Pool.QueryRow(ctx, `SELECT e.target FROM actions_evictions e JOIN actions_pools p USING(application_id,service)
+ WHERE e.slot_id=$1 AND e.state='searching' AND ($2='' OR (p.project=$2 AND p.environment=$3)) AND ($4=0 OR e.runner_id IN (0,$4))`, slot, project, environment, runnerID).Scan(&e.Target)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -101,7 +116,7 @@ func (s *Store) RecordActionsEvictedJob(ctx context.Context, slot, repository st
 		return err
 	}
 	o := actions.Observation{Repository: repository, RunID: runID, Attempt: attempt}
-	if config.Actions == nil || !o.Valid(config.Actions.Target()) {
+	if !o.Valid(e.GitHubTarget()) {
 		return nil
 	}
 	_, err = s.Pool.Exec(ctx, `UPDATE actions_evictions SET repository=$2,run_id=$3,run_attempt=$4,job_id=$5,state='waiting',refusals=0,failures=0,next_check_at=now() WHERE slot_id=$1 AND state='searching'`, slot, repository, runID, attempt, jobID)
@@ -111,13 +126,16 @@ func (s *Store) RecordActionsEvictedJob(ctx context.Context, slot, repository st
 // ActionsRerunSearch is a pool's walk through GitHub's workflow runs. It
 // covers interruptions recorded before Started.
 type ActionsRerunSearch struct {
+	Target       string    `json:"target"`
 	Started      time.Time `json:"started"`
 	Since        time.Time `json:"since"`
 	Repositories []string  `json:"repositories"` // the first is being read
 	Page         int       `json:"page"`         // its next page of runs; 0 after the last
 	Runs         []int64   `json:"runs"`         // its runs whose jobs are still to be read
+	JobPage      int       `json:"job_page"`     // pages already read of the first run's jobs
 	Truncated    bool      `json:"truncated"`
-	Refused      int       `json:"refused"` // HTTP status of a repository GitHub would not show
+	Refused      int       `json:"refused"`   // HTTP status of a repository GitHub would not show
+	Forbidden    int       `json:"forbidden"` // answers 403 in a row
 }
 
 func (s *Store) ActionsRerunSearch(ctx context.Context, application, service string) (*ActionsRerunSearch, error) {
@@ -149,10 +167,10 @@ type ActionsRerunStep struct {
 
 // An interruption shares its checks with the pool's others in the same state
 // and run attempt; those still searching have no run yet.
-const actionsRerunGroup = ` WHERE application_id=$1 AND service=$2 AND repository=$3 AND run_id=$4 AND run_attempt=$5 AND state=$6`
+const actionsRerunGroup = ` WHERE application_id=$1 AND service=$2 AND repository=$3 AND run_id=$4 AND run_attempt=$5 AND state=$6 AND target=$7`
 
 func (e ActionsEviction) group(args ...any) []any {
-	return append([]any{e.ApplicationID, e.Service, e.Repository, e.RunID, e.RunAttempt, e.State}, args...)
+	return append([]any{e.ApplicationID, e.Service, e.Repository, e.RunID, e.RunAttempt, e.State, e.Target}, args...)
 }
 
 // StepActionsRerun moves an interruption's group, or only the named slots of
@@ -161,10 +179,10 @@ func (s *Store) StepActionsRerun(ctx context.Context, e ActionsEviction, step Ac
 	if len(step.Error) > 512 {
 		step.Error = step.Error[:512]
 	}
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_evictions SET state=$7,rerun_error=$8,refusals=0,failures=0,
- next_check_at=CASE WHEN $9::bigint>0 THEN now()+make_interval(secs=>$9::bigint) END,
- alarm_until=CASE WHEN $10 THEN COALESCE(alarm_until,now()+interval '7 days') END,
- rerun_at=CASE WHEN $7 IN ('rerun','failed') THEN COALESCE(rerun_at,now()) ELSE rerun_at END`+actionsRerunGroup+` AND ($11::text[] IS NULL OR slot_id=ANY($11))`,
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_evictions SET state=$8,rerun_error=$9,refusals=0,failures=0,
+ next_check_at=CASE WHEN $10::bigint>0 THEN now()+make_interval(secs=>$10::bigint) END,
+ alarm_until=CASE WHEN $11 THEN COALESCE(alarm_until,now()+interval '7 days') END,
+ rerun_at=CASE WHEN $8 IN ('rerun','failed') THEN COALESCE(rerun_at,now()) ELSE rerun_at END`+actionsRerunGroup+` AND ($12::text[] IS NULL OR slot_id=ANY($12))`,
 		e.group(step.State, step.Error, int64(step.Next.Seconds()), step.Alarm, slots)...)
 	return err
 }
@@ -172,48 +190,83 @@ func (s *Store) StepActionsRerun(ctx context.Context, e ActionsEviction, step Ac
 // RetryActionsRerun keeps the state and checks again later, after an answer
 // that was a refusal or a failure to answer.
 func (s *Store) RetryActionsRerun(ctx context.Context, e ActionsEviction, next time.Time, refused, failed bool) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_evictions SET next_check_at=$7,refusals=refusals+$8::boolean::int,failures=failures+$9::boolean::int`+actionsRerunGroup, e.group(next, refused, failed)...)
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_evictions SET next_check_at=$8,refusals=refusals+$9::boolean::int,failures=failures+$10::boolean::int`+actionsRerunGroup, e.group(next, refused, failed)...)
 	return err
 }
 
-// OpenActionsEvictions returns the slots among ids whose lost job still needs
-// a rerun, and how many others belong to a runner that is not cleaned up yet,
-// so Hakopod does not know whether its VM was reclaimed too.
-func (s *Store) OpenActionsEvictions(ctx context.Context, ids []string) (open []string, unsettled int, err error) {
-	err = s.Pool.QueryRow(ctx, `SELECT COALESCE((SELECT array_agg(slot_id) FROM actions_evictions WHERE slot_id=ANY($1) AND state IN ('searching','waiting')),'{}'),
- (SELECT count(*) FROM actions_slots v WHERE id=ANY($1) AND NOT EXISTS(SELECT 1 FROM actions_evictions e WHERE e.slot_id=v.id))`, ids).Scan(&open, &unsettled)
-	return open, unsettled, err
+// ActionsRunner is what Hakopod knows about the runner of one job of a run.
+// Its state is that of its interruption, or empty while its slot still exists
+// without one: its VM may have been reclaimed too.
+type ActionsRunner struct {
+	SlotID, ApplicationID, Service, State, Target string
 }
 
-// ClaimActionsRerun marks a run attempt's lost jobs before GitHub is asked to
-// rerun them. A reason says why they must not be; without one, false means a
-// request is already on its way.
-func (s *Store) ClaimActionsRerun(ctx context.Context, e ActionsEviction, slots []string, retries int64) (claimed bool, reason string, err error) {
-	tx, err := s.Pool.Begin(ctx)
+// Lost reports a job that still needs a rerun.
+func (r ActionsRunner) Lost() bool { return r.State == "searching" || r.State == "waiting" }
+
+// ActionsRunners finds the runners with the given slots, and those whose lost
+// job is already attached to the same run attempt.
+func (s *Store) ActionsRunners(ctx context.Context, e ActionsEviction, slots []string) ([]ActionsRunner, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT slot_id,application_id,service,state,target FROM actions_evictions WHERE slot_id=ANY($1) OR (repository=$2 AND run_id=$3 AND run_attempt=$4 AND state='waiting')
+ UNION ALL SELECT id,application_id,service,'','' FROM actions_slots v WHERE id=ANY($1) AND NOT EXISTS(SELECT 1 FROM actions_evictions x WHERE x.slot_id=v.id)`, slots, e.Repository, e.RunID, e.RunAttempt)
 	if err != nil {
-		return false, "", err
+		return nil, err
 	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('actions-rerun:'||$1||'/'||$2::bigint,0))`, e.Repository, e.RunID); err != nil {
-		return false, "", err
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ActionsRunner])
+}
+
+// ActionsRerunPool is a pool that can take a run's jobs. Refusal says why
+// Hakopod must not repeat its jobs, if so.
+type ActionsRerunPool struct {
+	ApplicationID, Service string
+	Config                 spec.Service
+	Refusal                string
+}
+
+// ActionsRerunPools lists every pool that serves the run's repository or lost
+// one of its jobs. Runner pods have no spot_retries, so theirs are never
+// repeated.
+func (s *Store) ActionsRerunPools(ctx context.Context, repository string, runID int64) ([]ActionsRerunPool, error) {
+	owner, _, _ := strings.Cut(repository, "/")
+	rows, err := s.Pool.Query(ctx, `SELECT p.application_id,p.service,p.config,
+ (SELECT count(DISTINCT run_attempt) FROM actions_evictions e WHERE e.application_id=p.application_id AND e.service=p.service AND e.repository=$1 AND e.run_id=$2 AND e.state='rerun')
+ FROM actions_pools p WHERE COALESCE(p.config->'actions'->>'provider','') IN ('','github')
+ AND (lower(p.config->'actions'->>'repository')=lower($1) OR lower(p.config->'actions'->>'organization')=lower($3)
+ OR EXISTS(SELECT 1 FROM actions_evictions e WHERE e.application_id=p.application_id AND e.service=p.service AND e.repository=$1 AND e.run_id=$2))`, repository, runID, owner)
+	if err != nil {
+		return nil, err
 	}
-	var used int64
-	if err = tx.QueryRow(ctx, `SELECT count(DISTINCT run_attempt) FROM actions_evictions WHERE application_id=$1 AND service=$2 AND repository=$3 AND run_id=$4 AND state='rerun'`,
-		e.ApplicationID, e.Service, e.Repository, e.RunID).Scan(&used); err != nil {
-		return false, "", err
-	}
-	if retries == 0 {
-		return false, "automatic reruns are off for this pool", nil
-	}
-	if used >= retries {
-		return false, fmt.Sprintf("this run already used its %d automatic reruns", retries), nil
-	}
-	result, err := tx.Exec(ctx, `UPDATE actions_evictions SET requested_at=now() WHERE slot_id=ANY($1) AND repository=$2 AND run_id=$3 AND run_attempt=$4 AND state='waiting'
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ActionsRerunPool, error) {
+		var p ActionsRerunPool
+		var used, retries int64
+		err := r.Scan(&p.ApplicationID, &p.Service, &p.Config, &used)
+		if p.Config.Actions != nil {
+			retries = p.Config.Actions.EffectiveSpotRetries()
+		}
+		switch {
+		case retries == 0:
+			p.Refusal = "automatic reruns are off for this pool"
+		case used >= retries:
+			p.Refusal = fmt.Sprintf("this run already used its %d automatic reruns", retries)
+		}
+		return p, err
+	})
+}
+
+// ActionsOwnAttempt returns the newest attempt of an interruption's run that
+// was not started for its job: Hakopod reran other jobs of the run alone.
+func (s *Store) ActionsOwnAttempt(ctx context.Context, e ActionsEviction) (attempt int64, err error) {
+	err = s.Pool.QueryRow(ctx, `SELECT GREATEST($3,COALESCE(max(run_attempt)+1,0)) FROM actions_evictions WHERE repository=$1 AND run_id=$2 AND state='rerun'`, e.Repository, e.RunID, e.RunAttempt).Scan(&attempt)
+	return attempt, err
+}
+
+// ClaimActionsRerun marks lost jobs of a run attempt before GitHub is asked to
+// rerun them. False means a request is already on its way. The caller holds
+// the rerun worker's lock.
+func (s *Store) ClaimActionsRerun(ctx context.Context, e ActionsEviction, slots []string) (bool, error) {
+	result, err := s.Pool.Exec(ctx, `UPDATE actions_evictions SET requested_at=now() WHERE slot_id=ANY($1) AND repository=$2 AND run_id=$3 AND run_attempt=$4 AND state='waiting'
  AND (requested_at IS NULL OR requested_at<now()-interval '2 minutes')`, slots, e.Repository, e.RunID, e.RunAttempt)
-	if err != nil {
-		return false, "", err
-	}
-	return result.RowsAffected() > 0, "", tx.Commit(ctx)
+	return result.RowsAffected() > 0, err
 }
 
 // FinishActionsRerun records the answer to a claimed rerun. A rerun grants

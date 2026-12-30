@@ -3,14 +3,18 @@
 -- job_seen: the slot's runner was seen running a job.
 ALTER TABLE actions_slots ADD COLUMN job_seen boolean NOT NULL DEFAULT false;
 UPDATE actions_slots SET job_seen=true WHERE phase='busy';
+-- A queued job that Hakopod learned from its own rerun, not from a delivery.
+ALTER TABLE actions_demand ADD COLUMN rerun boolean NOT NULL DEFAULT false;
 -- One search per pool looks for all its lost jobs; it continues where the
 -- last pass stopped.
 ALTER TABLE actions_pools ADD COLUMN rerun_search jsonb;
 ALTER TABLE actions_evictions
  -- searching: which job was lost? waiting: for its run to end, then the rerun.
  -- The others are outcomes; unchecked means Hakopod could not tell.
- ADD COLUMN state text NOT NULL DEFAULT 'unchecked' CHECK(state IN ('searching','waiting','rerun','already_rerun','no_job','finished','cancelled','failed','unchecked')),
+ ADD COLUMN state text NOT NULL DEFAULT 'unchecked' CHECK(state IN ('searching','waiting','rerun','already_rerun','no_job','finished','cancelled','superseded','failed','unchecked')),
  -- The slot is deleted during cleanup, so the search keeps what it needs here.
+ -- target is the repository or organization its runner was registered to.
+ ADD COLUMN target text NOT NULL DEFAULT '',
  ADD COLUMN runner_id bigint NOT NULL DEFAULT 0,
  ADD COLUMN slot_created_at timestamptz NOT NULL DEFAULT now(),
  ADD COLUMN job_seen boolean NOT NULL DEFAULT false,

@@ -421,10 +421,7 @@ func (s *Server) runActionsVMReaper(ctx context.Context) {
 		step, cancel := context.WithTimeout(ctx, 25*time.Second)
 		s.reapActionsVMs(step)
 		cancel()
-		// Reruns have their own time, so a slow cloud cannot starve them.
-		step, cancel = context.WithTimeout(ctx, 25*time.Second)
-		s.rerunLostJobs(step)
-		cancel()
+		s.rerunLostJobs(ctx) // limits its own time
 		select {
 		case <-ctx.Done():
 			return

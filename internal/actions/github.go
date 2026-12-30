@@ -40,6 +40,15 @@ func (t Target) Valid() bool {
 	return ValidRepository(t.Repository) && t.RunnerGroupID == 0
 }
 
+// Name is the repository or organization, which cannot be mistaken for each
+// other: only a repository has a slash.
+func (t Target) Name() string {
+	if t.Organization != "" {
+		return t.Organization
+	}
+	return t.Repository
+}
+
 func ValidLabels(labels []string) bool {
 	if len(labels) < 1 || len(labels) > 8 {
 		return false

@@ -458,7 +458,10 @@ type acceptanceRuns struct {
 func (a *acceptanceRuns) WorkflowRun(context.Context, string, int64) (actions.WorkflowRun, error) {
 	return actions.WorkflowRun{ID: 77, RunAttempt: a.attempt, Status: "completed", Conclusion: "failure"}, nil
 }
-func (a *acceptanceRuns) RunJobs(context.Context, string, int64, int64) ([]actions.RunJob, bool, error) {
+func (a *acceptanceRuns) NewerWorkflowRun(context.Context, string, actions.WorkflowRun) (bool, error) {
+	return false, nil
+}
+func (a *acceptanceRuns) RunJobs(context.Context, string, int64, int64, int) ([]actions.RunJob, bool, error) {
 	return []actions.RunJob{a.job}, false, nil
 }
 func (a *acceptanceRuns) RerunJob(_ context.Context, _ string, id int64) error {
