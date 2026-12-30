@@ -33,7 +33,7 @@ case "$*" in "-z -w 1 10.43.0.10 53") who=dns;; "-z -w 1 10.43.0.10 9153") who=m
 echo x >> "$DIR/$who"
 sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 `,
-				"awk": "#!/bin/sh\necho 10.43.0.10\n", "sleep": "#!/bin/sh\n",
+				"awk": "#!/bin/sh\necho 10.43.0.10\n", "sleep": "#!/bin/sh\necho x >> \"$DIR/pause\"\n",
 			} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o700); err != nil {
 					t.Fatal(err)
@@ -53,9 +53,9 @@ sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 			if waited := v.wants > 2; strings.Count(string(out), "Waiting for cluster DNS and the network rules") != map[bool]int{true: 1}[waited] {
 				t.Fatalf("%s", out)
 			}
-			for _, who := range []string{"dns", "metrics"} {
+			for _, who := range []string{"dns", "metrics", "pause"} {
 				if calls, _ := os.ReadFile(filepath.Join(dir, who)); strings.Count(string(calls), "\n") != v.wants {
-					t.Fatalf("%s was tried %d times, not %d", who, strings.Count(string(calls), "\n"), v.wants)
+					t.Fatalf("%s happened %d times, not %d", who, strings.Count(string(calls), "\n"), v.wants)
 				}
 			}
 			if odd, err := os.ReadFile(filepath.Join(dir, "unexpected")); err == nil {
