@@ -32243,6 +32243,11 @@
             "minimum": 0,
             "description": "VMs without a known price. They are missing from amounts."
           },
+          "unpriced_spot_vms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The spot VMs among unpriced_vms; the others are on-demand."
+          },
           "unpriced_seconds": {
             "type": "integer",
             "minimum": 0
@@ -32256,6 +32261,7 @@
           "vms",
           "interrupted_vms",
           "unpriced_vms",
+          "unpriced_spot_vms",
           "unpriced_seconds"
         ],
         "additionalProperties": false
@@ -32293,6 +32299,11 @@
             "minimum": 0,
             "description": "VMs without a known price. They are missing from amounts."
           },
+          "unpriced_spot_vms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The spot VMs among unpriced_vms; the others are on-demand."
+          },
           "unpriced_seconds": {
             "type": "integer",
             "minimum": 0
@@ -32305,6 +32316,7 @@
           "vms",
           "interrupted_vms",
           "unpriced_vms",
+          "unpriced_spot_vms",
           "unpriced_seconds"
         ],
         "additionalProperties": false
@@ -32376,6 +32388,11 @@
                 "minimum": 0,
                 "description": "VMs without a known price. They are missing from amounts."
               },
+              "unpriced_spot_vms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The spot VMs among unpriced_vms; the others are on-demand."
+              },
               "unpriced_seconds": {
                 "type": "integer",
                 "minimum": 0
@@ -32387,6 +32404,7 @@
               "vms",
               "interrupted_vms",
               "unpriced_vms",
+              "unpriced_spot_vms",
               "unpriced_seconds"
             ],
             "additionalProperties": false

@@ -130,19 +130,21 @@ export function costText(group: Group) {
     .join(' + ')
 }
 
-/** Spot and on-demand apart. A kind whose VMs all lack a price is not known, never zero. */
-export function splitText({ totals, unpriced }: Pick<Spending, 'totals' | 'unpriced'>) {
-  if (!totals.amounts.length) return
-  const part = (key: 'spot_micros' | 'on_demand_micros', lifecycle: string) => {
-    const amounts = totals.amounts.filter((amount) => amount[key] > 0)
-    if (amounts.length)
-      return amounts.map((amount) => money(amount[key], amount.currency)).join(' + ')
-    return unpriced.some((row) => row.lifecycle === lifecycle)
-      ? 'not known'
-      : money(0, totals.amounts[0].currency)
-  }
-  return `Spot ${part('spot_micros', 'spot')}, on-demand ${part('on_demand_micros', 'on-demand')}`
+/** The cost of one kind. When all its VMs lack a price it is not known, never zero. */
+export function kindText(group: Group, kind: 'spot' | 'on_demand') {
+  const amounts = group.amounts.filter((amount) => amount[`${kind}_micros`] > 0)
+  if (amounts.length)
+    return amounts.map((amount) => money(amount[`${kind}_micros`], amount.currency)).join(' + ')
+  const spot = group.unpriced_spot_vms
+  if ((kind === 'spot' ? spot : group.unpriced_vms - spot) > 0) return 'not known'
+  return group.amounts.length ? money(0, group.amounts[0].currency) : 'none'
 }
+
+/** Spot and on-demand apart. */
+export const splitText = (group: Group) =>
+  group.amounts.length
+    ? `Spot ${kindText(group, 'spot')}, on-demand ${kindText(group, 'on_demand')}`
+    : undefined
 
 /** An axis value with the digits its half needs, so $2 and not $2.00. */
 export function axisLabel(value: number, top: number, currency?: string) {
@@ -207,21 +209,21 @@ export function bucketSentence(
   const label = bucketLabel(bucket, group, { year })
   if (Date.parse(bucket.end) <= Date.parse(countingSince)) return `${label}: not recorded`
   if (!bucket.vms && !bucket.amounts.length) return `${label}: no VMs`
-  const amounts = bucket.amounts.map(
-    ({ currency, amount_micros, spot_micros, on_demand_micros }) =>
-      `${money(amount_micros, currency)} (spot ${money(spot_micros, currency)}, on-demand ${money(on_demand_micros, currency)})`,
-  )
+  const priced = bucket.amounts.length > 0
   return `${label}: ${[
-    amounts.join(' + ') || 'cost not known',
+    priced
+      ? `${costText(bucket)} (spot ${kindText(bucket, 'spot')}, on-demand ${kindText(bucket, 'on_demand')})`
+      : 'cost not known',
     counted(bucket.vms, 'VM'),
-    `${vmHours(bucket.vm_seconds)} VM hours`,
-    amounts.length > 0 &&
-      bucket.unpriced_vms > 0 &&
-      `${counted(bucket.unpriced_vms, 'VM')} without a price`,
+    hoursText(bucket.vm_seconds, 'VM '),
+    priced && bucket.unpriced_vms > 0 && `${counted(bucket.unpriced_vms, 'VM')} without a price`,
   ]
     .filter(Boolean)
     .join(', ')}`
 }
+
+export const hoursText = (seconds: number, unit = '') =>
+  `${vmHours(seconds)} ${unit}${vmHours(seconds) === '1' ? 'hour' : 'hours'}`
 
 const cloudNames: Record<string, string> = { aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure' }
 
@@ -240,7 +242,7 @@ const why: Record<Spending['unpriced'][number]['reason'], string> = {
 export function unpricedReasons(rows: Spending['unpriced']) {
   return rows.map(({ cloud, lifecycle, reason, vms, vm_seconds }) => {
     const spot = lifecycle === 'spot'
-    const what = `${counted(vms, `${cloudNames[cloud] || cloud} ${spot ? 'spot' : 'on-demand'} VM`)} (${vmHours(vm_seconds)} hours)`
+    const what = `${counted(vms, `${cloudNames[cloud] || cloud} ${spot ? 'spot' : 'on-demand'} VM`)} (${hoursText(vm_seconds)})`
     if (reason === 'denied' && cloud === 'aws')
       return spot
         ? `${what}: the capacity's role needs the ec2:DescribeSpotPriceHistory permission.`
