@@ -1,0 +1,93 @@
+{
+  "bootstrap": {
+    "commit": "b3e28f4074724493f196a344f5739f889dcae3c7",
+    "reviewed_release": "v0.1.0-alpha.101",
+    "tag": "v0.1.0-alpha.100",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py",
+      "release/verify-vitess-runtime.py"
+    ]
+  },
+  "control_plane_commit": "b3e28f4074724493f196a344f5739f889dcae3c7",
+  "predecessor": {
+    "commit": "b3e28f4074724493f196a344f5739f889dcae3c7",
+    "review_sha256": "8ea4b46ec4b3f3999e27bb7a02547ef6cab44b4c362a19cda0e8ca217dd2dd90",
+    "tag": "v0.1.0-alpha.100"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "http_evidence_sha256": "7970da3efa8ce9b714438ba06e1d849fd4d837676032176edbe208556747f545",
+    "http_report_sha256": "7c2a438ac4cb1aa772ccda6459c459e7984f9c08b0f37ced7d4de2dd863fb274",
+    "native_manifest_sha256": "64a9a969ff473e14fc25f345a380fdb27defed9d0ef1cee6df59048007805b1f",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestRedisTLSControllerPolicyAndManifest",
+      "TestDatabasePublicCertificateIssuesServesReloadsAndRemoves",
+      "TestPublicCertificateRouteUsesDedicatedPgBouncerAndKeepsDatabaseFingerprints",
+      "TestRedisStreamCommandLeavesTheSourceAddressToTheKernel",
+      "TestRedisStreamScriptRelaysBinaryDataAndEndsWithEitherSide"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52255114606"
+  },
+  "reviewed_release": "v0.1.0-alpha.101",
+  "runtime": "vitess",
+  "schema_version": 3,
+  "scopes": {
+    "http_harness": {
+      "baseline_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8",
+      "changes": [],
+      "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
+    },
+    "runtime": {
+      "baseline_sha256": "b9cc3622513b42f161a409b0b51c19e5d7e3aa570dc5a305896e48f39f42fc52",
+      "changes": [
+        {
+          "after": "18e0e5d0a73865d23b07bf169d8fc38d5bf5a622d0c4995ace5c341f1f0ce445",
+          "before": "baac475a076e5d781ce793731149bfea918a15e846dde90a079f700d5893d31e",
+          "path": "internal/cluster/database_public_endpoint_redis.go",
+          "reason": "Control plane: the plaintext check of a public Redis address no longer sends the password. Managed Redis only; this runtime does not use it."
+        },
+        {
+          "after": "5d71c8989d255b31190b78d667fbf2882e7736534adbc3d9b46ee20a701d9763",
+          "before": "0d1b24d8533f682fa6e69b3a3be5733c6d80e050c2335230734602169f00700c",
+          "path": "internal/cluster/database_redis_recovery.go",
+          "reason": "Control plane: the Redis health and copy connection runs through bash in the pinned Redis image, so the kernel chooses the source address. Managed Redis only; this runtime does not use it."
+        },
+        {
+          "after": "36c458f8cda171d0ccbbc6e5dec9eeb89e0aa4010622d9fe4bf20ccc7bd8e782",
+          "before": "aaba17d5d81450bc521658bf46b62d0ccc84b85b2be9aba3a2b369a92fe78268",
+          "path": "internal/cluster/database_redis_stream_test.go",
+          "reason": "Test code only: covers the new Redis connection command; ships nothing."
+        },
+        {
+          "after": "dd1ed1fb8bea7c51375d219151e9ebc257fbbd437f375e18f329bd5062746dea",
+          "before": "2dc616a4d9b94ee6c71488c36a25a34474f5b57b7d2cc8945bb85b694f0ca1fe",
+          "path": "internal/cluster/database_redis_tls.go",
+          "reason": "Control plane: the Redis plaintext check no longer sends the password. Managed Redis only; this runtime does not use it."
+        },
+        {
+          "after": "b7815155d87f31d143e787811560b12642551a9cea4279938e2b3fa6c54051c2",
+          "before": "e2ad338a2553ca9853c175d785d7cda15dafade3e58820d4f7e01bdc7a9cc876",
+          "path": "internal/cluster/database_tls.go",
+          "reason": "Control plane: the Redis TLS status message now includes the cause of a failed check. Managed Redis only; this runtime does not use it."
+        },
+        {
+          "after": "f7f30bfbb559acf7fc3f15c8dfbe2feda38734b5d9bf305eb9179b85bccbdaf8",
+          "before": "897935c4c001eb415197843a1cb102b42b6d47540bed010fcf23645509d86ead",
+          "path": "release/runtime-source-compatibility.py",
+          "reason": "Chain trust root: anchor the alpha.101 review on the published alpha.100 reviews (source-compatibility-alpha100.json)."
+        },
+        {
+          "after": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "before": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "path": "release/verify-vitess-runtime.py",
+          "reason": "Chain trust root: comment wording only, required so the alpha.101 Vitess review changes both trust roots."
+        }
+      ],
+      "current_sha256": "5c186f0b834931044931c044a03125da2d3aae1f17b8595e064ba37ad0b91d50"
+    }
+  }
+}

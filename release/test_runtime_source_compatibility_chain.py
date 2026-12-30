@@ -554,7 +554,7 @@ class ChainedRuntimeCompatibilityTest(unittest.TestCase):
                                      "source-compatibility-alpha99.json"])
 
     def test_alpha101_preserves_exact_anchors_and_rejects_tampering(self):
-        self.check_published_review("ALPHA101_CHAIN_PREDECESSORS", "source-compatibility.json",
+        self.check_published_review("ALPHA101_CHAIN_PREDECESSORS", "source-compatibility-alpha101.json",
                                     ["source-compatibility-alpha59.json", "source-compatibility-alpha61.json",
                                      "source-compatibility-alpha62.json", "source-compatibility-alpha63.json",
                                      "source-compatibility-alpha64.json", "source-compatibility-alpha65.json",
@@ -581,6 +581,36 @@ class ChainedRuntimeCompatibilityTest(unittest.TestCase):
                                      "source-compatibility-alpha98.json",
                                      "source-compatibility-alpha99.json",
                                      "source-compatibility-alpha100.json"])
+
+    def test_alpha102_preserves_exact_anchors_and_rejects_tampering(self):
+        self.check_published_review("ALPHA102_CHAIN_PREDECESSORS", "source-compatibility.json",
+                                    ["source-compatibility-alpha59.json", "source-compatibility-alpha61.json",
+                                     "source-compatibility-alpha62.json", "source-compatibility-alpha63.json",
+                                     "source-compatibility-alpha64.json", "source-compatibility-alpha65.json",
+                                     "source-compatibility-alpha66.json", "source-compatibility-alpha67.json",
+                                     "source-compatibility-alpha68.json", "source-compatibility-alpha69.json",
+                                     "source-compatibility-alpha70.json", "source-compatibility-alpha71.json",
+                                     "source-compatibility-alpha72.json", "source-compatibility-alpha73.json",
+                                     "source-compatibility-alpha74.json", "source-compatibility-alpha75.json",
+                                     "source-compatibility-alpha76.json", "source-compatibility-alpha77.json",
+                                     "source-compatibility-alpha78.json", "source-compatibility-alpha79.json",
+                                     "source-compatibility-alpha80.json", "source-compatibility-alpha81.json",
+                                     "source-compatibility-alpha82.json", "source-compatibility-alpha83.json",
+                                     "source-compatibility-alpha84.json",
+                                     "source-compatibility-alpha85.json",
+                                     "source-compatibility-alpha86.json",
+                                     "source-compatibility-alpha89.json",
+                                     "source-compatibility-alpha91.json",
+                                     "source-compatibility-alpha92.json",
+                                     "source-compatibility-alpha93.json",
+                                     "source-compatibility-alpha94.json",
+                                     "source-compatibility-alpha95.json",
+                                     "source-compatibility-alpha96.json",
+                                     "source-compatibility-alpha97.json",
+                                     "source-compatibility-alpha98.json",
+                                     "source-compatibility-alpha99.json",
+                                     "source-compatibility-alpha100.json",
+                                     "source-compatibility-alpha101.json"])
 
     def check_published_review(self, anchors, record_file, chain_files):
         for runtime, anchor in CHAIN[anchors].items():
