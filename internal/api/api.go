@@ -227,6 +227,7 @@ func (s *Server) Handler() http.Handler {
 	routes.HandleFunc("GET /api/v1/applications", s.applications)
 	routes.HandleFunc("GET /api/v1/applications/{id}", s.application)
 	routes.HandleFunc("GET /api/v1/applications/{id}/actions", s.actionsStatus)
+	routes.HandleFunc("GET /api/v1/applications/{id}/actions/spending", s.actionsSpending)
 	routes.HandleFunc("GET /api/v1/applications/{id}/actions/{service}/jobs", s.actionsJobs)
 	routes.HandleFunc("GET /api/v1/applications/{id}/actions/{service}/jobs/{slot}/logs", s.actionsJobLogs)
 	routes.HandleFunc("POST /api/v1/applications/{id}/actions/{service}/jobs/{slot}/cancel", s.actionsJobCancel)

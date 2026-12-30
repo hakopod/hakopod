@@ -134,6 +134,13 @@ export const agentRoutes = [
     "boundary": "project"
   },
   {
+    "id": "getApplicationActionsSpending",
+    "method": "GET",
+    "path": "/applications/{id}/actions/spending",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
     "id": "getActionsCapacity",
     "method": "GET",
     "path": "/settings/actions-capacity",

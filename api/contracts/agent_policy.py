@@ -2907,6 +2907,8 @@ for operation in ['getCustomHostnameSettings','putCustomHostnameSettings']:
 for operation in ['getActionsCapacity','putActionsCapacity','testActionsCapacity','buildActionsCapacityImage']:
     POLICIES[operation] = {'boundary':'installation','category':'admin','exposure':'installation','permissions':['admin','agent:admin'],'prerequisite':'','review':'none' if operation.startswith('get') else 'canonical','sensitive_fields':[]}
 
+POLICIES['getApplicationActionsSpending'] = {'boundary':'project','category':'read','exposure':'generic','permissions':['deployments:read'],'prerequisite':'','review':'none','sensitive_fields':[]}
+
 # Railway and Vercel migrations take a third-party token and secret values, so
 # agents may read them but only a person starts or changes one, in the dashboard.
 for operation in ('listPlatformMigrations', 'getPlatformMigration'):

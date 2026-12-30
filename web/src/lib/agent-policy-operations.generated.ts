@@ -820,6 +820,13 @@ export const policyOperations = [
     "summary": "Read the application."
   },
   {
+    "id": "getApplicationActionsSpending",
+    "method": "GET",
+    "path": "/applications/{id}/actions/spending",
+    "category": "read",
+    "summary": "Read an application's estimated Actions VM cost"
+  },
+  {
     "id": "getApplicationDraft",
     "method": "GET",
     "path": "/applications/{id}/draft",

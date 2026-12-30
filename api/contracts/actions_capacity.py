@@ -18,6 +18,50 @@ schemas["ActionsEviction"]["description"] = "A spot interruption of one of the p
 pool_items = paths["/applications/{id}/actions"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["items"]["items"]
 pool_items["properties"]["evictions"] = array(ref("ActionsEviction"))
 pool_items["required"].append("evictions")
+pools_answer = paths["/applications/{id}/actions"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+pools_answer["properties"]["vm_usage"] = {**B, "description": "The application runs or ran pool jobs on cloud VMs, so it has spending to show."}
+pools_answer["required"] = [*pools_answer.get("required", []), "vm_usage"]
+
+SPENDING_COUNT = {"type": "integer", "minimum": 0}
+SPENDING_GROUP = {
+    "amounts": {**array(ref("ActionsSpendingAmount")), "description": "One entry per currency; currencies are never added together. Empty when no price is known, which is not zero."},
+    "vm_seconds": {**SPENDING_COUNT, "description": "Time the VMs ran, unpriced ones included."},
+    "vms": SPENDING_COUNT,
+    "interrupted_vms": {**SPENDING_COUNT, "description": "VMs the cloud took back in this period."},
+    "unpriced_vms": {**SPENDING_COUNT, "description": "VMs without a known price. They are missing from amounts."},
+    "unpriced_seconds": SPENDING_COUNT,
+}
+schemas["ActionsSpendingAmount"] = obj({
+    "currency": {**S, "description": "ISO 4217 code, as the cloud lists its price."},
+    "amount_micros": {**SPENDING_COUNT, "description": "Estimated compute cost in millionths of the currency unit."},
+    "spot_micros": SPENDING_COUNT, "on_demand_micros": SPENDING_COUNT,
+    "saved_micros": {**I, "description": "What spot VMs would have cost more at the on-demand price, for the saved_vms whose on-demand price is known."},
+    "saved_vms": SPENDING_COUNT,
+}, ["currency", "amount_micros", "spot_micros", "on_demand_micros", "saved_micros", "saved_vms"])
+schemas["ActionsSpendingBucket"] = obj({"start": T, "end": T, **SPENDING_GROUP}, ["start", "end", *SPENDING_GROUP])
+schemas["ActionsSpendingRow"] = obj({"name": {**S, "description": "Pool, instance type or repository. Empty when the repository is not known."}, **SPENDING_GROUP}, ["name", *SPENDING_GROUP])
+schemas["ActionsSpending"] = obj({
+    "from": T, "to": T, "time_zone": S, "group": {"type": "string", "enum": ["day", "hour"]},
+    "counting_since": {**T, "description": "When this installation began to record VM usage, or the start of its 400-day retention. Earlier spending is unknown."},
+    "services": {**array(S), "description": "Pools of the application that run or ran jobs on VMs, for the service filter."},
+    "totals": obj(SPENDING_GROUP, [*SPENDING_GROUP]),
+    "buckets": {**array(ref("ActionsSpendingBucket")), "description": "Consecutive days or hours. The first and last can be partial; a VM that ran across an edge is split there."},
+    "by_service": array(ref("ActionsSpendingRow")), "by_instance_type": array(ref("ActionsSpendingRow")), "by_repository": array(ref("ActionsSpendingRow")),
+    "unpriced": {**array(obj({"cloud": S, "lifecycle": S, "vms": SPENDING_COUNT, "vm_seconds": SPENDING_COUNT}, ["cloud", "lifecycle", "vms", "vm_seconds"])), "description": "What unpriced_vms consists of."},
+    "truncated": {**B, "description": "A breakdown lists only its 50 largest rows. Totals include the rest."},
+}, ["from", "to", "time_zone", "group", "counting_since", "services", "totals", "buckets", "by_service", "by_instance_type", "by_repository", "unpriced", "truncated"])
+schemas["ActionsSpending"]["description"] = "Estimated compute cost of the VMs that ran an application's GitHub Actions jobs, from public list prices. Disks, public IPv4 addresses, data transfer, waiting standbys, image builds, tax, discounts and credits are left out. The cloud bill is the authority."
+route("/applications/{id}/actions/spending", "get", "getApplicationActionsSpending", ref("ActionsSpending"))
+spending = paths["/applications/{id}/actions/spending"]["get"]
+spending["parameters"] += [
+    {"name": "from", "in": "query", "schema": T, "description": "Start of the range. Defaults to 30 calendar days in time_zone, today included. At most 400 days before to."},
+    {"name": "to", "in": "query", "schema": T, "description": "End of the range, not included. Defaults to now."},
+    {"name": "time_zone", "in": "query", "schema": {"type": "string", "maxLength": 64, "default": "UTC"}, "description": "IANA name, for example Europe/Berlin. Days begin at midnight there."},
+    {"name": "group", "in": "query", "schema": {"type": "string", "enum": ["day", "hour"], "default": "day"}, "description": "hour is allowed for at most two days."},
+    {"name": "service", "in": "query", "schema": {"type": "string", "maxLength": 63}, "description": "Only this pool."},
+]
+spending["summary"] = "Read an application's estimated Actions VM cost"
+spending["description"] = "Adds up the machine time of its VM runner pools by day or hour. Requires deployments:read on the application."
 
 ID_LIST = lambda pattern, most: {"type": "array", "items": {"type": "string", "pattern": pattern}, "minItems": 1, "maxItems": most, "uniqueItems": True}
 schemas["ActionsCapacity"] = obj({

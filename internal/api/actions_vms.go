@@ -399,15 +399,17 @@ func (r *vmActionsRuntime) DeleteActionsPod(ctx context.Context, t cluster.Targe
 		return false, capacityError("Capacity %s: %s", c.Name, err)
 	}
 	gone := true
-	for _, i := range list {
+	for n, i := range list {
 		if i.State == "terminated" || i.State == "shutting-down" {
 			continue
 		}
 		if err = p.Terminate(ctx, i.ID); err != nil {
 			return false, capacityError("Capacity %s: %s", c.Name, err)
 		}
+		list[n] = endedActionsVM(i)
 		gone = false
 	}
+	r.s.observeActionsVMs(ctx, c, time.Now(), list, "finished")
 	return gone, nil
 }
 
@@ -492,10 +494,17 @@ func (s *Server) reapActionsCapacity(ctx context.Context, c store.ActionsCapacit
 	if err != nil {
 		return err
 	}
+	seen := time.Now()
 	list, err := p.List(ctx, map[string]string{vm.TagCapacity: c.Name})
 	if err != nil {
 		return err
 	}
+	ended := []vm.Instance{}
+	defer func() {
+		// The listing first: it opens the row of a VM the reaper then ended.
+		s.sweepActionsVMUsage(ctx, c, seen, list)
+		s.observeActionsVMs(ctx, c, time.Now(), ended, "other")
+	}()
 	ids := []string{}
 	for _, i := range list {
 		ids = append(ids, i.Tags[vm.TagSlot])
@@ -514,6 +523,7 @@ func (s *Server) reapActionsCapacity(ctx context.Context, c store.ActionsCapacit
 			if err = p.Terminate(ctx, i.ID); err != nil {
 				return err
 			}
+			ended = append(ended, endedActionsVM(i))
 			slog.Info("Terminated an Actions VM", "capacity", c.Name, "instance", i.ID, "reason", reason)
 		}
 	}

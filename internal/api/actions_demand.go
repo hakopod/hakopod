@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strings"
 
@@ -52,6 +53,11 @@ func (s *Server) recordActionsJob(ctx context.Context, connectionID string, body
 		s.recordActionsInterruption(ctx, slot)
 		if err := s.Store.RecordActionsEvictedJob(ctx, slot, payload.Repository.FullName, job.RunID, job.RunAttempt, job.ID, job.RunnerID, event.Project, event.Environment); err != nil {
 			return err
+		}
+	}
+	if slot, ok := strings.CutPrefix(job.RunnerName, "hakopod-"); ok && job.RunID > 0 && actionsSlotID.MatchString(slot) {
+		if err := s.Store.RecordActionsVMJob(ctx, slot, payload.Repository.FullName, job.RunID, event.Project, event.Environment); err != nil {
+			slog.Warn("Actions VM usage could not record its job", "slot", slot, "error", err.Error())
 		}
 	}
 	return s.Store.RecordActionsJobEvent(ctx, event)
