@@ -29,6 +29,7 @@ type RetryError struct {
 	Status   int
 	Progress bool
 	Local    bool
+	Limited  bool // the answer was a rate limit, not a refusal
 }
 
 type requestProgressKey struct{}
@@ -48,7 +49,7 @@ func markRequest(ctx context.Context) {
 
 func (e *RetryError) Unwrap() error {
 	if e.Status != 0 {
-		return &StatusError{Status: e.Status}
+		return &StatusError{Status: e.Status, Limited: e.Limited}
 	}
 	return nil
 }

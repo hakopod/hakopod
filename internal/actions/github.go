@@ -97,8 +97,9 @@ func NewWithBudget(token string, budget *RequestBudget) (*Client, error) {
 
 // StatusError excludes provider response bodies, which may contain credentials.
 type StatusError struct {
-	Status int
-	Scope  bool
+	Status  int
+	Scope   bool
+	Limited bool // a rate limit; GitHub also answers those with 403
 }
 
 // ErrRunnerAbsent requires a successful scoped name lookup returning no runner.
@@ -110,6 +111,10 @@ func (e *StatusError) Error() string {
 }
 
 func (c *Client) request(ctx context.Context, method, path string, body any, out any) error {
+	return c.requestBounded(ctx, method, path, body, out, 1<<20)
+}
+
+func (c *Client) requestBounded(ctx context.Context, method, path string, body, out any, limit int64) error {
 	var encoded []byte
 	if body != nil {
 		var err error
@@ -136,13 +141,13 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return c.retryError(res.StatusCode)
+		return c.answerError(res)
 	}
 	if out == nil {
 		return nil
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
-	if err != nil || len(data) > 1<<20 {
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
 		return errors.New("GitHub runner response exceeds its bounds")
 	}
 	if json.Unmarshal(data, out) != nil {
@@ -150,13 +155,19 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 	}
 	return nil
 }
-// RerunFailedJobs reruns every failed job of a workflow run's latest attempt.
-// It needs Actions write permission on the repository.
-func (c *Client) RerunFailedJobs(ctx context.Context, repository string, runID int64) error {
-	if !ValidRepository(repository) || runID <= 0 {
-		return errors.New("invalid workflow run")
+
+// answerError tells a rate limit from a refusal by GitHub's headers alone.
+func (c *Client) answerError(res *http.Response) error {
+	err := c.retryError(res.StatusCode)
+	if res.StatusCode != 429 && (res.StatusCode != 403 || res.Header.Get("Retry-After") == "" && res.Header.Get("X-RateLimit-Remaining") != "0") {
+		return err
 	}
-	return c.request(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/actions/runs/%d/rerun-failed-jobs", repository, runID), map[string]any{}, nil)
+	var retry *RetryError
+	if errors.As(err, &retry) {
+		retry.Limited = true
+		return retry
+	}
+	return &StatusError{Status: res.StatusCode, Limited: true}
 }
 
 func runnerBase(target Target) (string, error) {
