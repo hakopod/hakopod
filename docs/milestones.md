@@ -4,6 +4,22 @@ The first milestone's acceptance contract was written before implementation in
 docs/IMPLEMENTATION-CONTRACT.md. Implementation, individual verification and
 the full acceptance gate are recorded separately below.
 
+## Reruns after spot interruptions — 2026-12-30
+
+Implemented: when the cloud reclaims a spot VM, Hakopod finds the GitHub Actions
+job it ran, waits for the workflow run to end and reruns the job. The webhook is
+no longer required. A job that could not be rerun raises an alarm. See
+[spot interruptions](managed-actions.md#spot-interruptions).
+
+Verified with real PostgreSQL and a fake GitHub API behind the real client: pools
+with and without the webhook, repository and organization pools, waiting,
+refusals, retries, a restart around the request, scale to zero, alarms, and the
+upgrade of old records.
+
+Not verified: an actual spot interruption followed by a rerun, any request to the
+real GitHub API, delivery of the alarm by email or Slack, and the dashboard text
+in a browser.
+
 ## Site checks and status pages — 2026-12-30
 
 Hakopod can look at a public URL on a schedule, wait for check-ins from cron

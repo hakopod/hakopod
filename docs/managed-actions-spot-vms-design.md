@@ -271,19 +271,42 @@ communication". So Hakopod reruns it:
    `Server.SpotInstanceTermination`, the GCP `compute.instances.preempted`
    operation, the Azure eviction event. Record the eviction (kept 30 days, shown
    in pool status).
-2. When a `workflow_job` delivery reports a job on that slot's runner completed
-   as failed, attach its run to the eviction. The worker then calls
-   `POST /repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs` with the jobs
-   credential, once per run attempt and up to `spot_retries` times per run. A
-   refusal is recorded on the eviction with what to fix and does not count.
-   Each rerun grants the pool one on-demand launch per lost job; a runner that
-   is already idle may still take the rerun on spot. Reruns therefore need the
-   workflow_job webhook even for fixed pools.
-3. An instance type evicted three times in 30 minutes is skipped for an hour;
+2. Find the job. A `workflow_job` delivery for that slot's runner names it. The
+   webhook is only the fast path: otherwise the worker searches GitHub's workflow
+   runs for a job whose runner is `hakopod-<slot id>`. There is one search per
+   pool, however many VMs were lost, with at most 8 requests per pass, and it is
+   saved so the next pass or a restarted server continues it. An idle runner
+   ends quietly as "no job was running".
+3. Wait. GitHub answers 403 both for a run that is still going and for a missing
+   permission, so the worker reads the run first and asks only once it has
+   ended. After that a 403 means a refusal. Rate limits are told apart by their
+   response headers; response bodies are never read or kept.
+4. Rerun. One lost job uses `POST /repos/{repo}/actions/jobs/{job_id}/rerun`.
+   Several lost jobs of one attempt use
+   `POST /repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs`, because GitHub
+   refuses a second job rerun after the first has started. If another failed
+   job's runner is not settled yet, the worker waits up to 10 minutes to learn
+   whether it was reclaimed too.
+5. The request is recorded before it is sent. After a crash or a lost answer the
+   worker compares the run's attempt number before it asks again, so the rerun
+   is neither lost nor repeated.
+6. Each rerun grants the pool one on-demand launch per lost job. In a
+   scale-to-zero pool the worker also reads the new attempt's queued jobs and
+   counts them as demand, since no delivery may announce them.
+7. A job that could not be rerun raises the alarm `actions-job-not-rerun` through
+   the existing alarm inbox, email and Slack. It does not open the
+   `active_incident` exception of agent policies: a lost build is no reason to
+   lift a deploy gate.
+8. An instance type evicted three times in 30 minutes is skipped for an hour;
    if every type is skipped, launches go on-demand.
 
-Reruns repeat every failed job in that run. Jobs that must not run twice, such
-as deploys, belong in a pool with `spot_retries = 0` or on pods.
+`actions_evictions.state` holds where each interruption stands. Migration 118
+gives interruptions from older versions an outcome and nothing left to check, so
+the upgrade neither reruns old runs nor raises old alarms.
+
+Jobs that must not run twice, such as deploys, belong in a pool with
+`spot_retries = 0` or on pods. Runner pods on spot nodes joined to the cluster are
+not covered.
 
 ## Interfaces
 
