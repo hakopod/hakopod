@@ -1300,10 +1300,15 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "vm_usage": {
+                      "type": "boolean",
+                      "description": "The application runs or ran pool jobs on cloud VMs, so it has spending to show."
                     }
                   },
                   "required": [
-                    "items"
+                    "items",
+                    "vm_usage"
                   ],
                   "additionalProperties": false
                 }
@@ -1904,6 +1909,106 @@
           "sensitive_fields": []
         },
         "summary": "Release the provider hold for the Managed Actions service."
+      }
+    },
+    "/applications/{id}/actions/spending": {
+      "get": {
+        "operationId": "getApplicationActionsSpending",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Start of the range. Defaults to 30 calendar days in time_zone, today included. At most 400 days before to."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "End of the range, not included. Defaults to now."
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "UTC"
+            },
+            "description": "IANA name, for example Europe/Berlin. Days begin at midnight there."
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "hour"
+              ],
+              "default": "day"
+            },
+            "description": "hour is allowed for at most two days."
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "description": "Only this pool."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionsSpending"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read an application's estimated Actions VM cost",
+        "description": "Adds up the machine time of its VM runner pools by day or hour. Requires deployments:read on the application.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:read"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
       }
     },
     "/settings/actions-capacity": {
@@ -32060,6 +32165,303 @@
         ],
         "additionalProperties": false,
         "description": "A spot interruption of one of the pool's VMs, kept for 30 days."
+      },
+      "ActionsSpendingAmount": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code, as the cloud lists its price."
+          },
+          "amount_micros": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Estimated compute cost in millionths of the currency unit."
+          },
+          "spot_micros": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "on_demand_micros": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "saved_micros": {
+            "type": "integer",
+            "description": "What spot VMs would have cost more at the on-demand price, for the saved_vms whose on-demand price is known."
+          },
+          "saved_vms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "currency",
+          "amount_micros",
+          "spot_micros",
+          "on_demand_micros",
+          "saved_micros",
+          "saved_vms"
+        ],
+        "additionalProperties": false
+      },
+      "ActionsSpendingBucket": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionsSpendingAmount"
+            },
+            "description": "One entry per currency; currencies are never added together. Empty when no price is known, which is not zero."
+          },
+          "vm_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Time the VMs ran, unpriced ones included."
+          },
+          "vms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "interrupted_vms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "VMs the cloud took back in this period."
+          },
+          "unpriced_vms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "VMs without a known price. They are missing from amounts."
+          },
+          "unpriced_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "amounts",
+          "vm_seconds",
+          "vms",
+          "interrupted_vms",
+          "unpriced_vms",
+          "unpriced_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "ActionsSpendingRow": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Pool, instance type or repository. Empty when the repository is not known."
+          },
+          "amounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionsSpendingAmount"
+            },
+            "description": "One entry per currency; currencies are never added together. Empty when no price is known, which is not zero."
+          },
+          "vm_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Time the VMs ran, unpriced ones included."
+          },
+          "vms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "interrupted_vms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "VMs the cloud took back in this period."
+          },
+          "unpriced_vms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "VMs without a known price. They are missing from amounts."
+          },
+          "unpriced_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "amounts",
+          "vm_seconds",
+          "vms",
+          "interrupted_vms",
+          "unpriced_vms",
+          "unpriced_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "ActionsSpending": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "day",
+              "hour"
+            ]
+          },
+          "counting_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this installation began to record VM usage, or the start of its 400-day retention. Earlier spending is unknown."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pools of the application that run or ran jobs on VMs, for the service filter."
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "amounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ActionsSpendingAmount"
+                },
+                "description": "One entry per currency; currencies are never added together. Empty when no price is known, which is not zero."
+              },
+              "vm_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Time the VMs ran, unpriced ones included."
+              },
+              "vms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "interrupted_vms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "VMs the cloud took back in this period."
+              },
+              "unpriced_vms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "VMs without a known price. They are missing from amounts."
+              },
+              "unpriced_seconds": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "amounts",
+              "vm_seconds",
+              "vms",
+              "interrupted_vms",
+              "unpriced_vms",
+              "unpriced_seconds"
+            ],
+            "additionalProperties": false
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionsSpendingBucket"
+            },
+            "description": "Consecutive days or hours. The first and last can be partial; a VM that ran across an edge is split there."
+          },
+          "by_service": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionsSpendingRow"
+            }
+          },
+          "by_instance_type": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionsSpendingRow"
+            }
+          },
+          "by_repository": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionsSpendingRow"
+            }
+          },
+          "unpriced": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cloud": {
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "type": "string"
+                },
+                "vms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "vm_seconds": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "cloud",
+                "lifecycle",
+                "vms",
+                "vm_seconds"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What unpriced_vms consists of."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "A breakdown lists only its 50 largest rows. Totals include the rest."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "time_zone",
+          "group",
+          "counting_since",
+          "services",
+          "totals",
+          "buckets",
+          "by_service",
+          "by_instance_type",
+          "by_repository",
+          "unpriced",
+          "truncated"
+        ],
+        "additionalProperties": false,
+        "description": "Estimated compute cost of the VMs that ran an application's GitHub Actions jobs, from public list prices. Disks, public IPv4 addresses, data transfer, waiting standbys, image builds, tax, discounts and credits are left out. The cloud bill is the authority."
       },
       "ActionsCapacity": {
         "type": "object",
