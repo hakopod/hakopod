@@ -211,7 +211,22 @@ func (s *Store) newActionsSlot(ctx context.Context, p ActionsPool, seal func(Act
 	return v, err
 }
 func (s *Store) UpdateActionsSlot(ctx context.Context, id string, runner int64, phase string) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,job_seen=job_seen OR $3='busy',updated_at=now() WHERE id=$1`, id, runner, phase)
+	if phase == "busy" {
+		if err := s.ActionsJobSeen(ctx, id); err != nil {
+			return err
+		}
+	}
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=now() WHERE id=$1`, id, runner, phase)
+	return err
+}
+
+// ActionsJobSeen notes once that a slot's runner took a job. A rerun that waits
+// in the pool's demand is then no longer queued: this runner took it, or the
+// rerun worker still sees it queued and adds it again.
+func (s *Store) ActionsJobSeen(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `WITH seen AS (UPDATE actions_slots SET job_seen=true WHERE id=$1 AND NOT job_seen RETURNING application_id,service),
+ lost AS (UPDATE actions_evictions SET job_seen=true WHERE slot_id=$1 AND NOT job_seen)
+ DELETE FROM actions_demand WHERE ctid=(SELECT d.ctid FROM actions_demand d JOIN seen USING(application_id,service) WHERE d.rerun ORDER BY d.queued_at,d.job_id LIMIT 1)`, id)
 	return err
 }
 
@@ -221,7 +236,12 @@ func (s *Store) ObserveActionsSlot(ctx context.Context, id string, runner int64,
 	if observedAt.IsZero() {
 		return s.UpdateActionsSlot(ctx, id, runner, phase)
 	}
-	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,job_seen=job_seen OR $3='busy',updated_at=$4 WHERE id=$1`, id, runner, phase, observedAt)
+	if phase == "busy" {
+		if err := s.ActionsJobSeen(ctx, id); err != nil {
+			return err
+		}
+	}
+	_, err := s.Pool.Exec(ctx, `UPDATE actions_slots SET runner_id=$2,phase=$3,updated_at=$4 WHERE id=$1`, id, runner, phase, observedAt)
 	return err
 }
 func (s *Store) DeleteActionsSlot(ctx context.Context, id string) error {
