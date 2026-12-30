@@ -5,6 +5,7 @@
 package awsquery
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -82,14 +83,37 @@ func (c Client) Call(ctx context.Context, service, action, version string, param
 		}
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 		return req, v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(sum[:]), service, c.Region, time.Now())
-	}, out)
+	}, func(data []byte) error { return xml.Unmarshal(data, out) })
+}
+
+// CallJSON posts one action of a JSON 1.1 API, such as the Price List API.
+// host is the endpoint's service part and service the name to sign for.
+func (c Client) CallJSON(ctx context.Context, host, service, target string, in, out any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(body)
+	return do(ctx, c.HTTP, func() (*http.Request, error) {
+		creds, err := c.Credentials.Retrieve(ctx)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url(host), bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+		req.Header.Set("X-Amz-Target", target)
+		return req, v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(sum[:]), service, c.Region, time.Now())
+	}, func(data []byte) error { return json.Unmarshal(data, out) })
 }
 
 // Only throttling and 503s are retried: AWS refused the request, so even a
 // call that is not idempotent, such as CreateFleet, did not happen.
 var retryable = []string{"Throttling", "ThrottlingException", "RequestLimitExceeded", "RequestThrottled", "TooManyRequestsException", "Unavailable", "ServiceUnavailable"}
 
-func do(ctx context.Context, client *http.Client, build func() (*http.Request, error), out any) error {
+func do(ctx context.Context, client *http.Client, build func() (*http.Request, error), decode func([]byte) error) error {
 	if client == nil {
 		client = defaultHTTP
 	}
@@ -98,7 +122,7 @@ func do(ctx context.Context, client *http.Client, build func() (*http.Request, e
 		if err != nil {
 			return err
 		}
-		err = once(client, req, out)
+		err = once(client, req, decode)
 		var e *Error
 		if attempt == 2 || !errors.As(err, &e) || (e.Status != http.StatusServiceUnavailable && !slices.Contains(retryable, e.Code)) {
 			return err
@@ -112,7 +136,7 @@ func do(ctx context.Context, client *http.Client, build func() (*http.Request, e
 	}
 }
 
-func once(client *http.Client, req *http.Request, out any) error {
+func once(client *http.Client, req *http.Request, decode func([]byte) error) error {
 	res, err := client.Do(req)
 	if err != nil {
 		return err
@@ -135,10 +159,18 @@ func once(client *http.Client, req *http.Request, out any) error {
 		e := &Error{Status: res.StatusCode}
 		if all := append(body.EC2, body.Query...); len(all) > 0 {
 			e.Code, e.Message = all[0].Code, all[0].Message
+		} else {
+			// JSON APIs: {"__type":"prefix#Code","message":"..."}.
+			var body struct {
+				Type    string `json:"__type"`
+				Message string `json:"message"`
+			}
+			_ = json.Unmarshal(data, &body)
+			e.Code, e.Message = body.Type[strings.LastIndex(body.Type, "#")+1:], body.Message
 		}
 		return e
 	}
-	return xml.Unmarshal(data, out)
+	return decode(data)
 }
 
 type errorXML struct {
@@ -314,7 +346,7 @@ func (a Identity) webIdentity(ctx context.Context, region, file, role string) (a
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 		}
 		return req, err
-	}, &out)
+	}, func(data []byte) error { return xml.Unmarshal(data, &out) })
 	if err != nil {
 		return aws.Credentials{}, fmt.Errorf("sts:AssumeRoleWithWebIdentity: %w", err)
 	}

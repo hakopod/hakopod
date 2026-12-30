@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -203,10 +204,16 @@ type ec2Instance struct {
 	Lifecycle string `xml:"instanceLifecycle"`
 	State     string `xml:"instanceState>name"`
 	Reason    string `xml:"stateReason>code"`
+	Zone      string `xml:"placement>availabilityZone"`
+	// Transition can end with the time of the last state change.
+	Transition string `xml:"reason"`
 	// SpotRequest is the spot request behind a spot instance.
 	SpotRequest string    `xml:"spotInstanceRequestId"`
 	LaunchTime  time.Time `xml:"launchTime"`
-	Tags        []struct {
+	// byEC2 is set when EC2 itself ended the spot instance. One that shut
+	// down on its own during the notice was ended by us, and is charged.
+	byEC2 bool
+	Tags  []struct {
 		Key   string `xml:"key"`
 		Value string `xml:"value"`
 	} `xml:"tagSet>item"`
@@ -217,8 +224,18 @@ type describeInstances struct {
 	NextToken string        `xml:"nextToken"`
 }
 
+// EC2 writes "User initiated (2026-01-31 10:15:18 GMT)" for some changes and
+// no time for others.
+var transitionTime = regexp.MustCompile(`\((\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) GMT\)`)
+
 func instance(i ec2Instance) vm.Instance {
-	out := vm.Instance{ID: i.ID, Type: i.Type, Lifecycle: lifecycle(i.Lifecycle), State: i.State, StateReason: i.Reason, LaunchedAt: i.LaunchTime, Tags: map[string]string{}}
+	out := vm.Instance{ID: i.ID, Type: i.Type, Lifecycle: lifecycle(i.Lifecycle), State: i.State, StateReason: i.Reason, LaunchedAt: i.LaunchTime, Zone: i.Zone, Tags: map[string]string{}}
+	if at := transitionTime.FindStringSubmatch(i.Transition); at != nil && out.Gone() {
+		out.StoppedAt, _ = time.Parse(time.DateTime, at[1])
+	}
+	if i.byEC2 && out.Gone() {
+		out.FreeWithin = time.Hour
+	}
 	for _, t := range i.Tags {
 		out.Tags[t.Key] = t.Value
 	}
@@ -255,7 +272,8 @@ func (c *Client) State(ctx context.Context, id string) (vm.Instance, error) {
 func (c *Client) reclaimed(ctx context.Context, found []ec2Instance) error {
 	p := url.Values{"Filter.1.Name": {"spot-instance-request-id"}}
 	n := 0
-	for _, i := range found {
+	for k, i := range found {
+		found[k].byEC2 = i.Lifecycle == "spot" && i.Reason == "Server.SpotInstanceTermination"
 		if i.Lifecycle == "spot" && i.SpotRequest != "" && i.Reason != "Server.SpotInstanceTermination" {
 			n++
 			p.Set(fmt.Sprintf("Filter.1.Value.%d", n), i.SpotRequest)
