@@ -4,18 +4,23 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  axisLabel,
   axisTop,
   bucketSentence,
   costText,
   localDay,
   money,
+  plausibleDay,
   spendingPeriod,
+  spendingRefresh,
   spendingSearch,
+  splitText,
   unpricedReasons,
   vmHours,
   type Spending,
 } from '../lib/spending'
-import { ApplicationSpending, SpendingReport } from './application-spending'
+import { ApplicationSpending, SpendingReport, spendingKey } from './application-spending'
+import { actionsUsageQuery, managedActionsQuery } from './managed-actions-status'
 
 const render = (node: ReactNode) => renderToStaticMarkup(node)
 const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -50,6 +55,7 @@ const spending = (patch: Partial<Spending> = {}): Spending => ({
   group: 'day',
   counting_since: '2026-01-15T12:00:00Z',
   services: ['linux'],
+  has_usage: true,
   totals: group({
     amounts: [usd(3_200_000, 800_000, 6_000_000, 40)],
     vm_seconds: 180000,
@@ -85,7 +91,7 @@ test('spending filters come from the URL and nothing else does', () => {
     },
   )
   assert.equal(spendingSearch({ range: 'forever', from: '2026-13-40' }).range, undefined)
-  assert.equal(spendingSearch({ from: '2026-13-40' }).from, undefined)
+  assert.equal(spendingSearch({ from: 'junk' }).from, undefined)
 })
 
 test('a period is whole local days, and hours for a day or less', () => {
@@ -172,8 +178,8 @@ test('unpriced VMs are named, with the reason, and never cost zero', () => {
       unpriced_seconds: 3600,
     }),
     unpriced: [
-      { cloud: 'aws', lifecycle: 'on-demand', vms: 2, vm_seconds: 1800 },
-      { cloud: 'gcp', lifecycle: 'spot', vms: 1, vm_seconds: 1800 },
+      { cloud: 'aws', lifecycle: 'on-demand', reason: 'denied', vms: 2, vm_seconds: 1800 },
+      { cloud: 'gcp', lifecycle: 'spot', reason: 'unsupported', vms: 1, vm_seconds: 1800 },
     ],
   })
   const words = plain(render(<SpendingReport data={data} />))
@@ -183,7 +189,7 @@ test('unpriced VMs are named, with the reason, and never cost zero', () => {
     words,
   )
   assert.ok(words.includes('pricing:GetProducts'))
-  assert.ok(words.includes('Hakopod does not read Google Cloud prices'))
+  assert.ok(words.includes('Hakopod does not read prices of this cloud'))
   assert.ok(!words.includes('Saved by using spot'))
   // No price at all: the chart falls back to hours.
   const none = group({ vm_seconds: 3600, vms: 1, unpriced_vms: 1, unpriced_seconds: 3600 })
@@ -202,10 +208,6 @@ test('unpriced VMs are named, with the reason, and never cost zero', () => {
   assert.ok(hours.includes('Estimated compute cost Not known') && hours.includes('VM hours by day'))
   assert.ok(!hours.includes('$'))
   assert.equal(bucketSentence(bucket(1, none), 'day'), 'March 1: cost not known, 1 VM, 1 VM hours')
-  assert.match(
-    unpricedReasons([{ cloud: 'azure', lifecycle: 'spot', vms: 1, vm_seconds: 60 }])[0],
-    /keeps trying/,
-  )
 })
 
 test('two currencies get two charts', () => {
@@ -227,11 +229,161 @@ test('an empty period says whether counting is new', () => {
       render(
         <SpendingReport data={spending({ ...empty, counting_since: '2026-03-02T12:00:00Z' })} />,
       ),
-    ).includes('Counting began on March 2, 2026 and starts with the next VM'),
+    ).includes('Spending before March 2, 2026 was not recorded. Choose another period.'),
   )
   assert.ok(
     plain(render(<SpendingReport data={spending(empty)} />)).includes('No VMs in this period'),
   )
+})
+
+test('an application that never used a VM is not sent to another period', () => {
+  const never = spending({ totals: group(), buckets: [bucket(1)], has_usage: false })
+  const words = plain(render(<SpendingReport data={never} />))
+  assert.ok(words.includes('Nothing counted yet') && words.includes('The next VM will appear here'))
+  assert.ok(!words.includes('another period'))
+})
+
+test('each missing price says what is true about it', () => {
+  const why = (cloud: string, lifecycle: string, reason: Spending['unpriced'][number]['reason']) =>
+    unpricedReasons([{ cloud, lifecycle, reason, vms: 1, vm_seconds: 60 }])[0]
+  assert.match(why('aws', 'on-demand', 'denied'), /pricing:GetProducts/)
+  assert.match(why('aws', 'spot', 'denied'), /DescribeSpotPriceHistory/)
+  // Not read yet: no permission is to blame.
+  assert.doesNotMatch(why('aws', 'on-demand', 'pending'), /permission/)
+  assert.match(why('azure', 'spot', 'failed'), /keeps trying/)
+  for (const reason of ['expired', 'no_capacity', 'unsupported'] as const)
+    assert.doesNotMatch(why('aws', 'spot', reason), /trying|again|later/)
+})
+
+test('a date can be typed: only a whole date with a real year is used', () => {
+  // What a browser reports while 12/10/2026 is typed.
+  const typed = ['', '0002-12-10', '0020-12-10', '0202-12-10', '2026-12-10']
+  assert.deepEqual(typed.filter(plausibleDay), ['2026-12-10'])
+  assert.ok(!plausibleDay('2026-02-31'))
+})
+
+const dates = (search: { from?: string; to?: string }) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ApplicationSpending
+        applicationId="app"
+        search={{ range: 'custom', ...search }}
+        onSearch={() => {}}
+      />
+    </QueryClientProvider>,
+  )
+
+test('the date fields show the dates in use, and an error is tied to them', () => {
+  const today = localDay(new Date())
+  assert.ok(dates({}).includes(`value="${today}"`), 'a missing last day shows today')
+  const html = dates({ from: '2026-02-31', to: '2026-03-10' })
+  assert.ok(plain(html).includes('2026-02-31 is not a day in the calendar'))
+  const id = html.match(/id="([^"]+)" role="alert"/)?.[1]
+  assert.equal(html.split(`aria-describedby="${id}"`).length, 3)
+  assert.equal(html.match(/aria-invalid="true"/g)?.length, 2)
+  assert.ok(!dates({}).includes('aria-invalid'))
+})
+
+test('a long range is drawn as weeks and always fits', () => {
+  const now = new Date(2026, 11, 30, 9)
+  const by = (from: string, to: string) => spendingPeriod({ range: 'custom', from, to }, now).group
+  assert.equal(spendingPeriod({ range: '90d' }, now).group, 'day')
+  assert.equal(by('2026-09-30', '2026-12-30'), 'day')
+  assert.equal(by('2026-09-01', '2026-12-30'), 'week')
+  const data = spending({
+    group: 'week',
+    counting_since: '2025-11-01T12:00:00Z',
+    buckets: Array.from({ length: 57 }, (_, week) => ({
+      ...group({ amounts: [usd(1_000_000)], vm_seconds: 3600, vms: 1 }),
+      start: new Date(2025, 11, 1 + week * 7).toISOString(),
+      end: new Date(2025, 11, 8 + week * 7).toISOString(),
+    })),
+  })
+  const html = render(<SpendingReport data={data} />)
+  assert.ok(plain(html).includes('Cost by week') && html.includes('Show every week as a table'))
+  // Nothing may widen the chart past the page; the range crosses a year, so years are said.
+  assert.ok(!html.includes('min-width') && !html.includes('overflow-x-auto'))
+  assert.match(html, /aria-label="December 1\s–\s7, 2025: \$1\.00/)
+  assert.ok(plain(html).includes('Dec 1, 2025'))
+})
+
+test('the headline splits spot from on-demand', () => {
+  const split = (amounts: Spending['totals']['amounts'], unpriced: Spending['unpriced'] = []) =>
+    splitText({ totals: group({ amounts, vms: 9 }), unpriced })
+  assert.ok(
+    plain(render(<SpendingReport data={spending()} />)).includes(
+      '$4.00 Spot $3.20, on-demand $0.80',
+    ),
+  )
+  assert.equal(split([usd(2_000_000)]), 'Spot $2.00, on-demand $0.00')
+  const missing = { cloud: 'aws', reason: 'denied', vms: 2, vm_seconds: 60 } as const
+  assert.equal(
+    split([usd(2_000_000)], [{ ...missing, lifecycle: 'on-demand' }]),
+    'Spot $2.00, on-demand not known',
+  )
+  assert.equal(
+    split([{ ...usd(1_000_000), currency: 'EUR' }, usd(2_000_000, 500_000)]),
+    'Spot €1.00 + $2.00, on-demand $0.50',
+  )
+  assert.equal(split([]), undefined)
+})
+
+test('days without a price are marked in the chart', () => {
+  const stub = 'bg-[var(--muted)] forced-color-adjust-none'
+  const report = (unpriced: number, amounts = [usd(3_200_000)]) =>
+    render(
+      <SpendingReport
+        data={spending({
+          buckets: [bucket(1, { amounts, vms: 4, unpriced_vms: unpriced }), bucket(2)],
+        })}
+      />,
+    )
+  assert.ok(!report(0).includes(stub) && !plain(report(0)).includes('No price'))
+  // Wholly and partly without a price; the day without VMs stays empty.
+  for (const html of [report(4, []), report(1)]) {
+    assert.equal(html.split(stub).length, 2)
+    assert.ok(plain(html).includes('No price'))
+  }
+})
+
+test('a failed refresh keeps the figures and offers a retry', () => {
+  const page = (data?: Spending) => {
+    const queries = new QueryClient()
+    const queryKey = spendingKey('app', {})
+    if (data) queries.setQueryData(queryKey, data)
+    queries
+      .getQueryCache()
+      .build(queries, { queryKey })
+      .setState({ status: 'error', error: new Error('no answer'), errorUpdatedAt: Date.now() })
+    return plain(
+      render(
+        <QueryClientProvider client={queries}>
+          <ApplicationSpending applicationId="app" search={{}} onSearch={() => {}} />
+        </QueryClientProvider>,
+      ),
+    )
+  }
+  const kept = page(spending())
+  assert.ok(kept.includes('Could not refresh') && kept.includes('Retry'))
+  assert.ok(kept.includes('Estimated compute cost $4.00') && !kept.includes('no answer'))
+  assert.ok(!page().includes('Could not refresh') && !page().includes('Estimated compute cost'))
+})
+
+test('the page asks once whether there are VMs, and long ranges refresh less often', () => {
+  const usage = actionsUsageQuery('app')
+  assert.equal(usage.refetchInterval, false)
+  assert.equal(usage.staleTime, Infinity)
+  // The Overview's own query fills the same entry.
+  assert.deepEqual(usage.queryKey, managedActionsQuery('app').queryKey)
+  assert.equal(spendingRefresh('24h'), 60000)
+  assert.equal(spendingRefresh('90d'), 300000)
+})
+
+test('axis values carry no needless zeros', () => {
+  const axis = (top: number) => [top, top / 2, 0].map((value) => axisLabel(value, top, 'USD'))
+  assert.deepEqual(axis(2_000_000), ['$2', '$1', '$0'])
+  assert.deepEqual(axis(1_000_000), ['$1.00', '$0.50', '$0'])
+  assert.deepEqual(axis(50_000), ['$0.050', '$0.025', '$0'])
 })
 
 test('impossible dates are explained beside the date fields', () => {
@@ -245,5 +397,5 @@ test('impossible dates are explained beside the date fields', () => {
     </QueryClientProvider>,
   )
   assert.match(html, /role="alert"[^>]*>The first day must not be after the last day/)
-  assert.ok(html.includes('aria-label="First day"') && html.includes('aria-label="Last day"'))
+  assert.ok(html.includes('First day</label>') && html.includes('Last day</label>'))
 })

@@ -1,29 +1,43 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
 import {
   amountIn,
+  axisLabel,
   axisTop,
   bucketLabel,
   bucketSentence,
   costText,
   counted,
+  crossesYears,
+  customDates,
+  groupName,
   localDay,
   money,
+  plausibleDay,
   spendingPeriod,
   spendingRanges,
+  spendingRefresh,
+  splitText,
   unpricedReasons,
   vmHours,
   type Spending,
+  type SpendingBucket,
   type SpendingRow,
   type SpendingSearch,
 } from '../lib/spending'
 import { useBarStrip } from '../lib/use-bar-strip'
 import { Empty, ErrorState, HeadingHelp, Loading, Note } from './shared'
+import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { SelectField } from './ui/select'
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+export const spendingKey = (
+  applicationId: string,
+  { range = '30d', from, to, pool }: SpendingSearch,
+) => ['actions-spending', applicationId, range, from, to, pool, timeZone()]
 
 /** What the VM runner pools of an application cost, from the usage ledger. */
 export function ApplicationSpending({
@@ -35,10 +49,10 @@ export function ApplicationSpending({
   search: SpendingSearch
   onSearch: (search: SpendingSearch) => void
 }) {
-  const { range = '30d', from, to, pool } = search
+  const { range = '30d', pool } = search
   const { error } = spendingPeriod(search, new Date())
   const query = useQuery({
-    queryKey: ['actions-spending', applicationId, range, from, to, pool, timeZone()],
+    queryKey: spendingKey(applicationId, search),
     queryFn: ({ signal }) => {
       const { from: start, to: end, group } = spendingPeriod(search, new Date())
       return unwrap(
@@ -53,10 +67,12 @@ export function ApplicationSpending({
     },
     enabled: !error,
     placeholderData: keepPreviousData,
-    refetchInterval: 60000,
+    refetchInterval: spendingRefresh(range),
     refetchIntervalInBackground: false,
   })
   const today = localDay(new Date())
+  const dates = customDates(search, new Date())
+  const errorId = useId()
   const services = query.data?.services || []
   return (
     <section
@@ -73,7 +89,7 @@ export function ApplicationSpending({
             for the time it ran. A running VM counts up to now.
           </HeadingHelp>
         </div>
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+        <div className="flex w-full min-w-0 flex-wrap items-end gap-2 sm:w-auto">
           <div className="min-w-36 flex-1 sm:w-48 sm:flex-none">
             <SelectField
               label="Period"
@@ -81,12 +97,7 @@ export function ApplicationSpending({
               onValueChange={(value) =>
                 onSearch(
                   value === 'custom'
-                    ? {
-                        range: value,
-                        from: localDay(new Date(Date.now() - 6 * 86400000)),
-                        to: today,
-                        pool,
-                      }
+                    ? { range: value, ...customDates({}, new Date()), pool }
                     : { range: value, pool },
                 )
               }
@@ -95,26 +106,20 @@ export function ApplicationSpending({
           </div>
           {range === 'custom' && (
             <>
-              <div className="min-w-36 flex-1 sm:w-44 sm:flex-none">
-                <Input
-                  type="date"
-                  aria-label="First day"
-                  value={from || ''}
-                  max={to || today}
-                  onChange={(event) =>
-                    onSearch({ ...search, from: event.target.value || undefined })
-                  }
-                />
-              </div>
-              <div className="min-w-36 flex-1 sm:w-44 sm:flex-none">
-                <Input
-                  type="date"
-                  aria-label="Last day"
-                  value={to || ''}
-                  max={today}
-                  onChange={(event) => onSearch({ ...search, to: event.target.value || undefined })}
-                />
-              </div>
+              <DateField
+                label="First day"
+                value={dates.from}
+                max={today}
+                errorId={error && errorId}
+                onCommit={(from) => onSearch({ ...search, ...dates, from })}
+              />
+              <DateField
+                label="Last day"
+                value={dates.to}
+                max={today}
+                errorId={error && errorId}
+                onCommit={(to) => onSearch({ ...search, ...dates, to })}
+              />
             </>
           )}
           {(services.length > 1 || pool) && (
@@ -136,14 +141,31 @@ export function ApplicationSpending({
         </div>
       </div>
       {error ? (
-        <p role="alert" className="m-0 text-sm text-destructive">
+        <p id={errorId} role="alert" className="m-0 text-sm text-destructive">
           {error}
         </p>
-      ) : query.data && !query.error ? (
+      ) : query.data ? (
         <div
           className={`grid min-w-0 gap-6 transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}
           aria-busy={query.isPlaceholderData}
         >
+          {query.error && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--muted)]"
+            >
+              Could not refresh. These figures are from{' '}
+              {new Date(query.dataUpdatedAt).toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hourCycle: 'h23',
+              })}
+              .
+              <Button size="sm" onClick={() => void query.refetch()}>
+                Retry
+              </Button>
+            </div>
+          )}
           <SpendingReport data={query.data} />
         </div>
       ) : query.error ? (
@@ -152,6 +174,70 @@ export function ApplicationSpending({
         <Loading rows={4} />
       )}
     </section>
+  )
+}
+
+/**
+ * A date that can be typed: the browser reports a year of 0002 on the way to 2026, and writing
+ * that back would reset the field. The page follows shortly after a whole date, or on leaving.
+ */
+export function DateField({
+  label,
+  value,
+  max,
+  errorId,
+  onCommit,
+}: {
+  label: string
+  value: string
+  max: string
+  errorId?: string
+  onCommit: (day: string) => void
+}) {
+  const id = useId()
+  const [draft, setDraft] = useState(value)
+  const sent = useRef(value)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => {
+    // Our own change coming back must not undo what was typed since.
+    if (value !== sent.current) setDraft(value)
+    sent.current = value
+  }, [value])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const commit = (day: string) => {
+    clearTimeout(timer.current)
+    if (day === value || !plausibleDay(day)) return
+    sent.current = day
+    onCommit(day)
+  }
+  return (
+    <div className="grid min-w-36 flex-1 gap-1 sm:w-44 sm:flex-none">
+      <label htmlFor={id} className="text-xs text-[var(--muted)]">
+        {label}
+      </label>
+      <Input
+        id={id}
+        type="date"
+        value={draft}
+        max={max}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
+        onChange={(event) => {
+          const day = event.target.value
+          setDraft(day)
+          clearTimeout(timer.current)
+          timer.current = setTimeout(() => commit(day), 700)
+        }}
+        onBlur={() => {
+          commit(draft)
+          // An emptied or unfinished date shows the one in use again.
+          if (!plausibleDay(draft)) setDraft(value)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit(draft)
+        }}
+      />
+    </div>
   )
 }
 
@@ -166,11 +252,11 @@ export function SpendingReport({ data }: { data: Spending }) {
     return (
       <Empty
         icon="server"
-        title={young(data) ? 'Nothing counted yet' : 'No VMs in this period'}
+        title={data.has_usage ? 'No VMs in this period' : 'Nothing counted yet'}
         description={
-          young(data)
-            ? `Counting began on ${fullDate(data.counting_since)} and starts with the next VM. Earlier spending was not recorded.`
-            : 'No runner pool of this application used a VM. Choose another period.'
+          !data.has_usage
+            ? `No runner pool of this application has used a VM since counting began on ${fullDate(data.counting_since)}. The next VM will appear here.`
+            : `No runner pool of this application used a VM.${young(data) ? ` Spending before ${fullDate(data.counting_since)} was not recorded.` : ''} Choose another period.`
         }
       />
     )
@@ -178,16 +264,20 @@ export function SpendingReport({ data }: { data: Spending }) {
   const spotVMs = saved.reduce((sum, amount) => sum + amount.saved_vms, 0)
   return (
     <>
-      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+      <dl
+        className={`m-0 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] ${saved.length ? 'sm:grid-cols-3' : ''}`}
+      >
         <Figure
           wide
           label="Estimated compute cost"
           value={costText(totals)}
+          detail={splitText(data)}
           note={
             totals.unpriced_vms > 0 && totals.amounts.length > 0
               ? `Without ${counted(totals.unpriced_vms, 'VM')} that have no known price`
               : undefined
           }
+          span={saved.length ? 'sm:col-span-3' : ''}
         />
         {saved.length > 0 && (
           <Figure
@@ -257,28 +347,33 @@ export function SpendingReport({ data }: { data: Spending }) {
 function Figure({
   label,
   value,
+  detail,
   note,
   wide,
+  span = '',
 }: {
   label: string
   value: string
+  detail?: string
   note?: string
   wide?: boolean
+  span?: string
 }) {
   return (
-    <div className={`min-w-0 ${wide ? 'col-span-2 lg:col-span-1' : ''}`}>
+    <div className={`min-w-0 ${wide ? `col-span-2 lg:col-span-1 ${span}` : ''}`}>
       <dt className="text-xs text-[var(--muted)]">{label}</dt>
       <dd
         className={`m-0 font-medium [overflow-wrap:anywhere] ${wide ? 'text-4xl leading-tight' : 'text-xl leading-8'}`}
       >
         {value}
       </dd>
+      {detail && <dd className="m-0 text-sm tabular-nums">{detail}</dd>}
       {note && <dd className="m-0 text-xs text-[var(--muted)]">{note}</dd>}
     </div>
   )
 }
 
-/** One bar per day or hour, in one currency; or in VM hours while no price is known. */
+/** One bar per hour, day or week, in one currency; or in VM hours while no price is known. */
 function SpendingChart({
   data,
   currency,
@@ -296,14 +391,15 @@ function SpendingChart({
     return { spot: amount?.spot_micros || 0, other: amount?.on_demand_micros || 0 }
   })
   const top = axisTop(Math.max(...bars.map(({ spot, other }) => spot + other)))
-  const tick = (value: number) =>
-    currency ? money(value, currency) : `${value.toLocaleString('en-US')} h`
+  const year = crossesYears(buckets)
+  // Without a stub, a day whose VMs have no price looks like a day without VMs.
+  const unpriced = (bucket: SpendingBucket) => Boolean(currency) && bucket.unpriced_vms > 0
   const title = currency
     ? `Cost by ${group}${named ? ` in ${currency}` : ''}`
     : `VM hours by ${group}`
   const summary = [
     young(data) && `Nothing was recorded before ${fullDate(data.counting_since)}.`,
-    `Times are in ${data.time_zone.replaceAll('_', ' ')}. Point at a bar for its details.`,
+    `Times are in ${data.time_zone.replaceAll('_', ' ')}. Choose a bar for its details.`,
   ]
     .filter(Boolean)
     .join(' ')
@@ -315,6 +411,7 @@ function SpendingChart({
           <span className="flex gap-4 text-xs text-[var(--muted)]" aria-hidden="true">
             <Key color="bg-[var(--spending-spot)]">Spot</Key>
             <Key color="bg-[var(--spending-on-demand)]">On-demand</Key>
+            {buckets.some(unpriced) && <Key color="bg-[var(--muted)]">No price</Key>}
           </span>
         )}
       </figcaption>
@@ -323,68 +420,74 @@ function SpendingChart({
           aria-hidden="true"
           className="flex h-44 flex-col justify-between text-right text-xs leading-none text-[var(--muted)] tabular-nums"
         >
-          <span>{tick(top)}</span>
-          <span>{tick(top / 2)}</span>
-          <span>{tick(0)}</span>
+          {[top, top / 2, 0].map((value) => (
+            // No height of its own, so that each value is centered on its line.
+            <span key={value} className="flex h-px items-center justify-end">
+              {axisLabel(value, top, currency)}
+            </span>
+          ))}
         </div>
-        <div className="min-w-0 overflow-x-auto overflow-y-hidden py-1.5 -my-1.5">
-          <div style={{ minWidth: buckets.length * 3 }}>
-            <div className="relative h-44">
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 flex flex-col justify-between [&>span]:h-px [&>span]:bg-[var(--hairline)]"
-              >
-                <span />
-                <span />
-                <span />
-              </div>
-              <ul
-                aria-label={title}
-                className="relative m-0 flex h-full touch-pan-y list-none p-0"
-                {...list}
-              >
-                {buckets.map((bucket, index) => {
-                  const { spot, other } = bars[index]
-                  return (
-                    <li key={bucket.start} className="h-full min-w-0 flex-1">
-                      <button
-                        {...bar(index)}
-                        aria-label={bucketSentence(bucket, group, data.counting_since)}
-                        className={`flex h-full min-h-0 w-full min-w-0 cursor-default flex-col items-center justify-end gap-0.5 border-0 bg-transparent p-0 px-[0.5px] sm:px-px ${chosen === index ? 'bg-[var(--surface-3)]' : ''}`}
-                      >
-                        {other > 0 && (
-                          <span
-                            className={`block min-h-0.5 w-full max-w-6 shrink rounded-t-[3px] forced-color-adjust-none ${currency ? 'bg-[var(--spending-on-demand)]' : 'bg-[var(--muted)]'}`}
-                            style={{ height: `${(other / top) * 100}%` }}
-                          />
-                        )}
-                        {spot > 0 && (
-                          <span
-                            className={`block min-h-0.5 w-full max-w-6 shrink bg-[var(--spending-spot)] forced-color-adjust-none ${other > 0 ? '' : 'rounded-t-[3px]'}`}
-                            style={{ height: `${(spot / top) * 100}%` }}
-                          />
-                        )}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-            <p
+        <div className="min-w-0">
+          <div className="relative h-44">
+            <div
               aria-hidden="true"
-              className="m-0 mt-1.5 flex justify-between text-xs text-[var(--muted)]"
+              className="absolute inset-0 flex flex-col justify-between [&>span]:h-px [&>span]:bg-[var(--hairline)]"
             >
-              {[0, Math.floor((buckets.length - 1) / 2), buckets.length - 1]
-                .filter((index, place, all) => all.indexOf(index) === place)
-                .map((index) => (
-                  <span key={index}>{bucketLabel(buckets[index], group, true)}</span>
-                ))}
-            </p>
+              <span />
+              <span />
+              <span />
+            </div>
+            <ul
+              aria-label={title}
+              className="relative m-0 flex h-full touch-pan-y list-none p-0"
+              {...list}
+            >
+              {buckets.map((bucket, index) => {
+                const { spot, other } = bars[index]
+                return (
+                  <li key={bucket.start} className="h-full min-w-0 flex-1">
+                    <button
+                      {...bar(index)}
+                      aria-label={bucketSentence(bucket, group, data.counting_since, year)}
+                      className={`flex h-full min-h-0 w-full min-w-0 cursor-default flex-col items-center justify-end gap-0.5 border-0 bg-transparent p-0 px-[0.5px] md:px-px ${chosen === index ? 'bg-[var(--surface-3)]' : ''}`}
+                    >
+                      {unpriced(bucket) && (
+                        <span className="block h-1.5 w-full max-w-6 shrink-0 bg-[var(--muted)] forced-color-adjust-none" />
+                      )}
+                      {other > 0 && (
+                        <span
+                          className={`block min-h-0.5 w-full max-w-6 shrink rounded-t-[3px] forced-color-adjust-none ${currency ? 'bg-[var(--spending-on-demand)]' : 'bg-[var(--muted)]'}`}
+                          style={{ height: `${(other / top) * 100}%` }}
+                        />
+                      )}
+                      {spot > 0 && (
+                        <span
+                          className={`block min-h-0.5 w-full max-w-6 shrink bg-[var(--spending-spot)] forced-color-adjust-none ${other > 0 ? '' : 'rounded-t-[3px]'}`}
+                          style={{ height: `${(spot / top) * 100}%` }}
+                        />
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
+          <p
+            aria-hidden="true"
+            className="m-0 mt-1.5 flex justify-between text-xs text-[var(--muted)]"
+          >
+            {[0, Math.floor((buckets.length - 1) / 2), buckets.length - 1]
+              .filter((index, place, all) => all.indexOf(index) === place)
+              .map((index) => (
+                <span key={index}>{bucketLabel(buckets[index], group, { short: true, year })}</span>
+              ))}
+          </p>
         </div>
       </div>
       <p className="m-0 min-h-10 text-xs leading-5 text-[var(--muted)] sm:min-h-5">
-        {chosen === null ? summary : bucketSentence(buckets[chosen], group, data.counting_since)}
+        {chosen === null
+          ? summary
+          : bucketSentence(buckets[chosen], group, data.counting_since, year)}
         {/* Pointing at a bar replaces the visible line, not what a screen reader finds here. */}
         {chosen !== null && <span className="sr-only"> {summary}</span>}
       </p>
@@ -406,19 +509,22 @@ function PeriodTable({ data }: { data: Spending }) {
   const [open, setOpen] = useState(false)
   const rows = data.buckets.filter((bucket) => bucket.vms > 0 || bucket.amounts.length).reverse()
   const currencies = data.totals.amounts.map(({ currency }) => currency)
+  const year = crossesYears(data.buckets)
   return (
     <details
       className="min-w-0"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="w-fit cursor-pointer text-sm">Show every {data.group} as a table</summary>
+      <summary className="w-fit cursor-pointer py-3 text-sm sm:py-1">
+        Show every {data.group} as a table
+      </summary>
       {open && (
-        <div className="table-container ops-table mt-3">
+        <div className="table-container ops-table mt-2">
           <table>
             <thead>
               <tr>
-                <th scope="col">{data.group === 'day' ? 'Day' : 'Hour'}</th>
+                <th scope="col">{groupName[data.group]}</th>
                 <th scope="col">Spot</th>
                 <th scope="col">On-demand</th>
                 <th scope="col">Total</th>
@@ -439,7 +545,7 @@ function PeriodTable({ data }: { data: Spending }) {
                 return (
                   <tr key={bucket.start}>
                     <th scope="row" className="!text-left !normal-case">
-                      {bucketLabel(bucket, data.group)}
+                      {bucketLabel(bucket, data.group, { year })}
                     </th>
                     <td>{part('spot_micros')}</td>
                     <td>{part('on_demand_micros')}</td>
@@ -454,9 +560,26 @@ function PeriodTable({ data }: { data: Spending }) {
           </table>
         </div>
       )}
+      {open && (
+        <p className="m-0 mt-2 text-xs text-[var(--muted)]">
+          A VM that runs past the end of {data.group === 'hour' ? 'an hour' : `a ${data.group}`}{' '}
+          counts in both {data.group}s.
+        </p>
+      )}
     </details>
   )
 }
+
+const withoutPrice = (row: SpendingRow) =>
+  row.unpriced_vms > 0 && row.amounts.length > 0
+    ? `${counted(row.unpriced_vms, 'VM')} without a price`
+    : ''
+const interrupted = (row: SpendingRow) =>
+  row.interrupted_vms > 0 ? `${row.interrupted_vms.toLocaleString('en-US')} interrupted` : ''
+const rowNotes = (row: SpendingRow) => [withoutPrice(row), interrupted(row)].filter(Boolean)
+
+const Aside = ({ children }: { children: string }) =>
+  children && <small className="ops-table-sub">{children}</small>
 
 function Breakdown({
   title,
@@ -494,23 +617,19 @@ function Breakdown({
                         </Fragment>
                       ))
                     : 'Not known'}
+                  {/* Shown on a phone, in place of the notes beside the figures. */}
+                  {rowNotes(row).length > 0 && (
+                    <small className="ops-table-sub">{rowNotes(row).join(', ')}</small>
+                  )}
                 </td>
                 <td>
                   {costText(row)}
-                  {row.unpriced_vms > 0 && row.amounts.length > 0 && (
-                    <small className="ops-table-sub">
-                      {counted(row.unpriced_vms, 'VM')} without a price
-                    </small>
-                  )}
+                  <Aside>{withoutPrice(row)}</Aside>
                 </td>
                 <td>{vmHours(row.vm_seconds)}</td>
                 <td>
                   {row.vms.toLocaleString('en-US')}
-                  {row.interrupted_vms > 0 && (
-                    <small className="ops-table-sub">
-                      {row.interrupted_vms.toLocaleString('en-US')} interrupted
-                    </small>
-                  )}
+                  <Aside>{interrupted(row)}</Aside>
                 </td>
               </tr>
             ))}

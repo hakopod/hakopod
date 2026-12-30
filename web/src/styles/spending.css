@@ -14,8 +14,15 @@ html.light .spending {
   @apply h-auto w-auto px-2 py-2.5 sm:px-3;
 }
 .spending .ops-table :is(th, td):not(:first-child) {
-  @apply text-right whitespace-nowrap tabular-nums;
+  @apply text-right tabular-nums sm:whitespace-nowrap;
 }
 .spending .ops-table-sub {
-  @apply max-w-none;
+  @apply max-w-none whitespace-normal;
+}
+/* A phone has no room for notes in the narrow columns: they stand under the name. */
+.spending .ops-table td:not(:first-child) > .ops-table-sub {
+  @apply max-sm:hidden;
+}
+.spending .ops-table td:first-child > .ops-table-sub {
+  @apply sm:hidden;
 }
