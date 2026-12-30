@@ -2,10 +2,13 @@ export function ManagedActionsTokenHelp({
   organization,
   repository,
   jobs = true,
+  rerun = false,
 }: {
   organization: boolean
   repository: boolean
   jobs?: boolean
+  /** The pool reruns jobs that a spot interruption stopped. */
+  rerun?: boolean
 }) {
   return (
     <div className="grid min-w-0 gap-2 text-sm">
@@ -23,8 +26,11 @@ export function ManagedActionsTokenHelp({
         )}
         {jobs && (
           <li>
-            Repository permissions → <strong>Actions: Read-only</strong> for job steps and completed
-            logs.
+            Repository permissions →{' '}
+            <strong>Actions: {rerun ? 'Read and write' : 'Read-only'}</strong> for job steps
+            {rerun
+              ? ', completed logs and automatic reruns after spot interruptions.'
+              : ' and completed logs.'}
           </li>
         )}
       </ul>
@@ -53,7 +59,7 @@ export function ManagedActionsTokenHelp({
           </li>
           <li>
             Under <strong>Permissions</strong>, add the permissions listed above. Runner management
-            and Actions read access are separate permissions.
+            and Actions access are separate permissions.
           </li>
           <li>
             Generate and copy the token, then save it as the application secret requested by

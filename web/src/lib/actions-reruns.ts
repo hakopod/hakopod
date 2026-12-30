@@ -10,6 +10,7 @@ const text: Record<RerunState, string> = {
   no_job: 'No job was running',
   finished: 'Job had finished',
   cancelled: 'Run was cancelled',
+  superseded: 'Not rerun, a newer run exists',
   failed: 'Not rerun',
   unchecked: 'Not checked',
 }

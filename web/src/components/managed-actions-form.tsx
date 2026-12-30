@@ -1252,6 +1252,7 @@ function RunnerPoolForm({
                                         organization={runnerScope === 'organization'}
                                         repository={runnerScope === 'repository'}
                                         jobs={!jobsCredential || jobsCredential === credential}
+                                        rerun={onVM && spotRetries !== '0'}
                                       />
                                     ) : (
                                       <p className="text-sm">
@@ -1266,7 +1267,7 @@ function RunnerPoolForm({
                                   <p className="field-help">
                                     Job details and logs use <code>{jobsCredential}</code>
                                     {provider === 'github'
-                                      ? ' with repository Actions: Read-only access.'
+                                      ? ` with repository Actions: ${onVM && spotRetries !== '0' ? 'Read and write' : 'Read-only'} access.`
                                       : '.'}
                                   </p>
                                 )}
