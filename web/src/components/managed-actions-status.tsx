@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Brackets } from '@hakopod/hatch-ui/components/brackets'
 import { Menu, MenuItem } from '@hakopod/hatch-ui/components/dropdown-menu'
@@ -13,6 +13,21 @@ import { Empty, ErrorState, Loading, Note } from './shared'
 import { Icon } from './icons'
 import { ServiceIcon } from './service-icon'
 
+export const managedActionsQuery = (applicationId: string) =>
+  queryOptions({
+    queryKey: ['managed-actions', applicationId],
+    queryFn: ({ signal }) =>
+      unwrap(
+        client.GET('/applications/{id}/actions', {
+          signal,
+          params: { path: { id: applicationId } },
+        }),
+      ),
+    refetchInterval: 10000,
+    refetchIntervalInBackground: false,
+    gcTime: 0,
+  })
+
 export function ManagedActionsStatus({
   application,
   service,
@@ -20,19 +35,7 @@ export function ManagedActionsStatus({
   application: Application
   service?: string
 }) {
-  const query = useQuery({
-    queryKey: ['managed-actions', application.id],
-    queryFn: ({ signal }) =>
-      unwrap(
-        client.GET('/applications/{id}/actions', {
-          signal,
-          params: { path: { id: application.id } },
-        }),
-      ),
-    refetchInterval: 10000,
-    refetchIntervalInBackground: false,
-    gcTime: 0,
-  })
+  const query = useQuery(managedActionsQuery(application.id))
   const navigate = useNavigate()
   const item = query.data?.items.find((item) => item.pool.service === service)
   if (!service) {
