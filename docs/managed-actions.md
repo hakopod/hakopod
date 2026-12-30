@@ -509,10 +509,21 @@ terminate only instances tagged with this installation:
       "Action": "iam:CreateServiceLinkedRole",
       "Resource": "*",
       "Condition": {"StringEquals": {"iam:AWSServiceName": ["ec2fleet.amazonaws.com", "spot.amazonaws.com"]}}
+    },
+    {
+      "Sid": "OnDemandPrices",
+      "Effect": "Allow",
+      "Action": "pricing:GetProducts",
+      "Resource": "*"
     }
   ]
 }
 ```
+
+`OnDemandPrices` is optional. It lets the [spending view](#spending) price
+on-demand VMs and compare spot with on-demand. Without it jobs run the same and
+on-demand VMs are listed without a price. Spot prices are covered by
+`ec2:Describe*`.
 
 No `iam:PassRole` is needed: runners get no instance profile. Hakopod also
 checks the installation tag itself before it terminates, starts, changes or
@@ -567,6 +578,8 @@ resource "aws_iam_role_policy" "hakopod_actions" {
       { Effect = "Allow", Action = "ssm:GetParameters", Resource = "arn:aws:ssm:*::parameter/aws/service/canonical/*" },
       { Effect = "Allow", Action = "iam:CreateServiceLinkedRole", Resource = "*",
         Condition = { StringEquals = { "iam:AWSServiceName" = ["ec2fleet.amazonaws.com", "spot.amazonaws.com"] } } },
+      # Optional: prices of on-demand VMs in the spending view.
+      { Effect = "Allow", Action = "pricing:GetProducts", Resource = "*" },
     ]
   })
 }
@@ -1268,6 +1281,66 @@ error, is deleted and the next size or zone is tried.
 `role_arn`, `external_id`, `security_group_ids`, `project` and
 `service_account` are AWS and Google Cloud settings and are refused on an
 Azure capacity.
+
+## Spending
+
+An application with a pool on VMs has a **Spending** tab: the estimated compute
+cost for the last 24 hours, 7, 30 or 90 days or your own dates, split into spot
+and on-demand by day (by hour for a day or less), with VM hours, interruptions,
+and a breakdown by pool, instance type and repository. Days begin at midnight
+in your browser's time zone. The same figures come from
+`GET /api/v1/applications/{id}/actions/spending`, which agents can read over MCP
+and the CLI calls by its operation name. It needs `deployments:read` on the
+application:
+
+```sh
+hakopod api call getApplicationActionsSpending --project shop --environment production \
+  --path-json '{"id":"APPLICATION_ID"}' \
+  --query-json '{"from":"2027-01-01T00:00:00Z","time_zone":"Europe/Berlin"}'
+```
+
+Counting starts when the version with this feature is installed. Nothing
+recorded VMs before that, so earlier spending cannot be shown; the tab names
+the date.
+
+What is counted:
+
+- Every VM that ran for a pool, from its launch until the cloud says it stopped,
+  including the time it booted or waited for a job. A running VM counts up to
+  now. If Hakopod could not see the VM end, it ends within a minute of the last
+  time it was seen.
+- A [warm pool](#warm-pool) standby from the moment a job claims it.
+- The clouds' own rules: at least one minute on AWS and Google Cloud, whole
+  minutes rounded down on Azure, and nothing for a spot VM that AWS took back
+  in its first hour or Google Cloud in its first minute.
+
+What is left out: disks, public IPv4 addresses, data transfer, preparing and
+storing waiting standbys, `hakopod-minimal` image builds, test launches, tax,
+discounts, savings plans and credits. **The figures are an estimate. The cloud
+bill is the authority.** They have not been compared with a real cloud bill.
+
+Prices are read from the cloud and never built in:
+
+| Cloud | Spot | On-demand |
+| --- | --- | --- |
+| AWS | Price history of the type and zone; each UTC hour at the price it began with | Price List API, with the optional `pricing:GetProducts` permission |
+| Azure | Public Retail Prices API, the price when the VM was priced | Public Retail Prices API |
+| Google Cloud | Not read | Not read |
+
+Google Cloud publishes prices only through the Cloud Billing Catalog API, which
+the setup below does not enable, so its VMs are listed with their hours and
+without a price. A VM without a price is never counted as 0: the tab says how
+many are missing from the total and why. Hakopod keeps trying, at most once an
+hour while a price is refused, and fills it in for past VMs too. Prices are read
+apart from launches and jobs, which never wait for one. Only the machine type
+and region (and zone on AWS) are sent. Amounts in different currencies are
+shown side by side and never added.
+
+"Saved by using spot" compares spot VMs with the on-demand price of the same
+type, for the VMs where both prices are known.
+
+Usage is kept for 400 days after a VM ends, also when its pool is removed or
+renamed. Deleting the application deletes its usage.
 
 ## Isolation and capacity
 
