@@ -185,7 +185,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getJobInvocationLogs | GET /applications/{id}/services/{service}/invocations/{invocation}/logs | dedicated workflow | No literal typed call |
 | getKubernetesPatchSettings | GET /settings/kubernetes-patches | separate installation invocation | web/src/components/kubernetes-patch-settings.tsx:19<br>web/src/components/kubernetes-patch-settings.tsx:58 |
 | getLicenseStatus | GET /license | separate installation invocation | web/src/lib/license.ts:6 |
-| getManagedActions | GET /applications/{id}/actions | generic scoped invocation | web/src/components/service-detail.tsx:1351<br>web/src/components/managed-actions-workflows.tsx:93<br>web/src/components/managed-actions-status.tsx:27 |
+| getManagedActions | GET /applications/{id}/actions | generic scoped invocation | web/src/components/service-detail.tsx:1352<br>web/src/components/managed-actions-workflows.tsx:93<br>web/src/components/managed-actions-status.tsx:28 |
 | getManagedActionsCapabilities | GET /actions/capabilities | generic scoped invocation | web/src/components/managed-actions-form.tsx:166 |
 | getManagedDatabase | GET /databases/{id} | generic scoped invocation | web/src/lib/databases.ts:86 |
 | getManagedPlatform | GET /managed-platforms/{id} | generic scoped invocation | web/src/lib/managed-platforms.ts:61 |
@@ -209,7 +209,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getSecuritySettings | GET /security/settings | separate installation invocation | web/src/lib/security.ts:71 |
 | getServerCleanupOperation | GET /installation/cleanup/operations/{id} | human or protocol prerequisite | No literal typed call |
 | getServiceDelivery | GET /applications/{id}/services/{service}/delivery | generic scoped invocation | web/src/components/service-delivery.tsx:23 |
-| getServiceRuntime | GET /applications/{id}/services/{service}/runtime | generic scoped invocation | web/src/components/pod-terminal.tsx:65<br>web/src/components/service-inspector.tsx:25<br>web/src/components/service-detail.tsx:69<br>web/src/components/logs.tsx:109<br>web/src/routes/applications.$applicationId.tsx:202 |
+| getServiceRuntime | GET /applications/{id}/services/{service}/runtime | generic scoped invocation | web/src/components/pod-terminal.tsx:65<br>web/src/components/service-inspector.tsx:25<br>web/src/components/service-detail.tsx:70<br>web/src/components/logs.tsx:109<br>web/src/routes/applications.$applicationId.tsx:202 |
 | getServiceTLS | GET /applications/{id}/services/{service}/tls | generic scoped invocation | web/src/components/tls-settings.tsx:60 |
 | getShowcase | GET /showcase | generic scoped invocation | web/src/components/sample-banner.tsx:19 |
 | getSiteCheck | GET /site-checks/{id} | generic scoped invocation | web/src/components/site-check-form.tsx:208<br>web/src/lib/site-checks.ts:49 |
@@ -363,7 +363,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | requestRouting | GET /applications/{id}/services/{service}/requests/routing | generic scoped invocation | web/src/components/requests.tsx:462 |
 | resetPassword | POST /auth/password/reset | human or protocol prerequisite | No literal typed call |
 | resizeManagedDatabase | POST /databases/{id}/resize | generic scoped invocation | web/src/components/database-clickhouse-access.tsx:70<br>web/src/components/database-form.tsx:145 |
-| restartService | POST /applications/{id}/services/{service}/restart | generic scoped invocation | web/src/components/service-detail.tsx:1206 |
+| restartService | POST /applications/{id}/services/{service}/restart | generic scoped invocation | web/src/components/service-detail.tsx:1207 |
 | restoreBackup | POST /backup-artifacts/{id}/restore | generic scoped invocation | web/src/routes/databases.$databaseId.recover.tsx:118<br>web/src/routes/backups.artifacts.$artifactId.restore.tsx:338 |
 | resumeDeployment | POST /deployments/{id}/resume | generic scoped invocation | web/src/routes/deployments.$deploymentId.tsx:251 |
 | resumeGitHubAppSetup | POST /git/connections/{id}/github/setup | human or protocol prerequisite | web/src/components/git-app-setup.tsx:102 |

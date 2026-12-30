@@ -182,7 +182,7 @@
         "type": "integer",
         "minimum": 0,
         "maximum": 5,
-        "description": "Requires capacity. Reruns of a workflow run's failed jobs after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off. Reruns repeat every failed job of the run."
+        "description": "Requires capacity. Reruns of a workflow run after spot interruptions, per run. Defaults to 2; 0 turns automatic reruns off, and a lost job then raises an alarm. A rerun repeats the lost job, or every failed job of the run when it lost several."
       }
     },
     "required": [

@@ -1105,7 +1105,7 @@ function CapacitySheet({
                 Spot
               </span>
               <small className="text-xs muted-text">
-                Spot is up to 90% cheaper but can be reclaimed; interrupted runs are rerun
+                Spot is up to 90% cheaper but can be reclaimed; interrupted jobs are rerun
                 automatically. Off launches on-demand.
               </small>
             </label>

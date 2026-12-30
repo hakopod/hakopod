@@ -1478,7 +1478,7 @@ function RunnerPoolForm({
                                     onChange={(e) => setSpotRetries(e.target.value)}
                                   />
                                   <span className="text-xs muted-text">
-                                    Per workflow run; 0 turns automatic reruns off.
+                                    Per workflow run. 0 turns them off and raises an alarm instead.
                                   </span>
                                 </label>
                               </>
