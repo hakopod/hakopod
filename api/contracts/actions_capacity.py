@@ -29,6 +29,7 @@ SPENDING_GROUP = {
     "vms": SPENDING_COUNT,
     "interrupted_vms": {**SPENDING_COUNT, "description": "VMs the cloud took back in this period."},
     "unpriced_vms": {**SPENDING_COUNT, "description": "VMs without a known price. They are missing from amounts."},
+    "unpriced_spot_vms": {**SPENDING_COUNT, "description": "The spot VMs among unpriced_vms; the others are on-demand."},
     "unpriced_seconds": SPENDING_COUNT,
 }
 schemas["ActionsSpendingAmount"] = obj({

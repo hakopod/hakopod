@@ -264,6 +264,7 @@ type ActionsSpendingGroup struct {
 	VMs             int64                   `json:"vms"`
 	InterruptedVMs  int64                   `json:"interrupted_vms"`
 	UnpricedVMs     int64                   `json:"unpriced_vms"`
+	UnpricedSpotVMs int64                   `json:"unpriced_spot_vms"`
 	UnpricedSeconds int64                   `json:"unpriced_seconds"`
 }
 
@@ -350,7 +351,7 @@ func (s *Store) ActionsSpending(ctx context.Context, application, service string
  FROM (SELECT *,GREATEST(started_at,COALESCE(ended_at,LEAST(now(),seen_at+interval '10 minutes'))) AS stop FROM actions_vm_usage
   WHERE application_id=$1 AND ($2='' OR service=$2) AND COALESCE(ended_at,'infinity'::timestamptz)>=$3::timestamptz-interval '1 minute' AND started_at<$4) u
 ), pieces AS (
- SELECT r.*,d.n,e>d.lo OR s>=d.lo AS here,e>=d.lo AND e<d.hi AS ended_here,n=f.first AS first,
+ SELECT r.*,d.n,e>d.lo OR s>=d.lo AS here,(e>d.lo OR s>=d.lo) AND e<=d.hi AS ended_here,n=f.first AS first,
   GREATEST(0,extract(epoch FROM LEAST(e,d.hi)-GREATEST(s,d.lo))) AS seconds,
   GREATEST(0,extract(epoch FROM LEAST(b,d.hi)-GREATEST(s,d.lo))) AS charged
  FROM runs r CROSS JOIN LATERAL (SELECT GREATEST(1,width_bucket(s,$5::timestamptz[])) AS first) f
@@ -366,6 +367,7 @@ SELECT GROUPING(n,service,instance_type,repository,cloud),COALESCE(n,0),COALESCE
  round(sum(seconds))::bigint,CASE GROUPING(n) WHEN 0 THEN count(*) FILTER (WHERE here) ELSE count(*) FILTER (WHERE here AND first) END,
  count(*) FILTER (WHERE ended_here AND end_reason='interrupted'),
  CASE GROUPING(n) WHEN 0 THEN count(*) FILTER (WHERE here AND price_per_hour IS NULL AND NOT free) ELSE count(*) FILTER (WHERE here AND first AND price_per_hour IS NULL AND NOT free) END,
+ CASE GROUPING(n) WHEN 0 THEN count(*) FILTER (WHERE here AND price_per_hour IS NULL AND NOT free AND lifecycle='spot') ELSE count(*) FILTER (WHERE here AND first AND price_per_hour IS NULL AND NOT free AND lifecycle='spot') END,
  COALESCE(round(sum(seconds) FILTER (WHERE price_per_hour IS NULL AND NOT free)),0)::bigint
 FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(instance_type,currency),(repository,currency),(cloud,lifecycle,why,currency))`,
 		application, service, edges[0], edges[len(edges)-1], edges)
@@ -374,9 +376,9 @@ FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(
 	}
 	tables := map[int]map[string]*ActionsSpendingGroup{0b10111: {}, 0b11011: {}, 0b11101: {}}
 	var set int
-	var bucket, amount, spot, saved, savedVMs, seconds, vms, interrupted, unpriced, unpricedSeconds int64
+	var bucket, amount, spot, saved, savedVMs, seconds, vms, interrupted, unpriced, unpricedSpot, unpricedSeconds int64
 	var name, lifecycle, why, currency string
-	if _, err = pgx.ForEachRow(rows, []any{&set, &bucket, &name, &lifecycle, &why, &currency, &amount, &spot, &saved, &savedVMs, &seconds, &vms, &interrupted, &unpriced, &unpricedSeconds}, func() error {
+	if _, err = pgx.ForEachRow(rows, []any{&set, &bucket, &name, &lifecycle, &why, &currency, &amount, &spot, &saved, &savedVMs, &seconds, &vms, &interrupted, &unpriced, &unpricedSpot, &unpricedSeconds}, func() error {
 		g := &out.Totals
 		switch set {
 		case 0b11111:
@@ -395,7 +397,7 @@ FROM pieces GROUP BY GROUPING SETS ((currency),(n,currency),(service,currency),(
 			g = tables[set][name]
 		}
 		g.VMSeconds, g.VMs, g.InterruptedVMs = g.VMSeconds+seconds, g.VMs+vms, g.InterruptedVMs+interrupted
-		g.UnpricedVMs, g.UnpricedSeconds = g.UnpricedVMs+unpriced, g.UnpricedSeconds+unpricedSeconds
+		g.UnpricedVMs, g.UnpricedSpotVMs, g.UnpricedSeconds = g.UnpricedVMs+unpriced, g.UnpricedSpotVMs+unpricedSpot, g.UnpricedSeconds+unpricedSeconds
 		if currency != "" {
 			g.Amounts = append(g.Amounts, ActionsSpendingAmount{currency, amount, spot, amount - spot, saved, savedVMs})
 		}

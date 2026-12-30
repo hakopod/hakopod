@@ -420,7 +420,7 @@ func TestActionsSpendingAddsUp(t *testing.T) {
 		t.Fatalf("totals %+v", v)
 	}
 	if len(got.Buckets) != 3 || got.Buckets[0].Amounts[0].AmountMicros != 40000 || got.Buckets[0].VMSeconds != 1800 || got.Buckets[1].VMs != 4 || got.Buckets[1].Amounts[1].AmountMicros != 50000 ||
-		got.Buckets[2].UnpricedVMs != 1 || len(got.Buckets[2].Amounts) != 0 {
+		got.Buckets[2].UnpricedVMs != 1 || got.Buckets[2].UnpricedSpotVMs != 1 || got.Totals.UnpricedSpotVMs != 1 || len(got.Buckets[2].Amounts) != 0 {
 		t.Fatalf("days %+v", got.Buckets)
 	}
 	names := func(rows []store.ActionsSpendingRow) (out []string) {
@@ -453,6 +453,14 @@ func TestActionsSpendingAddsUp(t *testing.T) {
 	got, err = db.ActionsSpending(ctx, "app", "linux", hours)
 	if err != nil || len(got.Buckets) != 48 || got.Totals.Amounts[0] != usd {
 		t.Fatalf("%+v %v", got.Totals, err)
+	}
+
+	// Taken back exactly at midnight: it ran, and was interrupted, on the day before.
+	seedUsage(t, db, "edge", usageSeed{id: "edge", service: "s", cloud: "aws", kind: "x", lifecycle: "spot", start: at(10, 23, 0, 0), end: at(11, 0, 0, 0), reason: "interrupted", price: "1", currency: "USD"},
+		usageSeed{id: "edge-od", service: "s", cloud: "aws", kind: "x", lifecycle: "on-demand", start: at(11, 1, 0, 0), end: at(11, 2, 0, 0), reason: "finished"})
+	got, err = db.ActionsSpending(ctx, "edge", "", spendingEdges(at(10, 0, 0, 0), at(12, 0, 0, 0), time.UTC, "day"))
+	if err != nil || got.Totals.InterruptedVMs != 1 || got.Buckets[0].InterruptedVMs != 1 || got.Buckets[1].InterruptedVMs != 0 || got.Totals.UnpricedVMs != 1 || got.Totals.UnpricedSpotVMs != 0 {
+		t.Fatalf("%+v %v", got, err)
 	}
 
 	// A running VM counts up to now, but not on and on without news.
