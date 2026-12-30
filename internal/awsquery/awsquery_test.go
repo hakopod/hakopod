@@ -190,3 +190,35 @@ func TestIdentity(t *testing.T) {
 		t.Fatal("expected no identity")
 	}
 }
+
+func TestCallJSON(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Content-Type") != "application/x-amz-json-1.1" || !strings.Contains(r.Header.Get("Authorization"), "/us-east-1/pricing/aws4_request") {
+			t.Error("request", r.Header)
+		}
+		switch r.Header.Get("X-Amz-Target") {
+		case "Service.Throttled":
+			if calls.Add(1) == 1 {
+				w.WriteHeader(400)
+				w.Write([]byte(`{"__type":"ThrottlingException","message":"Rate exceeded"}`))
+				return
+			}
+			w.Write([]byte(`{"PriceList":["a"]}`))
+		default:
+			w.WriteHeader(400)
+			w.Write([]byte(`{"__type":"com.amazonaws#AccessDeniedException","message":"not authorized"}`))
+		}
+	}))
+	defer server.Close()
+	var host string
+	c := Client{Credentials: static("AKIDTEST"), Region: "us-east-1", Endpoint: func(s string) string { host = s; return server.URL + "/" }}
+	var out struct{ PriceList []string }
+	if err := c.CallJSON(context.Background(), "api.pricing", "pricing", "Service.Throttled", map[string]string{}, &out); err != nil || len(out.PriceList) != 1 || calls.Load() != 2 || host != "api.pricing" {
+		t.Fatal(out, err, calls.Load(), host)
+	}
+	var e *Error
+	if err := c.CallJSON(context.Background(), "api.pricing", "pricing", "Service.Denied", map[string]string{}, &out); !errors.As(err, &e) || e.Code != "AccessDeniedException" {
+		t.Fatal(err)
+	}
+}

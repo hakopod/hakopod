@@ -50,6 +50,7 @@ type Client struct {
 	config Config
 	http   *http.Client
 	arm    string
+	prices string
 	poll   time.Duration
 	token  interface {
 		Token(context.Context) (string, error)
@@ -64,7 +65,7 @@ func New(_ context.Context, c Config) (*Client, error) {
 		return nil, errors.New("an installation, subscription, resource group, region and subnet are required")
 	}
 	h := &http.Client{Timeout: 2 * time.Minute}
-	return &Client{config: c, http: h, arm: "https://management.azure.com", poll: 5 * time.Second,
+	return &Client{config: c, http: h, arm: "https://management.azure.com", prices: "https://prices.azure.com", poll: 5 * time.Second,
 		token: identity(h, "https://login.microsoftonline.com", "http://169.254.169.254/metadata/identity/oauth2/token")}, nil
 }
 
@@ -198,6 +199,7 @@ func (c *Client) vmPath(name string) string {
 type armVM struct {
 	Name       string            `json:"name"`
 	Tags       map[string]string `json:"tags"`
+	Zones      []string          `json:"zones"`
 	Properties struct {
 		ProvisioningState string    `json:"provisioningState"`
 		Priority          string    `json:"priority"`
@@ -250,6 +252,11 @@ func (c *Client) instance(i armVM) vm.Instance {
 	}
 	out := vm.Instance{ID: c.config.ResourceGroup + "/" + i.Name, Type: i.Properties.HardwareProfile.VMSize, Lifecycle: lifecycle,
 		State: state, LaunchedAt: i.Properties.TimeCreated, Tags: i.Tags}
+	if len(i.Zones) > 0 {
+		out.Zone = i.Zones[0]
+	}
+	// Azure charges for a stopped VM until it is deallocated or deleted.
+	out.StillCharged = state != "shutting-down" && (power == "stopping" || power == "stopped")
 	// Hakopod never deallocates a runner, so a deallocated Spot VM was
 	// evicted.
 	if lifecycle == "spot" && (power == "deallocated" || power == "deallocating") {
