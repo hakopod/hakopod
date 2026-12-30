@@ -90,6 +90,7 @@ func actionsFence(ctx context.Context, t cluster.Target) error {
 
 func (s *Server) RunActions(ctx context.Context) {
 	go s.runActionsVMReaper(ctx)
+	go s.runActionsVMPrices(ctx)
 	runActionsWorkers(ctx, s.Store, s.reconcileScheduledActions)
 }
 
@@ -606,7 +607,12 @@ func (s *Server) actionsStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item{p, slots, evictions})
 	}
-	write(w, 200, map[string]any{"items": out})
+	used, err := s.Store.ActionsVMsUsed(r.Context(), a.ID)
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, map[string]any{"items": out, "vm_usage": used})
 }
 func (s *Server) actionsCapabilities(w http.ResponseWriter, r *http.Request) {
 	project, env := r.URL.Query().Get("project"), r.URL.Query().Get("environment")

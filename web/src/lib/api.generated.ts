@@ -415,6 +415,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/applications/{id}/actions/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an application's estimated Actions VM cost
+         * @description Adds up the machine time of its VM runner pools by day or hour. Requires deployments:read on the application.
+         */
+        get: operations["getApplicationActionsSpending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/actions-capacity": {
         parameters: {
             query?: never;
@@ -7162,6 +7182,90 @@ export interface components {
             /** @description Why the run was not rerun, for example a jobs credential without Actions write permission. */
             rerun_error?: string;
         };
+        ActionsSpendingAmount: {
+            /** @description ISO 4217 code, as the cloud lists its price. */
+            currency: string;
+            /** @description Estimated compute cost in millionths of the currency unit. */
+            amount_micros: number;
+            spot_micros: number;
+            on_demand_micros: number;
+            /** @description What spot VMs would have cost more at the on-demand price, for the saved_vms whose on-demand price is known. */
+            saved_micros: number;
+            saved_vms: number;
+        };
+        ActionsSpendingBucket: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /** @description One entry per currency; currencies are never added together. Empty when no price is known, which is not zero. */
+            amounts: components["schemas"]["ActionsSpendingAmount"][];
+            /** @description Time the VMs ran, unpriced ones included. */
+            vm_seconds: number;
+            vms: number;
+            /** @description VMs the cloud took back in this period. */
+            interrupted_vms: number;
+            /** @description VMs without a known price. They are missing from amounts. */
+            unpriced_vms: number;
+            unpriced_seconds: number;
+        };
+        ActionsSpendingRow: {
+            /** @description Pool, instance type or repository. Empty when the repository is not known. */
+            name: string;
+            /** @description One entry per currency; currencies are never added together. Empty when no price is known, which is not zero. */
+            amounts: components["schemas"]["ActionsSpendingAmount"][];
+            /** @description Time the VMs ran, unpriced ones included. */
+            vm_seconds: number;
+            vms: number;
+            /** @description VMs the cloud took back in this period. */
+            interrupted_vms: number;
+            /** @description VMs without a known price. They are missing from amounts. */
+            unpriced_vms: number;
+            unpriced_seconds: number;
+        };
+        /** @description Estimated compute cost of the VMs that ran an application's GitHub Actions jobs, from public list prices. Disks, public IPv4 addresses, data transfer, waiting standbys, image builds, tax, discounts and credits are left out. The cloud bill is the authority. */
+        ActionsSpending: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            time_zone: string;
+            /** @enum {string} */
+            group: "day" | "hour";
+            /**
+             * Format: date-time
+             * @description When this installation began to record VM usage, or the start of its 400-day retention. Earlier spending is unknown.
+             */
+            counting_since: string;
+            /** @description Pools of the application that run or ran jobs on VMs, for the service filter. */
+            services: string[];
+            totals: {
+                /** @description One entry per currency; currencies are never added together. Empty when no price is known, which is not zero. */
+                amounts: components["schemas"]["ActionsSpendingAmount"][];
+                /** @description Time the VMs ran, unpriced ones included. */
+                vm_seconds: number;
+                vms: number;
+                /** @description VMs the cloud took back in this period. */
+                interrupted_vms: number;
+                /** @description VMs without a known price. They are missing from amounts. */
+                unpriced_vms: number;
+                unpriced_seconds: number;
+            };
+            /** @description Consecutive days or hours. The first and last can be partial; a VM that ran across an edge is split there. */
+            buckets: components["schemas"]["ActionsSpendingBucket"][];
+            by_service: components["schemas"]["ActionsSpendingRow"][];
+            by_instance_type: components["schemas"]["ActionsSpendingRow"][];
+            by_repository: components["schemas"]["ActionsSpendingRow"][];
+            /** @description What unpriced_vms consists of. */
+            unpriced: {
+                cloud: string;
+                lifecycle: string;
+                vms: number;
+                vm_seconds: number;
+            }[];
+            /** @description A breakdown lists only its 50 largest rows. Totals include the rest. */
+            truncated: boolean;
+        };
         ActionsCapacity: {
             name: string;
             /**
@@ -12942,6 +13046,8 @@ export interface operations {
                             slots: components["schemas"]["ActionsSlot"][];
                             evictions: components["schemas"]["ActionsEviction"][];
                         }[];
+                        /** @description The application runs or ran pool jobs on cloud VMs, so it has spending to show. */
+                        vm_usage: boolean;
                     };
                 };
             };
@@ -13192,6 +13298,48 @@ export interface operations {
                         /** Format: uuid */
                         hold_id: string;
                     };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getApplicationActionsSpending: {
+        parameters: {
+            query?: {
+                /** @description Start of the range. Defaults to 30 calendar days in time_zone, today included. At most 400 days before to. */
+                from?: string;
+                /** @description End of the range, not included. Defaults to now. */
+                to?: string;
+                /** @description IANA name, for example Europe/Berlin. Days begin at midnight there. */
+                time_zone?: string;
+                /** @description hour is allowed for at most two days. */
+                group?: "day" | "hour";
+                /** @description Only this pool. */
+                service?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsSpending"];
                 };
             };
             /** @description Error */

@@ -1,7 +1,7 @@
 {
-  "contract_sha256": "8671fe887a9ec31553a3b352709af3cdd81e9236a3f1db0c435b841776c98fac",
-  "contract_operation_count": 448,
-  "literal_dashboard_call_count": 484,
+  "contract_sha256": "c9a42b2d316bc445c488202be36c7656270e1600ee7a9236bc68ce7c1e73fb51",
+  "contract_operation_count": 449,
+  "literal_dashboard_call_count": 485,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -3709,7 +3709,7 @@
         "web/src/routes/applications.$applicationId.services.new.tsx:31",
         "web/src/routes/applications.$applicationId.source.tsx:19",
         "web/src/routes/applications.$applicationId.configure.tsx:32",
-        "web/src/routes/applications.$applicationId.tsx:177",
+        "web/src/routes/applications.$applicationId.tsx:187",
         "web/src/routes/builds.new.tsx:23",
         "web/src/routes/applications.$applicationId.notifications.tsx:57",
         "web/src/routes/applications.$applicationId.domains.tsx:40",
@@ -3717,6 +3717,30 @@
         "web/src/routes/applications.$applicationId.environment.tsx:22",
         "web/src/routes/databases.$databaseId.migration-lock-recovery.tsx:55",
         "web/src/routes/applications.$applicationId.certificates.tsx:21"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:read"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getApplicationActionsSpending",
+      "method": "GET",
+      "path": "/applications/{id}/actions/spending",
+      "dashboard_calls": [
+        "web/src/components/application-spending.tsx:45"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4743,7 +4767,7 @@
       "dashboard_calls": [
         "web/src/components/service-detail.tsx:1351",
         "web/src/components/managed-actions-workflows.tsx:93",
-        "web/src/components/managed-actions-status.tsx:27"
+        "web/src/components/managed-actions-status.tsx:21"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5346,7 +5370,7 @@
         "web/src/components/service-inspector.tsx:25",
         "web/src/components/service-detail.tsx:69",
         "web/src/components/logs.tsx:109",
-        "web/src/routes/applications.$applicationId.tsx:202"
+        "web/src/routes/applications.$applicationId.tsx:214"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5961,7 +5985,7 @@
       "method": "GET",
       "path": "/applications/{id}/domains",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.tsx:186",
+        "web/src/routes/applications.$applicationId.tsx:198",
         "web/src/routes/applications.$applicationId.domains.tsx:47"
       ],
       "current_interface": "generic scoped invocation",
