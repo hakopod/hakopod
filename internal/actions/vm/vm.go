@@ -46,7 +46,20 @@ type Instance struct {
 	StateReason string // the cloud's reason code for the last state change
 	LaunchedAt  time.Time
 	Tags        map[string]string
+	Zone        string
+	// StoppedAt is when the cloud stopped a machine that is not running, if
+	// it says so.
+	StoppedAt time.Time
+	// StillCharged marks a stopped machine the cloud keeps charging for until
+	// it is deallocated or deleted, as Azure does.
+	StillCharged bool
+	// FreeWithin is set once the cloud itself took the machine back: it
+	// charges nothing if the machine ran for less than this.
+	FreeWithin time.Duration
 }
+
+// Charged reports an instance whose machine time still costs money.
+func (i Instance) Charged() bool { return !i.Gone() || i.StillCharged }
 
 // Interrupted reports a spot instance the cloud reclaimed.
 func (i Instance) Interrupted() bool {

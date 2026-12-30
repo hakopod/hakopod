@@ -205,6 +205,8 @@ type gceInstance struct {
 	MachineType       string            `json:"machineType"`
 	Status            string            `json:"status"`
 	CreationTimestamp time.Time         `json:"creationTimestamp"`
+	LastStart         time.Time         `json:"lastStartTimestamp"`
+	LastStop          time.Time         `json:"lastStopTimestamp"`
 	Labels            map[string]string `json:"labels"`
 	LabelFingerprint  string            `json:"labelFingerprint"`
 	Metadata          struct {
@@ -240,9 +242,17 @@ func (i gceInstance) instance() vm.Instance {
 		lifecycle = "spot"
 	}
 	out := vm.Instance{ID: last(i.Zone) + "/" + i.Name, Type: last(i.MachineType), Lifecycle: lifecycle,
-		State: states[i.Status], LaunchedAt: i.CreationTimestamp, Tags: i.tags()}
+		State: states[i.Status], LaunchedAt: i.CreationTimestamp, Zone: last(i.Zone), Tags: i.tags()}
+	// A claimed standby was created long before it started for its job.
+	if i.LastStart.After(out.LaunchedAt) {
+		out.LaunchedAt = i.LastStart
+	}
+	if out.Gone() && i.LastStop.After(out.LaunchedAt) {
+		out.StoppedAt = i.LastStop
+	}
 	if i.preempted {
 		out.StateReason = "Server.SpotInstanceTermination"
+		out.FreeWithin = time.Minute
 	}
 	return out
 }
