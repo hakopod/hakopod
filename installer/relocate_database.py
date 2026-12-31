@@ -15,7 +15,6 @@ and stays available as the rollback. Any failure before the switch starts the
 services again on the external database with the original files.
 """
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -33,6 +32,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host  # noqa: E402
+import locks  # noqa: E402
 
 database = host.database
 ETC = Path('/etc/hakopod')
@@ -45,7 +45,7 @@ CA = ETC / 'database-ca.pem'
 PASSWORD = ETC / 'secrets/postgres-password'
 DATA = Path('/var/lib/hakopod/postgres')
 BACKUPS = Path('/var/lib/hakopod/backups')
-LOCK = Path('/run/lock/hakopod-install.lock')
+LOCK = locks.INSTALL_LOCK
 KUBE = ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig']
 NAMESPACE = 'hakopod-system'
 HELPER = 'hakopod-db-relocation'
@@ -347,9 +347,8 @@ def apply(plan):
         fail('Not a database relocation plan')
     if not 0 <= time.time() - plan['created_at'] <= PLAN_LIFETIME:
         fail('Relocation plan expired: plans are valid for 30 minutes. Prepare and review a fresh plan')
-    lock = LOCK.open('a')
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock = locks.acquire(LOCK)
     except BlockingIOError:
         fail('Another installer, module or upgrade is running; retry when it finishes')
     fresh = make_plan(fetch_artifacts=False)

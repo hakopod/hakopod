@@ -148,7 +148,7 @@ def field_problem(error):
 def tool(*arguments, timeout=120):
     """Run one of the kit's own Python tools and return its exit status and output lines."""
     try:
-        result = subprocess.run([sys.executable, str(HERE / arguments[0]), *arguments[1:]], stdin=subprocess.DEVNULL,
+        result = subprocess.run([sys.executable, '-E', '-s', str(HERE / arguments[0]), *arguments[1:]], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', timeout=timeout)
     except subprocess.TimeoutExpired:
         return 1, ['The check took longer than ' + str(timeout) + ' seconds']

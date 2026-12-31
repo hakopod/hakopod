@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Repair the credential namespace label on a verified installer-owned cluster."""
-import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+import locks
 
 KUBE = ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig', '--request-timeout=15s']
 INSTALLATION = 'hakopod.com/installation'
@@ -47,8 +48,7 @@ def repair_namespace(installation, kube=KUBE):
 def main():
     if os.geteuid() != 0:
         raise ValueError('Run credential repair as root')
-    with open('/run/lock/hakopod-install.lock', 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with locks.acquire():
         config = json.loads(Path('/etc/hakopod/config.json').read_text())
         marker = json.loads(Path('/etc/hakopod/installation.json').read_text())
         if config.get('deployment_mode', 'self-hosted') != 'self-hosted' or not marker.get('completed'):

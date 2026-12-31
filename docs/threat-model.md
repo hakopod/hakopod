@@ -388,6 +388,24 @@ keep their projected certificate until they are replaced, so urgent revocation
 must happen at the daemon. See [container daemon access](container-daemon-access.md).
 None of this has been exercised against a real daemon on a real cluster.
 
+## Installer and maintenance helper
+
+The installer and the maintenance helper run as root on the server. `installer.sh`
+checks the installer kit against the release's `SHA256SUMS` before it runs any of it.
+Checksums over HTTPS show that the files belong to the release; they are not a
+signature. Whoever can publish a Hakopod release can run code as root on every server
+that installs it.
+
+- The root scripts ignore Python and shell startup variables such as `PYTHONPATH` and
+  `BASH_ENV`, never load Python modules from the current directory, and drop relative
+  entries from `PATH`. The absolute entries of `PATH` must be trusted; `sudo` normally
+  sets them.
+- The lock that keeps two installers or upgrades apart is in `/run/hakopod`, which only
+  root can enter. Alpha.105 and older used `/run/lock`, where any local user can create
+  files. While such a helper is still installed, newer installers take both locks. A local
+  user can then still block an upgrade, but cannot make it write to another file. The
+  Actions runtime setup still has its own lock file in `/run/lock` with the same limit.
+
 ## Remaining release risks
 
 Local K3s kubeconfig is an operator credential; keep `.local` out of version

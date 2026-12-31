@@ -680,19 +680,18 @@ class ModuleLockTests(unittest.TestCase):
     def test_outer_install_lock_spans_module_and_failure(self):
         for fail in (False, True):
             with self.subTest(fail=fail):
-                lock = io.StringIO()
+                lock = io.StringIO()  # Stands in for the held lock: closed when the module ends.
 
                 def apply(module, profile):
                     self.assertEqual((module, profile), ('managed-actions', actions_runtime.WORKSPACE_PROFILE))
                     self.assertFalse(lock.closed)
-                    flock.assert_called_once_with(lock, modules.fcntl.LOCK_EX | modules.fcntl.LOCK_NB)
+                    acquire.assert_called_once_with()
                     if fail:
                         raise RuntimeError('module failed')
 
                 with patch.object(modules.os, 'geteuid', return_value=0), \
                      patch.object(modules.os, 'umask') as umask, \
-                     patch('builtins.open', return_value=lock), \
-                     patch.object(modules.fcntl, 'flock') as flock, \
+                     patch.object(modules.locks, 'acquire', return_value=lock) as acquire, \
                      patch.object(modules, 'apply_module', side_effect=apply):
                     if fail:
                         with self.assertRaisesRegex(RuntimeError, 'module failed'):
@@ -704,7 +703,7 @@ class ModuleLockTests(unittest.TestCase):
 
     def test_non_root_fails_before_opening_outer_lock(self):
         with patch.object(modules.os, 'geteuid', return_value=1000), \
-             patch('builtins.open') as opened, self.assertRaises(ValueError):
+             patch.object(modules.locks, 'acquire') as opened, self.assertRaises(ValueError):
             modules.main('managed-actions')
         opened.assert_not_called()
 

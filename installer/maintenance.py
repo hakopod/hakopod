@@ -2,7 +2,6 @@
 """Installer-owned maintenance. No workload, OS, K3s or database-version upgrades."""
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import http.server
 import http.client
@@ -26,6 +25,7 @@ import urllib.request
 
 import host
 import credentials
+import locks
 
 STATE = Path('/var/lib/hakopod/maintenance')
 SOCKET = '/run/hakopod-maintenance/control.sock'
@@ -34,7 +34,11 @@ CONFIG = Path('/etc/hakopod/config.json')
 MARKER = Path('/etc/hakopod/installation.json')
 CURRENT = Path('/opt/hakopod/current')
 RELEASE_DIR = Path('/opt/hakopod/releases')
-INSTALL_LOCK = Path('/run/lock/hakopod-install.lock')
+INSTALL_LOCK = locks.INSTALL_LOCK
+HELPER = Path('/opt/hakopod/maintenance')
+DOWNLOADS = Path('/var/lib/hakopod/downloads')
+# What this process was started with; an update replaces the file before it restarts the service.
+RUNNING_PINS = host.digest(Path(__file__).with_name('pins.json'))
 LOCK = threading.Lock()
 CACHE = None
 CACHE_AT = 0
@@ -345,8 +349,7 @@ def upgrade(target, lock_held=False, install_lock=None):
     acquired = install_lock is not None
     try:
         if owned_lock is None:
-            owned_lock = INSTALL_LOCK.open('a')
-            fcntl.flock(owned_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            owned_lock = locks.acquire(INSTALL_LOCK)
             acquired = True
         return perform_upgrade(target, owned_lock)
     except (Exception, SystemExit) as error:
@@ -535,8 +538,7 @@ def cleanup_execute(body):
     install_lock = None
     receipt = None
     try:
-        install_lock = INSTALL_LOCK.open('a')
-        fcntl.flock(install_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        install_lock = locks.acquire(INSTALL_LOCK)
         if receipt_path.exists():
             receipt = json.loads(receipt_path.read_text())
             if receipt.get('request_hash') != request_hash:
@@ -677,12 +679,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 version_key(body['version'])
                 if not LOCK.acquire(blocking=False):
                     raise ValueError('An upgrade is already running')
-                install_lock = None
-                try:
-                    install_lock = INSTALL_LOCK.open('a')
-                    fcntl.flock(install_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try: install_lock = locks.acquire(INSTALL_LOCK)
                 except BaseException:
-                    if install_lock is not None: install_lock.close()
                     LOCK.release()
                     raise
                 # Serial HTTP request processing prevents duplicate dispatch;
@@ -719,9 +717,8 @@ def serve():
     if (STATE / 'status.json').exists():
         previous = json.loads((STATE / 'status.json').read_text())
         active = False
-        with INSTALL_LOCK.open('a') as lock:
-            try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError: active = True
+        try: locks.acquire(INSTALL_LOCK).close()
+        except BlockingIOError: active = True
         if not active and previous.get('status') not in ('idle', 'succeeded', 'failed'):
             previous.update(status='failed', message='Maintenance was interrupted. Inspect the host and backups before retrying.')
             save_state(previous)

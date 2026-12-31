@@ -45,6 +45,9 @@ APP_LOGS = Path('/var/lib/hakopod/app-logs')
 API_RW = '/var/lib/hakopod/backups /var/lib/hakopod/app-logs'
 UNITS = ('hakopod-k3s', 'hakopod-api', 'hakopod-dashboard', 'hakopod-dashboard-certificate')
 
+# Gives a restricted unit the root-only directory of the installation lock (locks.py).
+LOCK_DIRECTORY = 'RuntimeDirectory=hakopod\nRuntimeDirectoryMode=0700\nRuntimeDirectoryPreserve=yes\n'
+
 def fail(message):
     raise ValueError(message)
 
@@ -591,8 +594,8 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/etc/hakopod/dashboard-tls /run/lock
-''')
+ReadWritePaths=/etc/hakopod/dashboard-tls
+'''.replace('ProtectSystem=strict\n', 'ProtectSystem=strict\n' + LOCK_DIRECTORY))
         emit('hakopod-dashboard-certificate.timer', common + '''[Unit]
 Description=Check for renewed Hakopod dashboard certificates
 

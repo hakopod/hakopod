@@ -3,6 +3,15 @@
 set -euo pipefail
 set +x
 umask 077
+unset BASH_ENV ENV CDPATH
+# Root must not run a program from the current directory: drop relative and empty PATH entries.
+clean_path='' rest=$PATH:
+while [ -n "$rest" ]; do
+  case "$rest" in /*) clean_path=${clean_path:+$clean_path:}${rest%%:*};; esac
+  rest=${rest#*:}
+done
+PATH=${clean_path:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+export PATH
 
 bundle_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 helper="$bundle_root/installer/host.py"
@@ -38,7 +47,7 @@ while [ "$#" -gt 0 ]; do
 done
 case "$target_arch" in ''|amd64|arm64) ;; *) die '--arch must be amd64 or arm64';; esac
 command -v python3 >/dev/null || die 'Python3.10+ is required for strict configuration and archive validation'
-python3 -c 'import sys; assert sys.version_info >= (3,10), "Python3.10+ required"'
+python3 -I -c 'import sys; assert sys.version_info >= (3,10), "Python3.10+ required"'
 [ -f "$helper" ] || die 'Use the complete repository or extracted installer bundle, not install.sh alone'
 cleanup() { if [ -n "$oauth_input_dir" ]; then rm -rf -- "$oauth_input_dir"; fi; if [ -n "$input_tmp" ]; then rm -f -- "$input_tmp"; fi; if [ -n "$database_input_tmp" ]; then rm -f -- "$database_input_tmp"; fi; }
 trap cleanup EXIT
@@ -128,7 +137,7 @@ if [ -z "$config_path" ]; then
   prompt postgres_memory_mib 'PostgreSQL hard memory cap in MiB' '256'
   prompt max_pods 'Maximum pods on this node' '50'
   input_tmp=$(mktemp "${TMPDIR:-/tmp}/hakopod-input.XXXXXXXX")
-  python3 - "$input_tmp" "$version" "$app_domain" "$node_ip" "$node_name" "$supervisor_host" \
+  python3 -I - "$input_tmp" "$version" "$app_domain" "$node_ip" "$node_name" "$supervisor_host" \
     "$dashboard_mode" "$dashboard_origin" "$dashboard_port" "$tls_cert_file" "$tls_key_file" \
     "$acme" "$acme_email" "$storage" "$k3s_memory_mib" "$api_memory_mib" "$dashboard_memory_mib" \
     "$postgres_memory_mib" "$max_pods" "$public_tcp_ports" "$deployment_mode" \
@@ -146,10 +155,10 @@ Path(sys.argv[1]).write_text(json.dumps(c)+'\n')
 PY
   config_path=$input_tmp
   oauth_input_dir=$(mktemp -d "${TMPDIR:-/tmp}/hakopod-oauth.XXXXXXXX")
-  python3 "$bundle_root/installer/oauth.py" --config "$config_path" --directory "$oauth_input_dir"
+  python3 -E -s "$bundle_root/installer/oauth.py" --config "$config_path" --directory "$oauth_input_dir"
 fi
 if [ -n "$release_version" ]; then
-  python3 - "$config_path" "$release_version" <<'PY'
+  python3 -I - "$config_path" "$release_version" <<'PY'
 import json, sys
 from pathlib import Path
 if Path(sys.argv[1]).stat().st_size > 65536: raise SystemExit('Configuration exceeds 64 KiB')
@@ -161,27 +170,29 @@ args=(--config "$config_path" --artifact-dir "$artifact_dir")
 if [ -n "$target_arch" ]; then args+=(--arch "$target_arch"); fi
 if "$resume"; then args+=(--resume); fi
 step check
-python3 "$helper" plan "${args[@]}"
-python3 "$bundle_root/installer/prerequisites.py" plan --config "$config_path"
+python3 -E -s "$helper" plan "${args[@]}"
+python3 -E -s "$bundle_root/installer/prerequisites.py" plan --config "$config_path"
 if "$dry_run"; then exit 0; fi
 # Reject unsupported hosts before package installation; then confirm the one plan.
-python3 "$helper" platform-preflight "${args[@]}"
+python3 -E -s "$helper" platform-preflight "${args[@]}"
 if ! "$assume_yes"; then
   [ -t 0 ] || die 'Read the plan, then pass --yes for an unattended install'
   printf 'Type install to accept this concrete plan: ' >&2
   IFS= read -r accepted
   [ "$accepted" = install ] || die 'Installation cancelled without host changes'
 fi
-python3 "$bundle_root/installer/prerequisites.py" install --config "$config_path"
+python3 -E -s "$bundle_root/installer/prerequisites.py" install --config "$config_path"
 # Full preflight runs after missing host tools become available.
-python3 "$helper" preflight "${args[@]}"
-exec 9>/run/lock/hakopod-install.lock
+python3 -E -s "$helper" preflight "${args[@]}"
+# Only root can enter this directory, so no other user can hold or replace the lock.
+install -d -m 0700 /run/hakopod
+exec 9>/run/hakopod/install.lock
 flock -n 9 || die 'Another Hakopod installer is running'
 # Recheck under the lock, so concurrent installers cannot both claim a fresh host.
-python3 "$helper" preflight "${args[@]}"
-installation=$(python3 "$helper" prepare "${args[@]}")
+python3 -E -s "$helper" preflight "${args[@]}"
+installation=$(python3 -E -s "$helper" prepare "${args[@]}")
 # Marker and directories are root-owned; fail if manual edits introduced symlinks.
-python3 - <<'PY'
+python3 -I - <<'PY'
 from pathlib import Path
 for name in ('/opt/hakopod/tools','/opt/hakopod/releases','/var/lib/hakopod/downloads',
              '/var/lib/hakopod/install-stage','/var/lib/hakopod/postgres','/var/lib/hakopod/backups','/etc/hakopod/secrets'):
@@ -191,7 +202,7 @@ PY
 # Populated by the validated allowlist below; these are not shell-evaluated values.
 cfg_version='' cfg_dashboard_mode='' cfg_dashboard_certificate='' cfg_tls_cert_file='' cfg_tls_key_file='' cfg_node_name=''
 cfg_database_mode='' cfg_acme='' cfg_storage='' cfg_dashboard_port='' cfg_dashboard_origin='' cfg_node_ip='' cfg_supervisor_host=''
-while IFS=$'\t' read -r key value; do printf -v "cfg_$key" '%s' "$value"; done < <(python3 "$helper" config "${args[@]}")
+while IFS=$'\t' read -r key value; do printf -v "cfg_$key" '%s' "$value"; done < <(python3 -E -s "$helper" config "${args[@]}")
 if [ -z "$target_arch" ]; then
   case "$(uname -m)" in x86_64) target_arch=amd64;; aarch64|arm64) target_arch=arm64;; *) die 'Unsupported architecture';; esac
 fi
@@ -203,7 +214,7 @@ install -d -m 0700 "$cache" "$stage"
 install -d -m 0755 "$tools_dir"
 download() {
   local name=$1 output=$2 url expected actual
-  IFS=$'\t' read -r url expected < <(python3 "$helper" pin --name "$name" --arch "$target_arch")
+  IFS=$'\t' read -r url expected < <(python3 -E -s "$helper" pin --name "$name" --arch "$target_arch")
   if [ ! -f "$output" ]; then
     printf 'Downloading pinned %s for Linux/%s\n' "$name" "$target_arch"
     curl --fail --location --proto '=https' --tlsv1.2 --retry 3 --max-time 300 --silent --show-error \
@@ -223,12 +234,13 @@ extract() {
   local source=$1 destination=$2 root=$3
   # All destinations are fixed paths beneath this root-owned installer stage.
   if [ -d "$destination" ]; then rm -rf -- "$destination"; fi
-  python3 "$helper" unpack --source "$source" --destination "$destination" --root "$root"
+  python3 -E -s "$helper" unpack --source "$source" --destination "$destination" --root "$root"
 }
 extract "$cache/helm-$target_arch.tar.gz" "$stage/helm" "linux-$target_arch"
-node_arch=$target_arch
-[ "$target_arch" != amd64 ] || node_arch=x64
-extract "$cache/node-$target_arch.tar.gz" "$stage/node" "node-v24.21.0-linux-$node_arch"
+# The archive's directory carries the version, so take it from the pinned address.
+IFS=$'\t' read -r node_url _ < <(python3 -E -s "$helper" pin --name node --arch "$target_arch")
+node_root=$(basename -- "$node_url" .tar.gz)
+extract "$cache/node-$target_arch.tar.gz" "$stage/node" "$node_root"
 install_atomic() {
   local source=$1 destination=$2
   [ ! -L "$destination" ] || die "Refusing tool symlink $destination"
@@ -239,8 +251,8 @@ install_atomic() {
 install_atomic "$cache/k3s-$target_arch" "$tools_dir/k3s"
 install_atomic "$stage/helm/linux-$target_arch/helm" "$tools_dir/helm"
 if [ ! -d "$tools_dir/node" ]; then
-  mv "$stage/node/node-v24.21.0-linux-$node_arch" "$tools_dir/node"
-elif ! cmp -s "$stage/node/node-v24.21.0-linux-$node_arch/bin/node" "$tools_dir/node/bin/node"; then
+  mv "$stage/node/$node_root" "$tools_dir/node"
+elif ! cmp -s "$stage/node/$node_root/bin/node" "$tools_dir/node/bin/node"; then
   die 'Installed Node differs from the pinned artifact'
 fi
 # Only expose kubectl through the pinned dedicated K3s; do not replace system tools.
@@ -268,7 +280,7 @@ for account in hakopod-api hakopod-dashboard; do
 done
 install -d -m 0700 -o hakopod-api -g hakopod-api /var/lib/hakopod/backups
 rendered="$stage/rendered"
-python3 "$helper" render "${args[@]}" --id "$installation" --destination "$rendered"
+python3 -E -s "$helper" render "${args[@]}" --id "$installation" --destination "$rendered"
 for file in k3s.yaml api.env dashboard.env; do install -m 0600 "$rendered/$file" "/etc/hakopod/$file"; done
 for unit in hakopod-k3s hakopod-api hakopod-dashboard; do
   unit_path="/etc/systemd/system/$unit.service"
@@ -307,7 +319,7 @@ for ((attempt=0; attempt<60; attempt++)); do
   sleep 2
 done
 "$ready" || die 'K3s is not ready. Inspect journalctl -u hakopod-k3s, fix the cause, then resume'
-python3 "$helper" historic-logs
+python3 -E -s "$helper" historic-logs
 install -m 0400 -o hakopod-api -g hakopod-api "$KUBECONFIG" /etc/hakopod/api-kubeconfig
 # API readiness can precede kubelet registration on a fresh server.
 kubectl wait --for=create "node/$cfg_node_name" --timeout=180s
@@ -317,7 +329,7 @@ owned() {
   local query=(get "$resource" "$name" --ignore-not-found -o json)
   if [ -n "$namespace" ]; then query+=(-n "$namespace"); fi
   kubectl "${query[@]}" > "$stage/object.json"
-  if [ -s "$stage/object.json" ]; then python3 "$helper" owned --source "$stage/object.json" --id "$installation"; fi
+  if [ -s "$stage/object.json" ]; then python3 -E -s "$helper" owned --source "$stage/object.json" --id "$installation"; fi
 }
 if [ "$cfg_database_mode" = managed ]; then
   step database
@@ -333,7 +345,7 @@ fi
 ensure_namespace() {
   local namespace=$1
   owned namespace "$namespace"
-  python3 "$helper" namespace --name "$namespace" --id "$installation" > "$stage/namespace.json"
+  python3 -E -s "$helper" namespace --name "$namespace" --id "$installation" > "$stage/namespace.json"
   kubectl apply --server-side --field-manager=hakopod-installer -f "$stage/namespace.json" >/dev/null
 }
 step routing
@@ -364,7 +376,7 @@ if [ "$cfg_dashboard_certificate" = letsencrypt ]; then
   kubectl wait --for=condition=Ready clusterissuer/hakopod-dashboard-acme --timeout=90s
   kubectl apply --server-side --field-manager=hakopod-installer -f "$rendered/dashboard-certificate.json" >/dev/null
   kubectl -n hakopod-system wait --for=condition=Ready certificate/hakopod-dashboard --timeout=300s || die 'Dashboard certificate is not ready. Check dashboard DNS, inbound TCP 80, and cert-manager Certificate/Challenge events, then resume with /etc/hakopod/config.json'
-  python3 "$bundle_root/installer/dashboard_certificate.py" --initial
+  python3 -E -s "$bundle_root/installer/dashboard_certificate.py" --initial
   for suffix in service timer; do
     unit_path="/etc/systemd/system/hakopod-dashboard-certificate.$suffix"
     if [ -e "$unit_path" ] || [ -L "$unit_path" ]; then
@@ -379,7 +391,7 @@ if [ "$cfg_storage" = true ]; then
   step storage
   # Convert the pinned module to JSON, stamp every object, and relocate its owned data.
   kubectl create --dry-run=client -f "$bundle_root/deploy/storage/local-path.yaml" -o json > "$stage/storage.json"
-  python3 - "$stage/storage.json" "$installation" "$bundle_root/installer" > "$stage/storage-objects.tsv" <<'PY'
+  python3 -I - "$stage/storage.json" "$installation" "$bundle_root/installer" > "$stage/storage-objects.tsv" <<'PY'
 import json,sys
 from pathlib import Path
 sys.path.insert(0,sys.argv[3])
@@ -402,7 +414,7 @@ install -d -m 0755 /opt/hakopod/maintenance/modules
 cp -R "$bundle_root/deploy/storage" "$bundle_root/deploy/cert-manager" /opt/hakopod/maintenance/modules/
 install -m 0644 "$bundle_root/installer/hakopod-maintenance.service" /etc/systemd/system/hakopod-maintenance.service
 systemctl daemon-reload
-if [ "$(python3 -c 'import json; print(json.load(open("/etc/hakopod/config.json")).get("deployment_mode", "self-hosted"))')" = self-hosted ]; then
+if [ "$(python3 -I -c 'import json; print(json.load(open("/etc/hakopod/config.json")).get("deployment_mode", "self-hosted"))')" = self-hosted ]; then
   systemctl enable --now hakopod-maintenance
 fi
 systemctl enable --now hakopod-api hakopod-dashboard
@@ -418,10 +430,10 @@ done
 if [ "$cfg_dashboard_mode" = ssh ]; then
   curl --silent --fail --noproxy '*' --max-time 15 "http://127.0.0.1:$cfg_dashboard_port/" >/dev/null
 else
-  dashboard_host=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).hostname)' "$cfg_dashboard_origin")
+  dashboard_host=$(python3 -I -c 'import sys,urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).hostname)' "$cfg_dashboard_origin")
   curl --silent --fail --noproxy '*' --max-time 15 --resolve "$dashboard_host:$cfg_dashboard_port:$cfg_node_ip" "$cfg_dashboard_origin/" >/dev/null
 fi
-python3 "$helper" complete
+python3 -E -s "$helper" complete
 # Rendered environment/Secret documents are no longer needed. Retain downloads for resume.
 rm -rf -- "$stage"
 printf '\nHakopod is running.\n'
@@ -429,7 +441,7 @@ printf '\nHakopod is running.\n'
 step finish
 if [ "$cfg_dashboard_mode" = ssh ]; then
   # A private address does not work from outside its network.
-  ssh_host=$(python3 -c 'import ipaddress, sys
+  ssh_host=$(python3 -I -c 'import ipaddress, sys
 try: print(sys.argv[1] if ipaddress.ip_address(sys.argv[1]).is_global else "<server-public-ip>")
 except ValueError: print(sys.argv[1])' "$cfg_supervisor_host")
   printf 'Open an SSH tunnel from your computer: ssh -L %s:127.0.0.1:%s <your-ssh-user>@%s\n' "$cfg_dashboard_port" "$cfg_dashboard_port" "$ssh_host"
