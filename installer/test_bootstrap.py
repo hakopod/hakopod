@@ -154,8 +154,9 @@ printf ' <%s>' "$@"
 printf '\\n'
 if [ -t 0 ]; then printf 'TTY INPUT: '; IFS= read -r reply; printf 'TTY RECEIVED %s\\n' "$reply"; fi
 '''
-        page = b'''import os, sys
+        page = b'''import os, signal, sys
 print('FIXTURE SETUP PAGE' + ''.join(' <' + value + '>' for value in sys.argv[1:]), flush=True)
+print('BLOCKED', sorted(map(int, signal.pthread_sigmask(signal.SIG_BLOCK, []))), flush=True)
 sys.exit(int(os.environ.get('FIXTURE_CHECK', 0)) if '--check' in sys.argv else 0)
 '''
         members = [('scripts/install.sh', installer), ('installer/host.py', b'# fixture')] + ([('installer/web.py', page)] if setup_page else [])
@@ -261,7 +262,10 @@ urllib.request.build_opener = lambda *args: Opener()
         # The page may outlive its terminal, so only the page can know when to remove them.
         with tempfile.TemporaryDirectory() as temporary:
             _, env = self.fixtures(Path(temporary))
-            pages = [line for line in self.piped(env).stdout.splitlines() if 'FIXTURE SETUP PAGE' in line]
+            output = self.piped(env).stdout.splitlines()
+            pages = [line for line in output if 'FIXTURE SETUP PAGE' in line]
+            # A signal during the hand-over waits until the page can remove the downloads.
+            self.assertEqual([line for line in output if 'BLOCKED' in line], ['BLOCKED []', f'BLOCKED {sorted(map(int, (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)))}'])
             self.assertEqual(['<--own-artifacts>' in line for line in pages], [False, True])
             directory, = (Path(temporary) / 'tmp').iterdir()
             self.assertIn(f'<--artifact-dir> <{directory}>', pages[1])

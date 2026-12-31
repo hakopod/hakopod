@@ -327,7 +327,7 @@ async function start(button, errors) {
     try { render(await call('/api/install', { review: state.review?.id })); } catch (problem) {
       // Another tab may have started it, or only the answer was lost: show what is really going on.
       if (problem.status === 409 || problem.offline) await poll();
-      if (!problem.offline && !started()) report(errors, problem);
+      if (!started() && $('#connection').hidden) report(errors, problem);
     }
   });
 }
