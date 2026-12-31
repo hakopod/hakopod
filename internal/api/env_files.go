@@ -98,7 +98,7 @@ func (s *Server) importSourceEnvironment(ctx context.Context, b sourceBinding, c
 	files := map[string]string{}
 	total := 0
 	for _, name := range names {
-		body, err := s.buildDetectionFile(ctx, buildConfig{Provider: b.Provider, ConnectionID: b.ConnectionID, Repository: b.Repository}, commit, path.Join(path.Dir(b.Path), name))
+		body, err := s.buildDetectionFile(ctx, buildConfig{Provider: b.Provider, ConnectionID: b.ConnectionID, Repository: b.Repository, Project: scope.Project, Environment: scope.Environment, Name: scope.Application}, commit, path.Join(path.Dir(b.Path), name))
 		if err != nil {
 			return spec.Application{}, fmt.Errorf("env_file: could not read %s at the reviewed commit; upload ignored/local files through the configuration editor", name)
 		}

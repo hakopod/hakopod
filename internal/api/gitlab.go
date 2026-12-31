@@ -128,8 +128,8 @@ func (s *Server) configureGitLab(w http.ResponseWriter, r *http.Request) {
 	}
 	write(w, 200, map[string]any{"configured": true, "token_configured": len(data["token"]) > 0, "webhook_path": "/api/v1/webhooks/gitlab", "webhook_secret": once})
 }
-func (s *Server) gitlabGET(ctx context.Context, endpoint string, output any, connections ...string) error {
-	data, err := s.connectionCredentials(ctx, "gitlab", selectedGitConnection("gitlab", connections...), "", nil)
+func (s *Server) gitlabGET(ctx context.Context, endpoint string, output any, use store.GitUse) error {
+	data, err := s.connectionCredentials(ctx, use, gitRead, gitlabEndpointRepository(endpoint), nil)
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (s *Server) gitlabSourceSpec(ctx context.Context, b sourceBinding, commit s
 		var ref struct {
 			ID string `json:"id"`
 		}
-		err := s.gitlabGET(ctx, base+"/repository/commits/"+url.PathEscape(b.Branch), &ref, b.ConnectionID)
+		err := s.gitlabGET(ctx, base+"/repository/commits/"+url.PathEscape(b.Branch), &ref, b.gitUse(importScope))
 		if err != nil {
 			return spec.Application{}, "", err
 		}
@@ -192,7 +192,7 @@ func (s *Server) gitlabSourceSpec(ctx context.Context, b sourceBinding, commit s
 		Size     int    `json:"size"`
 		Commit   string `json:"commit_id"`
 	}
-	err := s.gitlabGET(ctx, base+"/repository/files/"+url.PathEscape(b.Path)+"?ref="+url.QueryEscape(commit), &file, b.ConnectionID)
+	err := s.gitlabGET(ctx, base+"/repository/files/"+url.PathEscape(b.Path)+"?ref="+url.QueryEscape(commit), &file, b.gitUse(importScope))
 	if err != nil {
 		return spec.Application{}, commit, err
 	}

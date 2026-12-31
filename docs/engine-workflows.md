@@ -50,15 +50,15 @@ GitHub Actions or GitLab CI builds and publishes the image. The production API
 host never builds repository code. Provider CI minutes, runner support and registry
 permissions remain necessary. Private images also need a runtime pull credential.
 
-An installation administrator may detect a new repository. Scoped deployers may
-only detect the exact repository and connection already approved in that
-application's source binding. Switching repositories needs new approval. Cloud
-workspace membership never grants access to installation-wide Git credentials.
+An installation administrator may detect any repository. Someone who deploys in a
+project may detect, and build, a repository that is
+[approved for the project](git-connections.md#who-can-use-a-connection-of-the-installation).
+Switching to another repository needs a new approval. Cloud workspace membership never
+grants access to installation-wide Git credentials.
 
 The API is `POST /api/v1/builds/detect` with the existing build input: project,
 environment, application name, repository, provider, branch and context path.
-For delegated detection include `application_id`, service, and the approved
-`connection_id`. The response contains the resolved commit, warnings and a
+Include the approved `connection_id` unless it is the default one. The response contains the resolved commit, warnings and a
 reviewable `framework` plan or the existing Dockerfile path.
 
 ## Build secrets

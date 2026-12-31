@@ -42,6 +42,9 @@ const AppearanceSettings = lazy(() =>
 const AccountSettings = lazy(() => import('../components/account-settings'))
 const LicenseSettings = lazy(() => import('../components/license-settings'))
 const TeamSettings = lazy(() => import('../components/team-settings'))
+const GitAccessPanel = lazy(() =>
+  import('../components/git-access').then((module) => ({ default: module.GitAccessPanel })),
+)
 const GitConnectionsPanel = lazy(() =>
   import('../components/git-connections').then((module) => ({
     default: module.GitConnectionsPanel,
@@ -249,7 +252,10 @@ function Administration() {
                 <Keys />
               )}
               {(scope.identity.admin || scope.identity.can_manage_git) && tab === 'github' && (
-                <GitConnectionsPanel />
+                <>
+                  <GitConnectionsPanel />
+                  {scope.identity.admin && !dashboardEdition.cloud && <GitAccessPanel />}
+                </>
               )}
               {scope.identity.admin && (
                 <>

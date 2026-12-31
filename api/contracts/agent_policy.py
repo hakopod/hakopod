@@ -2863,6 +2863,11 @@ for operation in ['getKubernetesPatchSettings','putKubernetesPatchSettings']:
     POLICIES[operation] = {'boundary':'installation','category':'admin','exposure':'installation','permissions':['admin','agent:admin'],'prerequisite':'','review':'none' if operation.startswith('get') else 'canonical','sensitive_fields':[]}
 POLICIES['getApplicationManifests'] = {'boundary':'project','category':'read','exposure':'generic','permissions':['deployments:read'],'prerequisite':'','review':'none','sensitive_fields':[]}
 
+# Who may use the Git connections of the installation is installation administration.
+POLICIES['listProjectGitConnections'] = {'boundary':'project','category':'read','exposure':'generic','permissions':['deployments:write'],'prerequisite':'','review':'none','sensitive_fields':[]}
+for operation in ['getGitAccess','putGitAccessSettings','allowGitRepository','disallowGitRepository']:
+    POLICIES[operation] = {'boundary':'installation','category':'admin','exposure':'installation','permissions':['admin','agent:admin'],'prerequisite':'','review':'none' if operation.startswith('get') else 'canonical','sensitive_fields':[]}
+
 # Security advisories: reads, fixes that accept a new revision, and installation settings.
 for operation in ['getSecurityOverview','getApplicationSecurity']:
     POLICIES[operation] = {'boundary':'project','category':'read','exposure':'generic','permissions':['deployments:read'],'prerequisite':'','review':'none','sensitive_fields':[]}

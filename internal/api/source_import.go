@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -59,15 +60,16 @@ func (s *Server) registerSourceImportRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/v1/sources/deploy", s.deploySourceImport)
 }
 func (s *Server) sourceImportConfigured(w http.ResponseWriter, r *http.Request, in sourceImportInput) bool {
-	if !gitManager(w, r) {
-		return false
-	}
 	if len(s.authEncryptionKey()) != 32 {
 		problem(w, 503, "review_key_unavailable", "Configure the installation authentication encryption key before importing sources")
 		return false
 	}
 	if !validScope(in.Project, in.Environment) || !validSource(in.binding()) {
 		problem(w, 400, "invalid_source", "Choose a project, environment, provider, repository, branch and relative TOML path")
+		return false
+	}
+	if err := s.authorizeGit(r.Context(), in.binding().gitUse(environmentImportScope{Project: in.Project, Environment: in.Environment}), gitConnect); err != nil {
+		authFailure(w, err)
 		return false
 	}
 	if err := s.validateGitConnection(r.Context(), in.Provider, in.ConnectionID); err != nil {
@@ -110,7 +112,7 @@ func (s *Server) planSourceImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expires := time.Now().Add(15 * time.Minute)
-	connection, err := s.readGitConnection(r.Context(), in.ConnectionID)
+	connection, err := s.loadGitConnection(r.Context(), in.ConnectionID)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -123,9 +125,6 @@ func (s *Server) planSourceImport(w http.ResponseWriter, r *http.Request) {
 	s.writeDeploymentPlan(w, r, in.Project, in.Environment, next, map[string]any{"application_id": "", "expected_revision": 0, "spec": next, "changes": spec.Diff(nil, next), "warnings": warnings, "resource_profiles": spec.Profiles, "commit_sha": commit, "review_token": s.signSourceReview(store.JSON(review)), "expires_at": expires, "source": in})
 }
 func (s *Server) deploySourceImport(w http.ResponseWriter, r *http.Request) {
-	if !gitManager(w, r) {
-		return
-	}
 	var in struct {
 		ReviewToken string `json:"review_token"`
 	}
@@ -161,8 +160,8 @@ func (s *Server) deploySourceImport(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	if !p.CanBindGit(review.Input.Project, review.Input.Environment) {
-		failure(w, store.ErrForbidden)
+	if err = s.authorizeGit(context.WithValue(r.Context(), principalKey{}, p), review.Input.binding().gitUse(environmentImportScope{Project: review.Input.Project, Environment: review.Input.Environment}), gitConnect); err != nil {
+		authFailure(w, err)
 		return
 	}
 	// A committed request remains recoverable after its review expires or the
@@ -199,7 +198,7 @@ func (s *Server) deploySourceImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if review.ConnectionRevision > 0 {
-		connection, e := s.readGitConnection(r.Context(), selectedGitConnection(review.Input.Provider, review.Input.ConnectionID))
+		connection, e := s.loadGitConnection(r.Context(), selectedGitConnection(review.Input.Provider, review.Input.ConnectionID))
 		if e != nil {
 			authFailure(w, e)
 			return
@@ -223,7 +222,7 @@ func (s *Server) deploySourceImport(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	connection, err := s.readGitConnection(r.Context(), selectedGitConnection(review.Input.Provider, review.Input.ConnectionID))
+	connection, err := s.loadGitConnection(r.Context(), selectedGitConnection(review.Input.Provider, review.Input.ConnectionID))
 	if err != nil {
 		authFailure(w, err)
 		return

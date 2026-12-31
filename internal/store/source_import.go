@@ -20,7 +20,7 @@ type InitialSource struct {
 }
 
 func (s *Store) AcceptSourceImport(ctx context.Context, p Principal, project, environment string, next spec.Application, source InitialSource, idem string) (Deployment, error) {
-	if !p.CanBindGit(project, environment) {
+	if !p.Allows("deployments:write", project, environment, next.Name) {
 		return Deployment{}, ErrForbidden
 	}
 	if (source.Provider != "github" && source.Provider != "gitlab") || source.Repository == "" || source.Branch == "" || source.Path == "" || source.CommitSHA == "" {
@@ -29,7 +29,7 @@ func (s *Store) AcceptSourceImport(ctx context.Context, p Principal, project, en
 	return s.accept(ctx, p, project, environment, next, 0, idem, &source, nil, nil, false)
 }
 func (s *Store) bindInitialSource(ctx context.Context, tx pgx.Tx, p Principal, a Application, deployment string, source InitialSource) error {
-	if a.Revision != 0 || !p.CanBindGit(a.Project, a.Environment) {
+	if a.Revision != 0 {
 		return ErrForbidden
 	}
 	connectionID := source.ConnectionID
@@ -38,14 +38,21 @@ func (s *Store) bindInitialSource(ctx context.Context, tx pgx.Tx, p Principal, a
 	}
 	var enabled bool
 	var revision int64
-	var provider, connectionProject, connectionEnvironment string
+	var provider string
 	// Share-lock the exact connection until acceptance commits. Disabling or
 	// rotating it cannot race the final provider-independent acceptance boundary.
-	if err := tx.QueryRow(ctx, "SELECT enabled,revision,provider,project,environment FROM git_connections WHERE id=$1 FOR SHARE", connectionID).Scan(&enabled, &revision, &provider, &connectionProject, &connectionEnvironment); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT enabled,revision,provider FROM git_connections WHERE id=$1 FOR SHARE", connectionID).Scan(&enabled, &revision, &provider); err != nil {
 		return err
 	}
-	if !enabled || provider != source.Provider || (!p.IsAdmin() && (connectionProject != a.Project || connectionEnvironment != a.Environment)) {
+	if !enabled || provider != source.Provider {
 		return ErrForbidden
+	}
+	access, err := s.GitAccess(ctx, tx, &p, GitUse{Provider: source.Provider, ConnectionID: connectionID, Repository: source.Repository, Project: a.Project, Environment: a.Environment, Application: a.Name})
+	if err != nil {
+		return err
+	}
+	if !access.Connect {
+		return ErrRepositoryApproval
 	}
 	if source.ExpectedConnectionRevision > 0 && revision != source.ExpectedConnectionRevision {
 		return ErrConflict

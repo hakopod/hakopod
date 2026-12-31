@@ -29,6 +29,13 @@ export const policyOperations = [
     "summary": "Activate the installation license."
   },
   {
+    "id": "allowGitRepository",
+    "method": "POST",
+    "path": "/settings/git-access/repositories",
+    "category": "admin",
+    "summary": "Allow a repository for a project"
+  },
+  {
     "id": "applicationProvenance",
     "method": "GET",
     "path": "/applications/{id}/provenance",
@@ -708,6 +715,13 @@ export const policyOperations = [
     "summary": "Detect the build framework from the source repository."
   },
   {
+    "id": "disallowGitRepository",
+    "method": "DELETE",
+    "path": "/settings/git-access/repositories/{id}",
+    "category": "admin",
+    "summary": "Stop allowing a repository for a project"
+  },
+  {
     "id": "discardApplicationDraft",
     "method": "DELETE",
     "path": "/applications/{id}/draft",
@@ -986,6 +1000,13 @@ export const policyOperations = [
     "path": "/external-databases/{id}/trust",
     "category": "read",
     "summary": "Read certificate trust information for a legacy external database."
+  },
+  {
+    "id": "getGitAccess",
+    "method": "GET",
+    "path": "/settings/git-access",
+    "category": "admin",
+    "summary": "Get who may use the installation's Git connections"
   },
   {
     "id": "getGitConnection",
@@ -1667,6 +1688,13 @@ export const policyOperations = [
     "summary": "List database and file private egress bindings (administrator only)"
   },
   {
+    "id": "listProjectGitConnections",
+    "method": "GET",
+    "path": "/git/project-connections",
+    "category": "read",
+    "summary": "List the Git connections you can use in a project"
+  },
+  {
     "id": "listProjectMembers",
     "method": "GET",
     "path": "/projects/{project}/members",
@@ -2043,6 +2071,13 @@ export const policyOperations = [
     "path": "/dns-providers/{name}",
     "category": "admin",
     "summary": "Create or update a DNS provider credential"
+  },
+  {
+    "id": "putGitAccessSettings",
+    "method": "PUT",
+    "path": "/settings/git-access",
+    "category": "admin",
+    "summary": "Change who may use the installation's Git connections"
   },
   {
     "id": "putInstallationAccess",

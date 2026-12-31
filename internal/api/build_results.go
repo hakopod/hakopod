@@ -28,6 +28,18 @@ type githubBuildRun struct {
 	HTMLURL      string `json:"html_url"`
 }
 
+// belongsTo reports whether GitHub's run is the one that this build started, and
+// not another run in the repository.
+func (remote githubBuildRun) belongsTo(run buildRun) bool {
+	if remote.ID <= 0 || !commitPattern.MatchString(remote.HeadSHA) {
+		return false
+	}
+	if run.Automatic {
+		return remote.Event == "push" && remote.DisplayTitle == "Hakopod push "+run.CommitSHA && remote.HeadSHA == run.CommitSHA && remote.HeadBranch == run.Config.Branch
+	}
+	return remote.Event == "workflow_dispatch" && remote.DisplayTitle == "Hakopod "+run.ID
+}
+
 func (s *Server) readBuildRun(ctx context.Context, build, id string) (buildRun, error) {
 	return scanBuildRun(s.Store.Pool.QueryRow(ctx, "SELECT "+buildRunColumns+" FROM build_runs WHERE id=$1 AND build_id=$2", id, build))
 }
@@ -60,7 +72,7 @@ func (s *Server) refreshBuildRun(ctx context.Context, run buildRun) (buildRun, e
 		var list struct {
 			Runs []githubBuildRun `json:"workflow_runs"`
 		}
-		if err := s.githubGET(ctx, "/repos/"+run.Config.Repository+"/actions/workflows/"+url.PathEscape(path.Base(run.Config.workflowPath()))+"/runs?event=workflow_dispatch&per_page=50", &list, run.Config.ConnectionID); err != nil {
+		if err := s.githubGET(ctx, "/repos/"+run.Config.Repository+"/actions/workflows/"+url.PathEscape(path.Base(run.Config.workflowPath()))+"/runs?event=workflow_dispatch&per_page=50", &list, run.Config.gitUse()); err != nil {
 			return run, err
 		}
 		for _, candidate := range list.Runs {
@@ -75,15 +87,11 @@ func (s *Server) refreshBuildRun(ctx context.Context, run buildRun) (buildRun, e
 			return run, nil
 		}
 	} else {
-		if err := s.githubGET(ctx, "/repos/"+run.Config.Repository+"/actions/runs/"+strconv.FormatInt(run.GitHubRunID, 10), &remote, run.Config.ConnectionID); err != nil {
+		if err := s.githubGET(ctx, "/repos/"+run.Config.Repository+"/actions/runs/"+strconv.FormatInt(run.GitHubRunID, 10), &remote, run.Config.gitUse()); err != nil {
 			return run, err
 		}
 	}
-	validIdentity := remote.Event == "workflow_dispatch" && remote.DisplayTitle == "Hakopod "+run.ID
-	if run.Automatic {
-		validIdentity = remote.Event == "push" && remote.DisplayTitle == "Hakopod push "+run.CommitSHA && remote.HeadSHA == run.CommitSHA && remote.HeadBranch == run.Config.Branch
-	}
-	if remote.ID <= 0 || !validIdentity || !commitPattern.MatchString(remote.HeadSHA) {
+	if !remote.belongsTo(run) {
 		return run, errors.New("GitHub run identity did not match the dispatched build")
 	}
 	run.GitHubRunID = remote.ID
@@ -187,7 +195,7 @@ func (s *Server) readBuildArtifact(ctx context.Context, run buildRun) (string, e
 			Size    int64  `json:"size_in_bytes"`
 		} `json:"artifacts"`
 	}
-	if err := s.githubGET(ctx, "/repos/"+run.Config.Repository+"/actions/runs/"+strconv.FormatInt(run.GitHubRunID, 10)+"/artifacts?per_page=30", &listing, run.Config.ConnectionID); err != nil {
+	if err := s.githubGET(ctx, "/repos/"+run.Config.Repository+"/actions/runs/"+strconv.FormatInt(run.GitHubRunID, 10)+"/artifacts?per_page=30", &listing, run.Config.gitUse()); err != nil {
 		return "", err
 	}
 	var artifactID int64
@@ -202,7 +210,7 @@ func (s *Server) readBuildArtifact(ctx context.Context, run buildRun) (string, e
 	if artifactID == 0 {
 		return "", errors.New("result artifact is absent, expired or exceeds the size limit")
 	}
-	response, err := s.githubBuildRequest(ctx, "GET", "/repos/"+run.Config.Repository+"/actions/artifacts/"+strconv.FormatInt(artifactID, 10)+"/zip", nil, run.Config.ConnectionID)
+	response, err := s.githubBuildRequest(ctx, "GET", "/repos/"+run.Config.Repository+"/actions/artifacts/"+strconv.FormatInt(artifactID, 10)+"/zip", nil, run.Config.gitUse())
 	if err != nil {
 		return "", err
 	}
@@ -253,7 +261,17 @@ func (s *Server) cancelBuildRun(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "run_not_observed", "refresh the build until its GitHub run is observed before cancelling")
 		return
 	}
-	response, err := s.githubBuildRequest(r.Context(), "POST", "/repos/"+run.Config.Repository+"/actions/runs/"+strconv.FormatInt(run.GitHubRunID, 10)+"/cancel", map[string]any{}, run.Config.ConnectionID)
+	endpoint := "/repos/" + run.Config.Repository + "/actions/runs/" + strconv.FormatInt(run.GitHubRunID, 10)
+	var remote githubBuildRun
+	if err = s.githubGET(r.Context(), endpoint, &remote, run.Config.gitUse()); err != nil {
+		problem(w, 409, "run_identity", err.Error())
+		return
+	}
+	if remote.ID != run.GitHubRunID || !remote.belongsTo(run) {
+		problem(w, 409, "run_identity", "GitHub run identity did not match this build, so it was not cancelled")
+		return
+	}
+	response, err := s.githubBuildRequest(r.Context(), "POST", endpoint+"/cancel", map[string]any{}, run.Config.gitUse())
 	if err != nil {
 		problem(w, 503, "cancel_unknown", err.Error())
 		return

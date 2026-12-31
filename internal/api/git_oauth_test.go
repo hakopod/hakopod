@@ -100,7 +100,7 @@ func TestGitLabOAuthPKCEAndRefresh(t *testing.T) {
 	gitConnectionCall(t, h, session.Token, "POST", "/git/oauth/complete", map[string]string{"code": "local-authorization-code", "state": state}, 401)
 	expire := func() {
 		t.Helper()
-		c, e := s.readGitConnection(ctx, id)
+		c, e := s.loadGitConnection(ctx, id)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -122,7 +122,11 @@ func TestGitLabOAuthPKCEAndRefresh(t *testing.T) {
 	errs := make(chan error, 8)
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); var out any; errs <- s.gitlabGET(ctx, "/projects/example", &out, id) }()
+		go func() {
+			defer wg.Done()
+			var out any
+			errs <- s.gitlabGET(asAdmin(ctx), "/projects/example%2Frepo", &out, testGitUse("gitlab", id, "example/repo"))
+		}()
 	}
 	wg.Wait()
 	close(errs)
@@ -134,7 +138,7 @@ func TestGitLabOAuthPKCEAndRefresh(t *testing.T) {
 	if refreshes.Load() != 1 {
 		t.Fatal("concurrent reads rotated tokens more than once")
 	}
-	c, e := s.readGitConnection(ctx, id)
+	c, e := s.loadGitConnection(ctx, id)
 	if e != nil {
 		t.Fatal(e)
 	}

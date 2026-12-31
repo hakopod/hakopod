@@ -64,7 +64,9 @@ const revokePlatformMigrationGrant = "UPDATE api_keys SET revoked_at=now() WHERE
 
 // CreatePlatformMigration saves a planned migration with its sealed source
 // token, and its grant. application narrows the grant like the planner's key.
-func (s *Store) CreatePlatformMigration(ctx context.Context, m PlatformMigration, tokenSealed []byte, application ...string) (PlatformMigration, error) {
+// writesGit gives the grant the Git permission; the caller checked that the
+// planner may approve every repository of the plan.
+func (s *Store) CreatePlatformMigration(ctx context.Context, m PlatformMigration, tokenSealed []byte, writesGit bool, application ...string) (PlatformMigration, error) {
 	if m.ID == "" || m.IdentityID == "" || len(tokenSealed) == 0 || len(m.Proposal) == 0 {
 		return PlatformMigration{}, ErrInput
 	}
@@ -72,13 +74,17 @@ func (s *Store) CreatePlatformMigration(ctx context.Context, m PlatformMigration
 	if _, err := rand.Read(digest); err != nil {
 		return PlatformMigration{}, err
 	}
+	permissions := []string{"deployments:read", "deployments:write"}
+	if writesGit {
+		permissions = append(permissions, "git:manage")
+	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return PlatformMigration{}, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "INSERT INTO api_keys(id,identity_id,name,digest,prefix,project,environment,application,permissions,expires_at,kind) VALUES($1,$2,'Platform migration grant',$3,'internal',$4,$5,$6,ARRAY['deployments:read','deployments:write'],$7,'integration')",
-		m.ID, m.IdentityID, digest, m.Project, m.Environment, append(application, "")[0], time.Now().Add(platformMigrationGrantTTL)); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO api_keys(id,identity_id,name,digest,prefix,project,environment,application,permissions,expires_at,kind) VALUES($1,$2,'Platform migration grant',$3,'internal',$4,$5,$6,$7,$8,'integration')",
+		m.ID, m.IdentityID, digest, m.Project, m.Environment, append(application, "")[0], permissions, time.Now().Add(platformMigrationGrantTTL)); err != nil {
 		return PlatformMigration{}, err
 	}
 	m, err = scanPlatformMigration(tx.QueryRow(ctx, "INSERT INTO platform_migrations(id,identity_id,project,environment,application_name,provider,source_project_id,source_project_name,source_environment_id,source_team_id,token_sealed,proposal,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING "+platformMigrationCols,
@@ -153,7 +159,7 @@ func (s *Store) QueuePlatformMigration(ctx context.Context, id, idempotencyKey s
 // worker stopped heartbeating. A migration is resumable: each step records
 // what it created, so a new worker continues instead of starting over.
 func (s *Store) ClaimPlatformMigration(ctx context.Context, lease string) (PlatformMigration, error) {
-	return scanPlatformMigration(s.Pool.QueryRow(ctx, "UPDATE platform_migrations SET status='running',lease=$1,lease_until=now()+interval '60 seconds',started_at=COALESCE(started_at,now()) WHERE id=(SELECT id FROM platform_migrations WHERE status='queued' OR (status='running' AND lease_until<now()) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING "+platformMigrationCols, lease))
+	return scanPlatformMigration(s.Pool.QueryRow(ctx, "UPDATE platform_migrations SET status='running',lease=$1,lease_until=now()+interval '60 seconds',started_at=COALESCE(started_at,now()) WHERE id=(SELECT id FROM platform_migrations m WHERE (status='queued' AND NOT EXISTS (SELECT 1 FROM platform_migrations r WHERE r.project=m.project AND r.status='running' AND r.lease_until>=now())) OR (status='running' AND lease_until<now()) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING "+platformMigrationCols, lease))
 }
 
 // HeartbeatPlatformMigration extends the lease. It reports false when the lease

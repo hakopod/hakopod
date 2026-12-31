@@ -8051,7 +8051,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BuildConfig"
+                  "$ref": "#/components/schemas/BuildDetail"
                 }
               }
             }
@@ -11233,6 +11233,280 @@
           "sensitive_fields": []
         },
         "summary": "Deploy the application's staged changes together."
+      }
+    },
+    "/git/project-connections": {
+      "get": {
+        "operationId": "listProjectGitConnections",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProjectGitConnection"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List the Git connections you can use in a project",
+        "description": "The connections and repositories you can choose for sources and builds of this project. Needs deployments:write.",
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/settings/git-access": {
+      "get": {
+        "operationId": "getGitAccess",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitAccess"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get who may use the installation's Git connections",
+        "description": "The setting, the repositories that administrators allowed for a project, and installed builds that no present installation administrator approved. Needs an installation administrator.",
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "installation",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        }
+      },
+      "put": {
+        "operationId": "putGitAccessSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitAccessSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitAccessSettingsInput"
+              }
+            }
+          }
+        },
+        "summary": "Change who may use the installation's Git connections",
+        "description": "Needs an installation administrator and the revision you loaded.",
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "installation",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/settings/git-access/repositories": {
+      "post": {
+        "operationId": "allowGitRepository",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowedRepository"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowedRepositoryInput"
+              }
+            }
+          }
+        },
+        "summary": "Allow a repository for a project",
+        "description": "The project may read this repository through a connection of the installation, and use it in sources and builds. Installing a build still needs an installation administrator.",
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "installation",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
+      }
+    },
+    "/settings/git-access/repositories/{id}": {
+      "delete": {
+        "operationId": "disallowGitRepository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stop allowing a repository for a project",
+        "description": "Applications and installed builds that already use the repository keep it.",
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "installation",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        }
       }
     },
     "/git/connections": {
@@ -36174,6 +36448,196 @@
         ],
         "additionalProperties": false
       },
+      "BuildDetail": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string",
+            "enum": [
+              "amd64",
+              "arm64"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "application_id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "dockerfile",
+              "buildpacks",
+              "framework"
+            ],
+            "type": "string"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "nodejs",
+              "python",
+              "go",
+              "java",
+              "dotnet",
+              "ruby",
+              "static"
+            ]
+          },
+          "context_path": {
+            "type": "string"
+          },
+          "dockerfile": {
+            "type": "string"
+          },
+          "registry_credential": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "string"
+          },
+          "submodules": {
+            "type": "boolean"
+          },
+          "auto_build": {
+            "type": "boolean"
+          },
+          "auto_deploy": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "installed_revision": {
+            "type": "integer"
+          },
+          "installed_commit": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab"
+            ]
+          },
+          "managed_registry": {
+            "type": "string"
+          },
+          "build_args": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "build_secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "BuildKit mount IDs mapped to GitHub Actions secrets or GitLab CI variable names; never secret values.",
+            "maxProperties": 16,
+            "type": "object"
+          },
+          "framework": {
+            "$ref": "#/components/schemas/FrameworkPlan"
+          },
+          "secrets": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SecretRef"
+            }
+          },
+          "reuse_services": {
+            "type": "array",
+            "maxItems": 19,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional existing services in the linked application that receive the same verified image. Their commands, variables, ports and volumes are retained."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Exec-form runtime override. Omit to preserve the existing service setting; empty array uses the image default."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Exec-form runtime override. Omit to preserve the existing service setting; empty array uses the image default."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 128,
+            "description": "Runtime plain variables. Omit to preserve existing service variables; an explicit object replaces them. Values are not exposed to build steps. Use application secret references for credentials."
+          },
+          "can_install": {
+            "type": "boolean",
+            "description": "Whether you may install this build in its repository."
+          }
+        },
+        "required": [
+          "connection_id",
+          "architecture",
+          "id",
+          "project",
+          "environment",
+          "name",
+          "service",
+          "repository",
+          "branch",
+          "mode",
+          "preset",
+          "context_path",
+          "dockerfile",
+          "port",
+          "public",
+          "size",
+          "auto_build",
+          "auto_deploy",
+          "revision",
+          "installed_revision",
+          "installed_commit",
+          "provider",
+          "can_install"
+        ],
+        "additionalProperties": false
+      },
       "BuildDeployPlan": {
         "type": "object",
         "properties": {
@@ -38052,6 +38516,203 @@
         },
         "required": [
           "expected_draft_revision"
+        ],
+        "additionalProperties": false
+      },
+      "AllowedRepository": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab"
+            ]
+          },
+          "repository": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "connection_id",
+          "provider",
+          "repository",
+          "project",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "BuildToReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "approved_by": {
+            "type": "string",
+            "description": "The person who installed the build. Empty when Hakopod cannot tell."
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "environment",
+          "name",
+          "service",
+          "repository",
+          "approved_by"
+        ],
+        "additionalProperties": false
+      },
+      "GitAccess": {
+        "type": "object",
+        "properties": {
+          "projects_may_connect": {
+            "type": "boolean",
+            "description": "Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default."
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllowedRepository"
+            }
+          },
+          "builds_to_review": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuildToReview"
+            }
+          }
+        },
+        "required": [
+          "projects_may_connect",
+          "revision",
+          "repositories",
+          "builds_to_review"
+        ],
+        "additionalProperties": false
+      },
+      "GitAccessSettings": {
+        "type": "object",
+        "properties": {
+          "projects_may_connect": {
+            "type": "boolean",
+            "description": "Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default."
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projects_may_connect",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "GitAccessSettingsInput": {
+        "type": "object",
+        "properties": {
+          "projects_may_connect": {
+            "type": "boolean",
+            "description": "Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default."
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projects_may_connect",
+          "expected_revision"
+        ],
+        "additionalProperties": false
+      },
+      "AllowedRepositoryInput": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string",
+            "description": "owner/repository, or a nested GitLab path"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "repository",
+          "project"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectGitConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab"
+            ]
+          },
+          "any_repository": {
+            "type": "boolean",
+            "description": "You may connect every repository that this connection reaches."
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repositories that are approved for the project, at most 200."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "any_repository",
+          "repositories"
         ],
         "additionalProperties": false
       },

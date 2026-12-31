@@ -1,7 +1,7 @@
 {
-  "contract_sha256": "f54383be9b9647f9fce75e16dc65e4b55d78e20791e2460510fa66a5ad0e7121",
-  "contract_operation_count": 449,
-  "literal_dashboard_call_count": 485,
+  "contract_sha256": "8acddb5d962151ef69b9bcdf038632a1699fe2b82a7ce8d2e456d6fd9dcd3793",
+  "contract_operation_count": 454,
+  "literal_dashboard_call_count": 490,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -135,6 +135,33 @@
           "client_secret",
           "secret"
         ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "allowGitRepository",
+      "method": "POST",
+      "path": "/settings/git-access/repositories",
+      "dashboard_calls": [
+        "web/src/components/git-access.tsx:195"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
       },
       "request_media": [
         "application/json"
@@ -1498,7 +1525,7 @@
       "method": "POST",
       "path": "/keys",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:605"
+        "web/src/routes/settings.tsx:611"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3164,6 +3191,31 @@
       ]
     },
     {
+      "operation": "disallowGitRepository",
+      "method": "DELETE",
+      "path": "/settings/git-access/repositories/{id}",
+      "dashboard_calls": [
+        "web/src/components/git-access.tsx:271"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "discardApplicationDraft",
       "method": "DELETE",
       "path": "/applications/{id}/draft",
@@ -4364,6 +4416,31 @@
       ]
     },
     {
+      "operation": "getGitAccess",
+      "method": "GET",
+      "path": "/settings/git-access",
+      "dashboard_calls": [
+        "web/src/components/git-access.tsx:30"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "getGitConnection",
       "method": "GET",
       "path": "/git/connections/{id}",
@@ -4398,7 +4475,7 @@
       "method": "GET",
       "path": "/git/setup",
       "dashboard_calls": [
-        "web/src/lib/git-connections.ts:51"
+        "web/src/lib/git-connections.ts:72"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5815,7 +5892,7 @@
       "method": "POST",
       "path": "/builds/{id}/install",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:428"
+        "web/src/routes/builds.$buildId.tsx:430"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6114,7 +6191,7 @@
       "method": "GET",
       "path": "/audit",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:842"
+        "web/src/routes/settings.tsx:848"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6579,7 +6656,7 @@
       "method": "GET",
       "path": "/git/connections/{id}/repositories",
       "dashboard_calls": [
-        "web/src/components/git-repository-field.tsx:50"
+        "web/src/components/git-repository-field.tsx:54"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6681,7 +6758,7 @@
       "path": "/keys",
       "dashboard_calls": [
         "web/src/components/agent-policy-editor.tsx:70",
-        "web/src/routes/settings.tsx:292"
+        "web/src/routes/settings.tsx:298"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7054,6 +7131,30 @@
           "client_secret",
           "secret"
         ]
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "listProjectGitConnections",
+      "method": "GET",
+      "path": "/git/project-connections",
+      "dashboard_calls": [
+        "web/src/lib/git-connections.ts:54"
+      ],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
       },
       "request_media": [],
       "response_media": [
@@ -7603,7 +7704,7 @@
         "web/src/components/agent-policy-editor.tsx:75",
         "web/src/components/audit-history.tsx:24",
         "web/src/components/team-settings.tsx:959",
-        "web/src/routes/settings.tsx:848",
+        "web/src/routes/settings.tsx:854",
         "web/src/routes/settings.host-access.tsx:31"
       ],
       "current_interface": "separate installation invocation",
@@ -8646,6 +8747,33 @@
           "client_secret",
           "secret"
         ]
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "putGitAccessSettings",
+      "method": "PUT",
+      "path": "/settings/git-access",
+      "dashboard_calls": [
+        "web/src/components/git-access.tsx:71"
+      ],
+      "current_interface": "separate installation invocation",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "installation",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
       },
       "request_media": [
         "application/json"
@@ -10110,7 +10238,7 @@
       "method": "DELETE",
       "path": "/keys/{id}",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:458"
+        "web/src/routes/settings.tsx:464"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10212,7 +10340,7 @@
       "method": "POST",
       "path": "/keys/{id}/rotate",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:599"
+        "web/src/routes/settings.tsx:605"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10269,7 +10397,7 @@
       "method": "POST",
       "path": "/builds/{id}/run",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:655"
+        "web/src/routes/builds.$buildId.tsx:657"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {

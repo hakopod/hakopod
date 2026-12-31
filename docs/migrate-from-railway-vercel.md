@@ -36,7 +36,10 @@ review lists everything else that will not carry over for your project.
   - **Vercel:** Account Settings → Tokens. Choose the team that owns the
     project as the token's scope.
 - **A GitHub connection** in Hakopod, for services built from GitHub. Hakopod
-  uses it to open the build pull requests. See [Git connections](git-connections.md).
+  uses it to open the build pull requests, so you need the Git permission for
+  every repository of the project. For a connection of the installation, that
+  means an installation administrator. See
+  [who can use a connection](git-connections.md#who-can-use-a-connection-of-the-installation).
 - **A public database endpoint** on Railway, if you want its data copied. A
   Railway database without a TCP proxy (no `DATABASE_PUBLIC_URL`) is created
   empty, with a note in the review.
@@ -89,8 +92,14 @@ start the migration.
   keys can read migrations but cannot start one, because that takes a
   third-party token.
 
+- Hakopod checks your Git permission when you plan, and again before each pull
+  request. If you lost it meanwhile, the migration skips the pull request, says so
+  and finishes the rest. An administrator can then install the build from Builds.
+- The migration does not touch a build that someone else saved for the same service.
+
 ## Limits
 
+- Four migrations run at once, and one for each project. Others wait in the queue.
 - One Railway environment or the Vercel production environment per migration.
 - Up to 20 services, and 32 secrets per service.
 - PostgreSQL data copies with `pg_dump` and `pg_restore` in one transaction. A

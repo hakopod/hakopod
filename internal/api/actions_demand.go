@@ -39,7 +39,7 @@ func (s *Server) recordActionsJob(ctx context.Context, connectionID string, body
 	}
 	event := store.ActionsJobEvent{Action: payload.Action, JobID: payload.WorkflowJob.ID, Repository: payload.Repository.FullName, Labels: payload.WorkflowJob.Labels}
 	if connectionID != defaultGitConnection("github") {
-		c, err := s.readGitConnection(ctx, connectionID)
+		c, err := s.loadGitConnection(ctx, connectionID)
 		if err != nil {
 			return err
 		}

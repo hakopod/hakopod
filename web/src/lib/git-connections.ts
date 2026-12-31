@@ -44,6 +44,27 @@ export function gitConnectionOptions(
   return options
 }
 
+// What someone who does not manage connections can choose in the current project.
+export function useProjectGitConnections() {
+  const scope = useScope()
+  return useQuery({
+    queryKey: ['project-git-connections', scope.project, scope.environment],
+    queryFn: ({ signal }) =>
+      unwrap(
+        client.GET('/git/project-connections', {
+          signal,
+          params: { query: { project: scope.project, environment: scope.environment } },
+        }),
+      ),
+    enabled:
+      !(scope.identity.admin || scope.identity.can_manage_git) &&
+      Boolean(scope.project && scope.environment) &&
+      scope.can('deployments:write'),
+    staleTime: 15000,
+    retry: false,
+  })
+}
+
 export function useGitProviderSetup() {
   const scope = useScope()
   return useQuery({

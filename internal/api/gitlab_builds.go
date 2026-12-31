@@ -17,8 +17,8 @@ import (
 )
 
 func (c buildConfig) gitlabProjectPath() string { return "/projects/" + url.PathEscape(c.Repository) }
-func (s *Server) gitlabBuildRequest(ctx context.Context, method, endpoint string, body any, connections ...string) (*http.Response, error) {
-	credentials, err := s.connectionCredentials(ctx, "gitlab", selectedGitConnection("gitlab", connections...), "", nil)
+func (s *Server) gitlabBuildRequest(ctx context.Context, method, endpoint string, body any, use store.GitUse) (*http.Response, error) {
+	credentials, err := s.connectionCredentials(ctx, use, gitRequestAccess(method, endpoint), gitlabEndpointRepository(endpoint), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ type gitlabCIFile struct {
 }
 
 func (s *Server) gitlabCIContents(ctx context.Context, c buildConfig, ref string) (string, gitlabCIFile, int, error) {
-	response, err := s.gitlabBuildRequest(ctx, "GET", c.gitlabProjectPath()+"/repository/files/"+url.PathEscape(c.workflowPath())+"?ref="+url.QueryEscape(ref), nil, c.ConnectionID)
+	response, err := s.gitlabBuildRequest(ctx, "GET", c.gitlabProjectPath()+"/repository/files/"+url.PathEscape(c.workflowPath())+"?ref="+url.QueryEscape(ref), nil, c.gitUse())
 	if err != nil {
 		return "", gitlabCIFile{}, 0, err
 	}
@@ -95,7 +95,7 @@ func (s *Server) gitlabDefaultBranch(ctx context.Context, c buildConfig) (string
 		DefaultBranch string `json:"default_branch"`
 		CIConfigPath  string `json:"ci_config_path"`
 	}
-	if err := s.gitlabGET(ctx, c.gitlabProjectPath(), &project, c.ConnectionID); err != nil {
+	if err := s.gitlabGET(ctx, c.gitlabProjectPath(), &project, c.gitUse()); err != nil {
 		return "", err
 	}
 	if project.DefaultBranch == "" || len(project.DefaultBranch) > 200 {
@@ -110,7 +110,7 @@ func (s *Server) gitlabBuildCommit(ctx context.Context, c buildConfig, ref strin
 	var commit struct {
 		ID string `json:"id"`
 	}
-	if err := s.gitlabGET(ctx, c.gitlabProjectPath()+"/repository/commits/"+url.PathEscape(ref), &commit, c.ConnectionID); err != nil {
+	if err := s.gitlabGET(ctx, c.gitlabProjectPath()+"/repository/commits/"+url.PathEscape(ref), &commit, c.gitUse()); err != nil {
 		return "", err
 	}
 	if !commitPattern.MatchString(commit.ID) {
@@ -170,7 +170,7 @@ func (s *Server) installGitLabBuild(w http.ResponseWriter, r *http.Request, c bu
 			method = "PUT"
 			body["last_commit_id"] = current.LastCommit
 		}
-		response, err := s.gitlabBuildRequest(r.Context(), method, c.gitlabProjectPath()+"/repository/files/"+url.PathEscape(c.workflowPath()), body, c.ConnectionID)
+		response, err := s.gitlabBuildRequest(r.Context(), method, c.gitlabProjectPath()+"/repository/files/"+url.PathEscape(c.workflowPath()), body, c.gitUse())
 		if err != nil {
 			problem(w, 503, "install_unknown", err.Error())
 			return
@@ -186,7 +186,7 @@ func (s *Server) installGitLabBuild(w http.ResponseWriter, r *http.Request, c bu
 		problem(w, 503, "install_unknown", "GitLab accepted the file write but its committed contents could not be verified; inspect the repository")
 		return
 	}
-	tag, err := s.Store.Pool.Exec(r.Context(), "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, file.LastCommit)
+	tag, err := s.Store.Pool.Exec(r.Context(), "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, file.LastCommit, who(r).ID)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -211,7 +211,7 @@ type gitlabPipeline struct {
 
 func (s *Server) dispatchGitLabBuild(ctx context.Context, c buildConfig, branch, commit, requestID string) (string, string, int64) {
 	variables := []map[string]string{{"key": "HAKOPOD_BUILD_ID", "value": c.ID, "variable_type": "env_var"}, {"key": "HAKOPOD_REQUEST_ID", "value": requestID, "variable_type": "env_var"}, {"key": "HAKOPOD_SOURCE_SHA", "value": commit, "variable_type": "env_var"}}
-	response, err := s.gitlabBuildRequest(ctx, "POST", c.gitlabProjectPath()+"/pipeline", map[string]any{"ref": branch, "variables": variables}, c.ConnectionID)
+	response, err := s.gitlabBuildRequest(ctx, "POST", c.gitlabProjectPath()+"/pipeline", map[string]any{"ref": branch, "variables": variables}, c.gitUse())
 	if err != nil {
 		return "dispatch_unknown", "Pipeline response was interrupted. Refresh to locate the remote pipeline before creating another request.", 0
 	}

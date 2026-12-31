@@ -2532,6 +2532,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/git/project-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Git connections you can use in a project
+         * @description The connections and repositories you can choose for sources and builds of this project. Needs deployments:write.
+         */
+        get: operations["listProjectGitConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/git-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get who may use the installation's Git connections
+         * @description The setting, the repositories that administrators allowed for a project, and installed builds that no present installation administrator approved. Needs an installation administrator.
+         */
+        get: operations["getGitAccess"];
+        /**
+         * Change who may use the installation's Git connections
+         * @description Needs an installation administrator and the revision you loaded.
+         */
+        put: operations["putGitAccessSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/git-access/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow a repository for a project
+         * @description The project may read this repository through a connection of the installation, and use it in sources and builds. Installing a build still needs an installation administrator.
+         */
+        post: operations["allowGitRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/git-access/repositories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop allowing a repository for a project
+         * @description Applications and installed builds that already use the repository keep it.
+         */
+        delete: operations["disallowGitRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/git/connections": {
         parameters: {
             query?: never;
@@ -8225,6 +8309,61 @@ export interface components {
             commit_sha: string;
             workflow_path: string;
         };
+        BuildDetail: {
+            connection_id: string;
+            /** @enum {string} */
+            architecture: "amd64" | "arm64";
+            id: string;
+            application_id?: string;
+            project: string;
+            environment: string;
+            name: string;
+            service: string;
+            repository: string;
+            branch: string;
+            /** @enum {string} */
+            mode: "dockerfile" | "buildpacks" | "framework";
+            /** @enum {string} */
+            preset: "auto" | "nodejs" | "python" | "go" | "java" | "dotnet" | "ruby" | "static";
+            context_path: string;
+            dockerfile: string;
+            registry_credential?: string;
+            port: number;
+            public: boolean;
+            size: string;
+            submodules?: boolean;
+            auto_build: boolean;
+            auto_deploy: boolean;
+            revision: number;
+            installed_revision: number;
+            installed_commit: string;
+            /** @enum {string} */
+            provider: "github" | "gitlab";
+            managed_registry?: string;
+            build_args?: {
+                [key: string]: string;
+            };
+            /** @description BuildKit mount IDs mapped to GitHub Actions secrets or GitLab CI variable names; never secret values. */
+            build_secrets?: {
+                [key: string]: string;
+            };
+            framework?: components["schemas"]["FrameworkPlan"];
+            secrets?: {
+                [key: string]: components["schemas"]["SecretRef"];
+            };
+            /** @description Additional existing services in the linked application that receive the same verified image. Their commands, variables, ports and volumes are retained. */
+            reuse_services?: string[];
+            /** @description Exec-form runtime override. Omit to preserve the existing service setting; empty array uses the image default. */
+            command?: string[];
+            /** @description Exec-form runtime override. Omit to preserve the existing service setting; empty array uses the image default. */
+            args?: string[];
+            /** @description Runtime plain variables. Omit to preserve existing service variables; an explicit object replaces them. Values are not exposed to build steps. Use application secret references for credentials. */
+            env?: {
+                [key: string]: string;
+            };
+            /** @description Whether you may install this build in its repository. */
+            can_install: boolean;
+        };
         BuildDeployPlan: {
             application_id: string;
             expected_revision: number;
@@ -8696,6 +8835,59 @@ export interface components {
         };
         DraftReviewInput: {
             expected_draft_revision: number;
+        };
+        AllowedRepository: {
+            id: string;
+            connection_id: string;
+            /** @enum {string} */
+            provider: "github" | "gitlab";
+            repository: string;
+            project: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        BuildToReview: {
+            id: string;
+            project: string;
+            environment: string;
+            name: string;
+            service: string;
+            repository: string;
+            /** @description The person who installed the build. Empty when Hakopod cannot tell. */
+            approved_by: string;
+        };
+        GitAccess: {
+            /** @description Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default. */
+            projects_may_connect: boolean;
+            revision: number;
+            repositories: components["schemas"]["AllowedRepository"][];
+            builds_to_review: components["schemas"]["BuildToReview"][];
+        };
+        GitAccessSettings: {
+            /** @description Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default. */
+            projects_may_connect: boolean;
+            revision: number;
+        };
+        GitAccessSettingsInput: {
+            /** @description Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default. */
+            projects_may_connect: boolean;
+            expected_revision: number;
+        };
+        AllowedRepositoryInput: {
+            connection_id: string;
+            /** @description owner/repository, or a nested GitLab path */
+            repository: string;
+            project: string;
+        };
+        ProjectGitConnection: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            provider: "github" | "gitlab";
+            /** @description You may connect every repository that this connection reaches. */
+            any_repository: boolean;
+            /** @description Repositories that are approved for the project, at most 200. */
+            repositories: string[];
         };
         GitConnectionCapabilities: {
             read_source: boolean;
@@ -16674,7 +16866,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BuildConfig"];
+                    "application/json": components["schemas"]["BuildDetail"];
                 };
             };
             /** @description Error */
@@ -18373,6 +18565,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listProjectGitConnections: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ProjectGitConnection"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getGitAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAccess"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putGitAccessSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitAccessSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAccessSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    allowGitRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowedRepositoryInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllowedRepository"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disallowGitRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
                 };
             };
             /** @description Error */

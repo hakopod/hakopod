@@ -316,14 +316,16 @@ func TestSourceRepositoryApprovalAndBuildInstallationBoundary(t *testing.T) {
 	if err = db.Pool.QueryRow(ctx, "SELECT count(*) FROM api_keys WHERE kind='integration' AND revoked_at IS NULL").Scan(&activeGrants); err != nil || activeGrants != 1 {
 		t.Fatal("binding CAS leaked active source grants")
 	}
-	// Build configuration editing alone must not lend the global token's read
-	// authority. Only a browser admin can install the exact current revision.
-	created := call("POST", "/builds", deployerSession.Token, map[string]any{"project": "demo", "environment": "development", "name": "repository-build", "repository": "private/approved", "architecture": "arm64"}, 201)
+	// A build uses only a repository that is connected to the project, and only an
+	// administrator can install its exact current revision.
+	call("POST", "/builds", deployerSession.Token, map[string]any{"project": "demo", "environment": "development", "name": "repository-build", "repository": "private/approved", "architecture": "arm64"}, 403)
+	created := call("POST", "/builds", deployerSession.Token, map[string]any{"project": "demo", "environment": "development", "name": "repository-build", "repository": "private/replacement", "architecture": "arm64"}, 201)
 	buildID := created["id"].(string)
 	if _, err = db.Pool.Exec(ctx, "UPDATE build_configs SET installed_revision=revision WHERE id=$1", buildID); err != nil {
 		t.Fatal(err)
 	}
-	call("PUT", "/builds/"+buildID, deployerSession.Token, map[string]any{"project": "demo", "environment": "development", "name": "repository-build", "service": "web", "repository": "private/unapproved", "architecture": "arm64", "expected_config_revision": 1}, 200)
+	call("PUT", "/builds/"+buildID, deployerSession.Token, map[string]any{"project": "demo", "environment": "development", "name": "repository-build", "service": "web", "repository": "private/unapproved", "architecture": "arm64", "expected_config_revision": 1}, 403)
+	call("PUT", "/builds/"+buildID, deployerSession.Token, map[string]any{"project": "demo", "environment": "development", "name": "repository-build", "service": "web", "repository": "private/replacement", "architecture": "arm64", "port": 9090, "expected_config_revision": 1}, 200)
 	beforeDenied = credentialReads.Load()
 	call("POST", "/builds/"+buildID+"/run", deployerSession.Token, map[string]int64{"expected_config_revision": 2}, 409)
 	call("POST", "/builds/"+buildID+"/install", deployerSession.Token, map[string]int64{"expected_config_revision": 2}, 403)

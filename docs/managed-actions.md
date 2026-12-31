@@ -327,7 +327,8 @@ GitHub Apps created with builds enabled subscribe to **Workflow jobs**
 automatically. For an existing App, or a repository or organization webhook
 pointing at the connection's webhook URL, enable the **Workflow jobs** event in
 GitHub. A connection limited to a project and environment only wakes pools in
-that scope; the installation-wide connection can wake any matching pool.
+that scope; the installation-wide connection can wake any matching pool. One
+delivery wakes at most 50 pools of each project environment.
 
 GitHub does not retry failed webhook deliveries on its own. If Hakopod is
 unreachable when a job is queued, that job waits until another job event for
