@@ -94,7 +94,7 @@ func (h *Hub) Download(ctx context.Context, exec Exec, dial Dial, s Selection, t
 	}
 	var last Progress
 	report := func(completed int64) {
-		p := Progress{CompletedBytes: completed, TotalBytes: source.bytes()}
+		p := Progress{CompletedBytes: completed, TotalBytes: source.Bytes()}
 		if p != last && progress != nil {
 			progress(p)
 		}

@@ -367,8 +367,8 @@ type ggufModel struct {
 }
 
 // describeGGUF reads the facts for the fit check. headers holds every part of a
-// split model, in order; whole is false when only the first part was read.
-func describeGGUF(headers []*ggufHeader, whole bool) (ggufModel, error) {
+// split model, in order.
+func describeGGUF(headers []*ggufHeader) (ggufModel, error) {
 	h := headers[0]
 	switch kind := h.texts["general.type"]; {
 	case kind == "adapter" || h.present["adapter.type"]:
@@ -380,7 +380,7 @@ func describeGGUF(headers []*ggufHeader, whole bool) (ggufModel, error) {
 	case kind != "" && kind != "model":
 		return ggufModel{}, badGGUF("it is not a language model")
 	}
-	if err := checkSplit(headers, whole); err != nil {
+	if err := checkSplit(headers); err != nil {
 		return ggufModel{}, err
 	}
 	arch := h.texts["general.architecture"]
@@ -427,9 +427,9 @@ func describeGGUF(headers []*ggufHeader, whole bool) (ggufModel, error) {
 	return m, nil
 }
 
-func checkSplit(headers []*ggufHeader, whole bool) error {
+func checkSplit(headers []*ggufHeader) error {
 	count := max(1, headers[0].numbers["split.count"])
-	if whole && count != int64(len(headers)) {
+	if count != int64(len(headers)) {
 		return badGGUF("it has %d parts and the repository lists %d", count, len(headers))
 	}
 	var tensors int64
@@ -439,10 +439,10 @@ func checkSplit(headers []*ggufHeader, whole bool) error {
 		}
 		tensors += h.tensors
 	}
-	if want := headers[0].numbers["split.tensors.count"]; whole && count > 1 && want != tensors {
+	if want := headers[0].numbers["split.tensors.count"]; count > 1 && want != tensors {
 		return badGGUF("its parts do not hold all of the model")
 	}
-	if whole && tensors == 0 {
+	if tensors == 0 {
 		return badGGUF("it holds no weights")
 	}
 	return nil

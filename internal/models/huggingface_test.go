@@ -103,7 +103,7 @@ func TestHubListsVersions(t *testing.T) {
 	if len(m.Versions) != 2 || m.Default().Name != "Q4_K_M" {
 		t.Fatalf("%+v", m.Versions)
 	}
-	source, err := h.Source(context.Background(), m, m.Default(), "", true)
+	source, err := h.Source(context.Background(), m, m.Default(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestHubAccess(t *testing.T) {
 		if err != nil {
 			return HuggingFace{}, err
 		}
-		return h.Source(context.Background(), m, v, token, true)
+		return h.Source(context.Background(), m, v, token)
 	}
 	for name, test := range map[string]struct {
 		repository, revision, token string
@@ -327,7 +327,7 @@ func TestHubRefusesBadFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		_, err = h.Source(context.Background(), m, m.Default(), "", true)
+		_, err = h.Source(context.Background(), m, m.Default(), "")
 		if hubCode(err) != HubUnsupported || !strings.Contains(err.Error(), test.cause) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -335,7 +335,7 @@ func TestHubRefusesBadFiles(t *testing.T) {
 	s.Put("maker/split", hubtest.Repo{Head: hubtest.Commit("a"), Commits: map[string]map[string][]byte{hubtest.Commit("a"): {
 		"m-Q4_0-00001-of-00002.gguf": split(0, 2, 2).Bytes(), "m-Q4_0-00002-of-00002.gguf": split(1, 2, 2).Bytes()}}})
 	m, _ := h.Model(context.Background(), "maker/split", "", "")
-	source, err := h.Source(context.Background(), m, m.Default(), "", true)
+	source, err := h.Source(context.Background(), m, m.Default(), "")
 	if err != nil || len(source.Files) != 2 || source.Parameters != 8192 || source.Digest() == source.Files[0].SHA256 {
 		t.Fatalf("%+v, %v", source, err)
 	}
@@ -359,7 +359,7 @@ func TestHubReadsOnlyTheStartOfAFile(t *testing.T) {
 			}
 			return download
 		})
-		if _, err := h.Source(context.Background(), m, m.Default(), "", true); hubCode(err) != HubUnreachable {
+		if _, err := h.Source(context.Background(), m, m.Default(), ""); hubCode(err) != HubUnreachable {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -374,7 +374,7 @@ func TestHubLocate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	approved, err := h.Source(ctx, m, m.Default(), "", true)
+	approved, err := h.Source(ctx, m, m.Default(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -544,7 +544,7 @@ func hubDownloadFixture(t *testing.T, parts int) (*hubtest.Server, *Hub, *volume
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := h.Source(context.Background(), m, m.Default(), hubSecret, true)
+	source, err := h.Source(context.Background(), m, m.Default(), hubSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestHubDownload(t *testing.T) {
 		if err := h.Download(context.Background(), v.exec, dial, selection, hubSecret, func(p Progress) { seen = append(seen, p) }); err != nil {
 			t.Fatal(err)
 		}
-		total := selection.HuggingFace.bytes()
+		total := selection.HuggingFace.Bytes()
 		for i, p := range seen {
 			if p.TotalBytes != total || i > 0 && p.CompletedBytes < seen[i-1].CompletedBytes {
 				t.Fatalf("progress %+v", seen)
