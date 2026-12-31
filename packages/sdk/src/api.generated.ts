@@ -9350,9 +9350,9 @@ export interface components {
         KubernetesPatches: {
             /** @description Strategic-merge patch, as YAML, applied to the generated Deployment. */
             deployment?: string;
-            /** @description Strategic-merge patch, as YAML, applied to the generated ClusterIP Service. Requires a port. */
+            /** @description Strategic-merge patch, as YAML, applied to the generated ClusterIP Service. Requires a port. HAProxy annotations follow the same rules as on the Ingress. */
             service?: string;
-            /** @description Strategic-merge patch, as YAML, applied to the generated Ingress. Requires public with a port; only haproxy.org/ annotations may change. */
+            /** @description Strategic-merge patch, as YAML, applied to the generated Ingress. Requires public with a port; only allowed haproxy.org/ annotations may change. */
             ingress?: string;
         };
         KubernetesPatchSettings: {

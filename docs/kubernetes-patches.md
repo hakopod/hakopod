@@ -104,10 +104,46 @@ ephemeral-storage), `livenessProbe`, `readinessProbe`, `startupProbe`,
 
 **Service.** New labels and annotations, extra ports, `sessionAffinity`,
 `sessionAffinityConfig`, `publishNotReadyAddresses`, `internalTrafficPolicy` and
-`trafficDistribution`.
+`trafficDistribution`. HAProxy annotations follow the rules below.
 
 **Ingress.** Annotations under `haproxy.org/` only, added or overriding the ones
 Hakopod sets (such as `haproxy.org/timeout-server`).
+
+**HAProxy annotations.** The ingress controller reads its annotations from the
+Service as well as from the Ingress, and the Service wins, so both objects have
+the same rules. On a Service the controller also takes the prefix `haproxy.com/`
+and names without any prefix, such as `load-balance`; the rules cover those too.
+A patch may set these names, and no others:
+
+- Backend: `abortonclose`, `check`, `check-http`, `check-interval`,
+  `cookie-persistence`, `cookie-persistence-no-dynamic`, `forwarded-for`,
+  `load-balance`, `pod-maxconn`, `scale-server-slots` (1 to 1000),
+  `send-proxy-protocol`, `server-proto`, `server-ssl`, `timeout-check` and
+  `timeout-server`.
+- Requests, on an Ingress: `allow-list`, `whitelist`, `deny-list`, `blacklist`,
+  `cors-*`, `rate-limit-*`, `request-capture`, `request-capture-len`,
+  `request-redirect`, `request-redirect-code`, `request-set-header`,
+  `response-set-header`, `ssl-redirect`, `ssl-redirect-code` and
+  `ssl-redirect-port`.
+- Names the controller reads only from its own ConfigMap, such as
+  `timeout-client`, are accepted but have no effect.
+
+The controller copies some values as they are into configuration that all
+applications share, so Hakopod also checks values:
+
+- No line breaks, control characters, `#`, `"` or `'`, and no backslash at the end.
+- `request-set-header` and `response-set-header` take one header per line: a name,
+  a space and the text. The text may contain `#` and `'`, and may be in double
+  quotes as a whole, but cannot contain `"` or a backslash.
+- `request-capture` takes one sample per line, without spaces. `cors-allow-origin`
+  and `request-redirect` cannot contain spaces.
+- The access lists take IP addresses, CIDR ranges and `patterns/` files.
+- `check-http` takes a path, or an HTTP method and a path.
+
+Hakopod does not check that a sample expression such as `%[src]` or a regular
+expression is valid HAProxy syntax. A wrong one can make HAProxy refuse the new
+configuration of the whole installation until the patch is corrected, so try
+such a patch on a test installation first.
 
 ## Protected fields
 
@@ -148,14 +184,16 @@ fields Kubernetes adds in future releases. In particular:
   cannot name a `host`, because the kubelet would connect from the node.
 - **Service:** `type` stays `ClusterIP`; `selector`, `clusterIP`, `externalIPs`,
   `loadBalancerIP`, `externalName` and the other external-exposure fields stay.
-  Hakopod's ports cannot be changed or removed.
+  Hakopod's ports cannot be changed or removed. The HAProxy annotations refused on
+  the Ingress are refused here too.
 - **Ingress:** the whole spec (`ingressClassName`, hosts, paths, backends and
   TLS). Annotations outside `haproxy.org/`, such as `cert-manager.io/*`, are
   refused, and so are the HAProxy annotations that inject configuration, read a
   Secret or change what Hakopod Edge sees: any `*-snippet`, `cr-*`, `auth-type`,
   `auth-secret`, `auth-realm`, `server-ca`, `server-crt`, `client-ca`,
   `client-crt-optional`, `ssl-certificate`, `ssl-passthrough`, `src-ip-header`,
-  `route-acl`, `path-rewrite`, `set-host` and `standalone-backend`.
+  `route-acl`, `path-rewrite`, `set-host`, `standalone-backend` and any name the
+  installed controller does not document for a patch.
 
 Annotations a patch adds are recorded on the object and removed by the next
 release once the patch no longer sets them. They are applied again on every
@@ -175,3 +213,11 @@ checks on top of them.
 
 A patch that touches a protected field is refused when the release is accepted,
 again before the deployment applies anything, and by `hakopod manifests`.
+
+## After an upgrade
+
+An upgrade can bring stricter checks, as the HAProxy rules above did. A service
+whose saved patch no longer passes keeps running as it is, but its next release,
+restart or rollback fails with the name of the annotation, and new custom
+hostnames of that service wait. Change or remove the annotation in the patch and
+deploy. Until then the old annotation stays on the object in the cluster.
