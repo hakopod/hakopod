@@ -876,7 +876,13 @@ func printModelFit(w io.Writer, f models.FitResult) {
 		verdict = "unknown"
 	}
 	fmt.Fprintf(w, "Fit: %s%s (%s)\n", verdict, where, strings.ToUpper(f.Accelerator))
-	fmt.Fprintf(w, "  Memory  needs %s, %s available\n", modelBytes(f.RequiredMemory), modelBytes(f.AvailableMemory))
+	free := func(bytes int64) string {
+		if f.CapacityHidden {
+			return "only administrators see what is free"
+		}
+		return modelBytes(bytes) + " available"
+	}
+	fmt.Fprintf(w, "  Memory  needs %s, %s\n", modelBytes(f.RequiredMemory), free(f.AvailableMemory))
 	if f.Accelerator == models.AcceleratorGPU {
 		gpu := ""
 		if f.GPUProduct != "" {
@@ -886,9 +892,9 @@ func printModelFit(w io.Writer, f models.FitResult) {
 		if available == 0 && f.Verdict == models.UnknownFit {
 			available = -1 // the labels that report VRAM are missing
 		}
-		fmt.Fprintf(w, "  VRAM    needs %s, %s available%s\n", modelBytes(f.RequiredVRAM), modelBytes(available), gpu)
+		fmt.Fprintf(w, "  VRAM    needs %s, %s%s\n", modelBytes(f.RequiredVRAM), free(available), gpu)
 	}
-	fmt.Fprintf(w, "  Disk    needs %s, %s available", modelBytes(f.RequiredDisk), modelBytes(f.AvailableDisk))
+	fmt.Fprintf(w, "  Disk    needs %s, %s", modelBytes(f.RequiredDisk), free(f.AvailableDisk))
 	if f.WeightsCached {
 		fmt.Fprint(w, "; the weights are already on the disk")
 	}

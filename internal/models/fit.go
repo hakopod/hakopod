@@ -78,7 +78,48 @@ type FitResult struct {
 	WeightsCached   bool        `json:"weights_cached"`
 	Performance     Performance `json:"performance"`
 	Suggestion      *Suggestion `json:"suggestion,omitempty"`
+	// CapacityHidden says that the available values are left out, not unknown.
+	CapacityHidden bool `json:"capacity_hidden,omitempty"`
 }
+
+const notReady = " is not ready or does not accept new workloads."
+
+// WithoutCapacity is the result for people who cannot read the installation's
+// servers. It keeps the server the model would run on, which its settings show
+// anyway, and what the model needs. It leaves out free capacity, what other
+// projects use and the other servers.
+func (f FitResult) WithoutCapacity() FitResult {
+	f.AvailableMemory, f.AvailableVRAM, f.AvailableDisk, f.CapacityHidden = -1, -1, -1, true
+	reasons := []string{}
+	switch f.Verdict {
+	case DoesNotFit:
+		reasons = append(reasons, "No server has enough free capacity for this model. Choose a smaller model or context, or ask an administrator what is free.")
+		for _, reason := range f.Reasons {
+			if strings.HasPrefix(reason, volumeReason) { // about the model itself
+				reasons = append(reasons, reason)
+			}
+		}
+	case UnknownFit:
+		reasons = append(reasons, "Hakopod cannot confirm that this model fits, because a server does not report all its measurements. Ask an administrator to check it.")
+	}
+	f.Reasons = reasons
+	warnings := []string{}
+	for _, warning := range f.Warnings {
+		if !strings.HasSuffix(warning, notReady) {
+			warnings = append(warnings, warning)
+		}
+	}
+	f.Warnings = warnings
+	if f.Suggestion != nil {
+		suggestion := *f.Suggestion
+		suggestion.Message = "Another model or setting would fit."
+		f.Suggestion = &suggestion
+	}
+	return f
+}
+
+// volumeReason starts the reason that names only the model's own volume.
+const volumeReason = "Volume: "
 
 const (
 	mib = int64(1) << 20
@@ -169,7 +210,7 @@ func (c *Catalog) Resolve(r Request, nodes []Node, current *Current) (Selection,
 		if node.Ready {
 			ready = append(ready, node)
 		} else {
-			skipped = append(skipped, node.Name+" is not ready or does not accept new workloads.")
+			skipped = append(skipped, node.Name+notReady)
 		}
 	}
 	slices.Sort(skipped)
@@ -373,7 +414,7 @@ func (w workload) on(node Node, accelerator string) (Selection, FitResult) {
 		lacks("Disk: %s needs %s free, %s is available on %s.%s", name, atLeast(fit.RequiredDisk), atMost(fit.AvailableDisk), node.Name, image)
 	}
 	if w.volumeTooSmall() {
-		lacks("Volume: the download is %s, and this model's volume holds %d GiB. Deploy it as a new model instead.", atLeast(w.quant.DownloadBytes), w.current.VolumeGiB)
+		lacks(volumeReason+"the download is %s, and this model's volume holds %d GiB. Deploy it as a new model instead.", atLeast(w.quant.DownloadBytes), w.current.VolumeGiB)
 	}
 	request, limit, free := node.cpuShare()
 	if free < minimumCPU {

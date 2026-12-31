@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -291,6 +292,49 @@ func TestModelDigestApprovalChecksTheNewSize(t *testing.T) {
 	plan := f.call("POST", "/models/"+m.ID+"/plan", "", map[string]any{}, 200)
 	if plan["selection"].(map[string]any)["download_bytes"] != float64(1<<30) {
 		t.Fatal(plan["selection"])
+	}
+}
+
+// Only administrators can read the installation's servers, so nobody else may
+// learn their free capacity or their names from a plan or a refusal.
+func TestModelPlanHidesServerCapacity(t *testing.T) {
+	f := newModelsFixture(t)
+	writer := f.scopedKey("demo", "development", "deployments:read", "deployments:write")
+	f.deploy("first") // the first model needs an administrator
+	f.fake.set(func() {
+		hidden := workerNode()
+		hidden.Name, hidden.Ready = "secret-server", false
+		f.fake.nodes = append(f.fake.nodes, hidden)
+	})
+	free := []string{"available_memory_bytes", "available_vram_bytes", "available_disk_bytes"}
+	check := func(verdict string) map[string]any {
+		t.Helper()
+		plan := f.callAs(writer, "POST", "/models/plan", "", modelRequest("small"), 200)
+		fit := plan["fit"].(map[string]any)
+		text, _ := json.Marshal(fit)
+		if fit["verdict"] != verdict || fit["capacity_hidden"] != true || strings.Contains(string(text), "secret-server") || strings.Contains(string(text), "is available on") {
+			t.Fatalf("fit = %s", text)
+		}
+		for _, field := range free {
+			if fit[field] != float64(-1) {
+				t.Fatalf("%s = %v", field, fit[field])
+			}
+		}
+		if fit["required_memory_bytes"].(float64) <= 0 {
+			t.Fatal("the plan no longer says what the model needs")
+		}
+		return plan
+	}
+	check("fits")
+	owner := f.call("POST", "/models/plan", "", modelRequest("small"), 200)["fit"].(map[string]any)
+	if owner["capacity_hidden"] != nil || owner["available_memory_bytes"].(float64) <= 0 || !strings.Contains(listed(owner, "warnings"), "secret-server") {
+		t.Fatalf("an administrator no longer sees the servers: %v", owner)
+	}
+	f.fake.set(func() { f.fake.nodes[0].MemoryBytes = 2 << 30 })
+	plan := check("does_not_fit")
+	message := f.refused(writer, "POST", "/models", "hidden-1", map[string]any{"request": modelRequest("small"), "plan_digest": plan["plan_digest"]}, 409, "model_does_not_fit")
+	if strings.Contains(message, "secret-server") || strings.Contains(message, "available on") {
+		t.Fatalf("the refusal shows the capacity: %s", message)
 	}
 }
 

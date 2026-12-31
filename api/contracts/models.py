@@ -25,6 +25,7 @@ schemas['ModelFit'] = obj({
     'suggestion': obj({'catalog_id': S, 'quant': S, 'context': I64,
                        'parallel_requests': parallel('Set when the request asked for more than one request at once.'),
                        'accelerator': enum('cpu', 'gpu'), 'message': S}, ['message']),
+    'capacity_hidden': {**B, 'description': 'True for people who are not installation administrators. The available values are then -1 and the reasons do not name other servers.'},
 }, ['verdict', 'accelerator', 'node', 'reasons', 'warnings', 'required_memory_bytes', 'available_memory_bytes', 'required_vram_bytes', 'available_vram_bytes', 'required_disk_bytes', 'available_disk_bytes', 'weights_cached', 'performance'])
 schemas['ModelCatalogQuant'] = obj({
     'name': S, 'reference': S, 'digest': S, 'download_bytes': I64, 'minimum_ram_bytes': I64, 'minimum_vram_bytes': I64,

@@ -152,7 +152,7 @@ export function FitReview({
             on <code>{fit.node}</code>
           </span>
         ) : (
-          fit.available_memory_bytes < 0 && <span>Server unknown</span>
+          fit.available_memory_bytes < 0 && !fit.capacity_hidden && <span>Server unknown</span>
         )}
       </div>
       {fit.reasons.length > 0 && (
@@ -181,7 +181,11 @@ export function FitReview({
                 <th scope="row">{label}</th>
                 <td>{formatBytes(required)}</td>
                 <td className={short ? 'text-destructive' : undefined}>
-                  {known ? formatBytes(available) : 'Unknown'}
+                  {fit.capacity_hidden
+                    ? 'Only administrators see this'
+                    : known
+                      ? formatBytes(available)
+                      : 'Unknown'}
                   {short && ` · ${formatBytes(required - available)} short`}
                 </td>
               </tr>
