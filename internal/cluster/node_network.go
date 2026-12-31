@@ -201,10 +201,17 @@ func (c *Client) RefreshNodeEgress(ctx context.Context) error {
 
 // configureIsolationGate holds a pod's own containers, sidecars included, back
 // until its network rules are in force. K3s adds them only after the pod starts.
-func configureIsolationGate(t Target, pod *corev1.PodSpec) {
+func configureIsolationGate(t Target, template *corev1.PodTemplateSpec) {
 	if t.clusterDNS == "" {
 		return
 	}
+	// With a second container, kubectl exec and logs would otherwise print which
+	// one they chose, into the output that scripts read.
+	if template.Annotations == nil {
+		template.Annotations = map[string]string{}
+	}
+	template.Annotations["kubectl.kubernetes.io/default-container"] = "app"
+	pod := &template.Spec
 	pod.InitContainers = append([]corev1.Container{{
 		Name: isolationGateName, Image: hostTerminalImage, ImagePullPolicy: corev1.PullIfNotPresent,
 		Command: []string{"/bin/sh", "-ec", actionsIsolation, isolationGateName, t.clusterDNS},
