@@ -26,7 +26,7 @@ func TestParseRequestPrivacyAndIdentity(t *testing.T) {
 	if same.ID != e.ID || other.ID == e.ID {
 		t.Fatal("deduplication identity incorrect")
 	}
-	for _, bad := range []string{"not a log", strings.Replace(line, "|503|", "|bogus|", 1), strings.Replace(line, "|123|", "|-2|", 1), fixture("host/path\nInjected"), line + "|extra"} {
+	for _, bad := range []string{"not a log", strings.Replace(line, "|503|", "|bogus|", 1), strings.Replace(line, "|123|", "|-2|", 1), strings.TrimSuffix(line, "|203.0.113.19"), line + "|extra"} {
 		if _, err := Parse(bad, "uid", "pod"); err == nil {
 			t.Fatal("accepted malformed record")
 		}

@@ -134,7 +134,7 @@ func (s *Server) collectRequests(parent context.Context) {
 	}
 	if batch.Gaps > 0 {
 		state = "limited"
-		message = "Some ingress logs were unavailable, malformed or exceeded collection limits. This window may be incomplete."
+		message = store.RequestsIncomplete
 	}
 	if err = s.Store.SaveRequests(ctx, batch.Entries, batch.Cursors, state, message, batch.Gaps); err != nil {
 		slog.Warn("request collection could not persist batch")

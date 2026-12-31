@@ -61,6 +61,16 @@ installation administration.
 - Source cursors and records commit together. Reads overlap by two seconds and
   stable IDs suppress duplicates. New sources initially read the last minute;
   there is no historical backfill.
+- The client chooses the method, host and path, so these are made safe before
+  they are stored: bytes that are not UTF-8 and control characters are shown
+  percent encoded, and a method over 24 bytes, a host over 255 bytes or a path
+  over 2,048 bytes is cut and ends with "…". HAProxy itself cuts a record at 8,192
+  bytes. A request with a longer path is still listed, without its TLS version
+  and client network.
+- A log line or record that cannot be used is skipped and counted as a gap. The
+  records around it are still stored and collection continues after it. When one
+  read reaches the 4 MiB limit, the next one continues where it stopped; more
+  than 4 MiB within one second loses the rest of that second.
 - Kubernetes log rotation, pod replacement, controller downtime and bursts above
   these limits can cause gaps. Detected unavailable/malformed/truncated reads are
   reported; gaps are not a count of lost HTTP requests. Not every rotation loss

@@ -44,6 +44,39 @@ func (c *Client) ConfigureRequestLogs(ctx context.Context) error {
 	return err
 }
 
+const (
+	requestLogBytes = 4 << 20
+	requestLogLines = 20000
+	requestLogLine  = 16 << 10
+	// Reads overlap, because lines of one moment can appear a little later.
+	requestLogOverlap = 2 * time.Second
+)
+
+// requestLines calls visit for every line of an ingress log and returns
+// how many it read, and how many of those were too long to use. A
+// line that is too long is passed over; visit gets its start, for the time.
+func requestLines(stream io.Reader, visit func(line string, whole bool)) (lines, long int, err error) {
+	reader := bufio.NewReaderSize(stream, requestLogLine)
+	for {
+		part, more, e := reader.ReadLine()
+		if e == io.EOF {
+			return lines, long, nil
+		}
+		if e != nil {
+			return lines, long, e
+		}
+		lines++
+		line, whole := string(part), !more
+		for more && e == nil {
+			_, more, e = reader.ReadLine()
+		}
+		if !whole {
+			long++
+		}
+		visit(line, whole)
+	}
+}
+
 type RequestBatch struct {
 	Entries []requestlog.Entry
 	Cursors map[string]time.Time
@@ -85,51 +118,53 @@ func (c *Client) CollectRequests(ctx context.Context, cursors map[string]time.Ti
 		if since.IsZero() {
 			since = time.Now().Add(-time.Minute)
 		} else {
-			since = since.Add(-2 * time.Second)
+			since = since.Add(-requestLogOverlap)
 		}
 		if since.Before(time.Now().Add(-24 * time.Hour)) {
 			since = time.Now().Add(-24 * time.Hour)
 			result.Gaps++
 		}
-		limit := int64(4 << 20)
-		tail := int64(20000)
+		limit, tail := int64(requestLogBytes), int64(requestLogLines)
 		stamp := metav1.NewTime(since)
 		stream, e := c.kube.CoreV1().Pods(pod.Namespace).GetLogs(pod.Name, &corev1.PodLogOptions{Container: container, Timestamps: true, SinceTime: &stamp, LimitBytes: &limit, TailLines: &tail}).Stream(ctx)
 		if e != nil {
 			result.Gaps++
 			continue
 		}
-		scanner := bufio.NewScanner(io.LimitReader(stream, limit))
-		scanner.Buffer(make([]byte, 4096), 16384)
-		lines, bytes := 0, 0
 		latest := since
-		for scanner.Scan() {
-			line := scanner.Text()
-			lines++
-			bytes += len(line) + 1
+		limited := &io.LimitedReader{R: stream, N: limit}
+		lines, long, e := requestLines(limited, func(line string, whole bool) {
 			if token, _, ok := strings.Cut(line, " "); ok {
 				if at, e := time.Parse(time.RFC3339Nano, token); e == nil && at.After(latest) {
 					latest = at
 				}
 			}
-			if !strings.Contains(line, "HAKOPOD_REQUEST_V1|") {
-				continue
+			if !whole || !strings.Contains(line, "HAKOPOD_REQUEST_V1|") {
+				return
 			}
 			entry, e := requestlog.Parse(line, source, pod.Name)
-			if e != nil {
+			if e != nil || len(result.Entries) >= 5000 {
 				result.Gaps++
-				continue
-			}
-			if len(result.Entries) >= 5000 {
-				result.Gaps++
-				continue
+				return
 			}
 			result.Entries = append(result.Entries, entry)
-		}
-		if scanner.Err() != nil || lines >= int(tail) || bytes >= int(limit)-16384 {
+		})
+		stream.Close()
+		result.Gaps += long
+		cut := limited.N < requestLogLine
+		if e != nil || cut || lines >= requestLogLines {
 			result.Gaps++
 		}
-		stream.Close()
+		if cut {
+			// There is more to read. Continue at the second of the last line
+			// instead of reading the overlap again, and always move on by a
+			// second: Kubernetes takes whole seconds, so a busy one could
+			// otherwise fill every read and hold the position for good.
+			if first := since.Truncate(time.Second).Add(time.Second); latest.Before(first) {
+				latest = first
+			}
+			latest = latest.Add(requestLogOverlap)
+		}
 		result.Cursors[source] = latest
 	}
 	return result, nil

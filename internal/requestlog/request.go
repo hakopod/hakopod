@@ -12,12 +12,51 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Base is HAProxy's host + path fetch, without the query string. Never log %r,
 // %HU, headers, cookies or bodies. Hex encoding keeps hostile paths out of log syntax.
 const Format = "HAKOPOD_REQUEST_V1|%pid|%rt|%HM|%HV|%ST|%B|%TR|%Tw|%Tc|%Tr|%Ta|%tsc|%rc|%bc|%ft|%b|%s|%[var(txn.base),hex]|%[ssl_fc_protocol]|%[src,ipmask(24,48)]"
 const Syslog = "address:stdout, format:raw, facility:daemon, level:info, length:8192"
+
+const (
+	maxMethod  = 24
+	maxHost    = 255
+	maxPath    = 2048
+	fieldCount = 21
+	// The fields up to and including the path. HAProxy cuts a record at the
+	// syslog length, so a very long path costs it the two fields that follow.
+	cutFieldCount = 19
+	cutLength     = 8000
+)
+
+// The client chooses the method, the host and the path. text makes them safe to
+// store and to show: bytes that are not UTF-8 and control characters are percent
+// encoded, and text that is too long is cut.
+func text(s string, limit int) string {
+	var b strings.Builder
+	for i := 0; i < len(s) && b.Len() <= limit; {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 || unicode.IsControl(r) {
+			for _, c := range []byte(s[i : i+size]) {
+				fmt.Fprintf(&b, "%%%02X", c)
+			}
+		} else {
+			b.WriteString(s[i : i+size])
+		}
+		i += size
+	}
+	out := b.String()
+	if len(out) <= limit {
+		return out
+	}
+	end := limit - len("…")
+	for !utf8.RuneStart(out[end]) {
+		end--
+	}
+	return out[:end] + "…"
+}
 
 type Entry struct {
 	ID            string    `json:"id"`
@@ -66,17 +105,27 @@ func Parse(line, source, pod string) (Entry, error) {
 		return e, fmt.Errorf("not a request record")
 	}
 	fields := strings.Split(rest[at:], "|")
-	if len(fields) != 21 {
+	if len(fields) == cutFieldCount && len(rest[at:]) >= cutLength {
+		fields[18] = fields[18][:len(fields[18])&^1]
+		fields = append(fields, "-", "")
+	}
+	if len(fields) < fieldCount {
 		return e, fmt.Errorf("incomplete access record")
 	}
-	for _, field := range fields {
-		if strings.IndexFunc(field, unicode.IsControl) >= 0 {
+	// The method is the only field before the encoded path that a client can put
+	// a separator in. HAProxy captures at most 1 KiB of the request line, so the
+	// method cannot push the other fields out of the record.
+	extra := len(fields) - fieldCount
+	e.Method = text(strings.Join(fields[3:4+extra], "|"), maxMethod)
+	fields = append(fields[:3:3], fields[3+extra:]...)
+	for i, field := range fields {
+		if i != 3 && (!utf8.ValidString(field) || strings.IndexFunc(field, unicode.IsControl) >= 0) {
 			return e, fmt.Errorf("invalid field")
 		}
 	}
-	e.Method, e.Protocol, e.Termination = fields[3], fields[4], fields[12]
-	if len(e.Method) > 24 || len(e.Protocol) > 16 {
-		return e, fmt.Errorf("invalid method or protocol")
+	e.Protocol, e.Termination = fields[4], fields[12]
+	if len(e.Protocol) > 16 || len(e.Termination) > 16 {
+		return e, fmt.Errorf("invalid protocol or termination")
 	}
 	numbers := []*int64{&e.Bytes, &e.RequestMS, &e.QueueMS, &e.ConnectMS, &e.ResponseMS, &e.DurationMS, &e.Retries, &e.Connections}
 	for i, index := range []int{6, 7, 8, 9, 10, 11, 13, 14} {
@@ -100,22 +149,16 @@ func Parse(line, source, pod string) (Entry, error) {
 		base = []byte{}
 		err = nil
 	}
-	if err != nil || len(base) > 2048 {
+	if err != nil {
 		return e, fmt.Errorf("invalid request path")
 	}
 	clean := strings.SplitN(strings.SplitN(string(base), "?", 2)[0], "#", 2)[0]
-	if strings.IndexFunc(clean, unicode.IsControl) >= 0 {
-		return e, fmt.Errorf("invalid request path")
-	}
 	host, path, found := strings.Cut(clean, "/")
 	if found {
-		e.Path = "/" + path
+		e.Path = text("/"+path, maxPath)
 	}
-	e.Host = strings.ToLower(host)
 	if u, err := url.Parse("http://" + host); err == nil && u.User == nil {
-		e.Host = u.Host
-	} else {
-		e.Host = ""
+		e.Host = text(u.Host, maxHost)
 	}
 	e.TLS = fields[19]
 	if e.TLS == "-" {
