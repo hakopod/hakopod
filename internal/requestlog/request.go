@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,10 +26,13 @@ const (
 	maxHost    = 255
 	maxPath    = 2048
 	fieldCount = 21
-	// The fields up to and including the path. HAProxy cuts a record at the
-	// syslog length, so a very long path costs it the two fields that follow.
-	cutFieldCount = 19
-	cutLength     = 8000
+	pathField  = 18
+	// HAProxy cuts a record at the syslog length, so a very long path costs it
+	// part of the fields that follow. In such a record no other field comes near
+	// longField: the client's request line is captured up to 1 KiB, and names in
+	// the configuration are shorter.
+	cutLength = 8000
+	longField = 2048
 )
 
 // The client chooses the method, the host and the path. text makes them safe to
@@ -88,6 +92,25 @@ type Entry struct {
 	IngressPod    string    `json:"ingress_pod"`
 }
 
+// completeFields finds the path of a record that was possibly cut, by its
+// length, and adds the fields that are missing behind it. A field at the very
+// end can be cut itself, so only the TLS version before another field is used; a
+// network that was cut is no address.
+func completeFields(fields []string) []string {
+	path := slices.IndexFunc(fields, func(field string) bool { return len(field) > longField })
+	if path < pathField {
+		return fields
+	}
+	switch len(fields) - path {
+	case 1:
+		fields[path] = fields[path][:len(fields[path])&^1]
+		return append(fields, "-", "")
+	case 2:
+		return append(fields[:path+1], "-", "")
+	}
+	return fields
+}
+
 func Parse(line, source, pod string) (Entry, error) {
 	e := Entry{IngressPod: pod}
 	stamp, rest, ok := strings.Cut(line, " ")
@@ -105,9 +128,8 @@ func Parse(line, source, pod string) (Entry, error) {
 		return e, fmt.Errorf("not a request record")
 	}
 	fields := strings.Split(rest[at:], "|")
-	if len(fields) == cutFieldCount && len(rest[at:]) >= cutLength {
-		fields[18] = fields[18][:len(fields[18])&^1]
-		fields = append(fields, "-", "")
+	if len(rest[at:]) >= cutLength {
+		fields = completeFields(fields)
 	}
 	if len(fields) < fieldCount {
 		return e, fmt.Errorf("incomplete access record")
@@ -144,8 +166,8 @@ func Parse(line, source, pod string) (Entry, error) {
 			return e, fmt.Errorf("invalid route")
 		}
 	}
-	base, err := hex.DecodeString(fields[18])
-	if fields[18] == "-" {
+	base, err := hex.DecodeString(fields[pathField])
+	if fields[pathField] == "-" {
 		base = []byte{}
 		err = nil
 	}

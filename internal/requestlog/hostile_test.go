@@ -87,3 +87,36 @@ func TestParseDoesNotLetTheMethodForgeOtherFields(t *testing.T) {
 		t.Fatalf("a cut record used a forged backend: %+v", e)
 	}
 }
+
+// The cut can fall into any of the last fields, and a separator in the method
+// moves them. The client chooses both, so neither may hide a request.
+func TestParseFindsThePathOfEveryCutRecord(t *testing.T) {
+	for _, method := range []string{"GET", "G|T", "|||", strings.Repeat("a|", 500), "GET|HTTP/2.0|200|1|1|1|1|1|1|----|0|1|https~|hp-victim_api_service|SRV_1|61|-|192.0.2.0"} {
+		for _, tls := range []string{"TLSv1.3", "-"} {
+			for n := 3000; n <= 5000; n++ {
+				if n == 3100 {
+					n = 3900
+				}
+				if n == 4100 {
+					n = 4990
+				}
+				record := "HAKOPOD_REQUEST_V1|7|212|" + method + "|HTTP/2.0|200|49|0|0|1|0|1|----|0|0|https~|hp-abc_api_service|SRV_1|" + strings.Repeat("61", 9) + "2F" + strings.Repeat("61", n) + "|" + tls + "|192.168.215.0"
+				whole := len(record) <= 8191
+				record = record[:min(len(record), 8191)]
+				e, err := Parse("2027-01-01T00:00:00.1Z "+record, "uid", "pod")
+				if err != nil {
+					t.Fatalf("method %.12q, %s, path of %d: dropped: %v", method, tls, n, err)
+				}
+				if e.Backend != "hp-abc_api_service" || e.Status != 200 || e.Host != "aaaaaaaaa" || !strings.HasPrefix(e.Path, "/aaa") || !strings.HasPrefix(strings.TrimSuffix(e.Method, "…"), method[:3]) {
+					t.Fatalf("method %.12q, %s, path of %d: got %+v", method, tls, n, e)
+				}
+				if e.TLS != "" && e.TLS != "TLSv1.3" || e.ClientNetwork != "" && e.ClientNetwork != "192.168.215.0/24" {
+					t.Fatalf("path of %d: part of a field was used: %q %q", n, e.TLS, e.ClientNetwork)
+				}
+				if whole && (e.ClientNetwork == "" || tls != "-" && e.TLS == "") {
+					t.Fatalf("path of %d: a whole record lost fields: %+v", n, e)
+				}
+			}
+		}
+	}
+}
