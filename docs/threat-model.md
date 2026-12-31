@@ -100,6 +100,25 @@ does not list is not covered; set `node-external-ip` on that worker. A public ad
 a cloud provider translates, such as an AWS Elastic IP, is not covered either unless
 Kubernetes lists it: that traffic leaves the machine, and the provider's firewall decides.
 
+## Maintenance inside managed databases
+
+An application owns its logical database but its role is not an administrator. The
+owner can set `search_path` and create views, functions and triggers, so Hakopod treats
+every name and table in that database as untrusted. PostgreSQL maintenance that needs
+the `postgres` role runs with a fixed `search_path` that the database and role settings
+cannot override, and the checks name system catalogs with their schema.
+
+The check that a restore target is empty reads only system catalogs. Backups use
+`pg_dump`, which sets its own safe `search_path`. Migration lock recovery is the only
+other Hakopod operation on a managed PostgreSQL database that opens application tables
+as `postgres`. It locks them, confirms they are plain tables with nothing attached that
+could run code, and stops otherwise. Restores into managed databases connect as the
+application's own role.
+
+Supabase and Neon recovery is not available in released builds. Supabase recovery still
+restores an archive as the `postgres` role of the target platform. A test keeps its
+release gate closed until that changes.
+
 ## Kubernetes patches
 
 [Kubernetes patches](kubernetes-patches.md) are off unless an installation

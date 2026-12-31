@@ -40,7 +40,7 @@ func (c *Client) observePostgresDatabase(ctx context.Context, d database.Resourc
 		group.Go(func() error {
 			output := &databaseBoundedWriter{limit: 4096}
 			query := "SELECT pg_is_in_recovery(), (SELECT count(*) FROM pg_stat_replication WHERE state='streaming'), (SELECT count(*) FROM pg_stat_wal_receiver WHERE status='streaming')"
-			if err := c.DatabaseExec(ctx, d, member, []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres", "-c", query}, nil, output); err != nil {
+			if err := c.DatabaseExec(ctx, d, member, postgresAdminQuery("postgres", "postgres", query), nil, output); err != nil {
 				return err
 			}
 			expected := "t|0|1"

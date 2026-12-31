@@ -765,7 +765,7 @@ func (r *NeonRecoveryRuntime) VerifyRestoredRuntime(ctx context.Context, op plat
 		return err
 	}
 	var sqlProbe strings.Builder
-	if err = r.execCompute(ctx, op, item, request, compute, []string{"psql", "-XAtw", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", "55433", "-U", "cloud_admin", "-d", "postgres", "-c", "BEGIN READ ONLY; SELECT pg_current_wal_lsn()::text; COMMIT"}, &sqlProbe); err != nil {
+	if err = r.execCompute(ctx, op, item, request, compute, postgresAdminCommand("psql", append([]string{"-h", "127.0.0.1", "-p", "55433"}, neonRecoveryLSNArguments...)...), &sqlProbe); err != nil {
 		return fmt.Errorf("recovered Neon SQL read boundary did not verify")
 	}
 	currentLSN, parseErr := parseRecoveryLSNOutput(sqlProbe.String())
@@ -781,6 +781,10 @@ func (r *NeonRecoveryRuntime) VerifyRestoredRuntime(ctx context.Context, op plat
 	}
 	return r.waitServingPods(ctx, item.ID, plan.Namespace, item.Spec.Neon.ComputeReplicas+1)
 }
+
+// cloud_admin is a superuser and the application can own objects in this
+// database, so the probe names the catalog function with its schema.
+var neonRecoveryLSNArguments = []string{"-XAtqw", "-v", "ON_ERROR_STOP=1", "-U", "cloud_admin", "-d", "postgres", "-c", "BEGIN READ ONLY; SELECT pg_catalog.pg_current_wal_lsn()::pg_catalog.text; COMMIT"}
 
 func (r *NeonRecoveryRuntime) computePod(ctx context.Context, op platformbackup.Operation, item store.ManagedPlatform, namespace string, request NeonRuntimeRequest) (*corev1.Pod, error) {
 	selector := labels.Set{"app.kubernetes.io/managed-by": "hakopod", "hakopod.io/managed-platform-id": item.ID, "app.kubernetes.io/component": "compute-0"}.AsSelector().String()

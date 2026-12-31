@@ -25,6 +25,14 @@ var supabaseReleaseImages = map[string]string{
 
 // SupabaseReleaseQualified is changed only in a release whose exact source,
 // images and native evidence have passed the committed release verifier.
+//
+// It must also stay false while recovery trusts SQL that the platform's owner
+// controls. In internal/cluster/platform_recovery.go, RestorePart replays the
+// owner's archive with pg_restore as the postgres role, and the evidence and
+// empty-target queries read the owner's tables as that role. Restore as a role
+// without administrative rights, or in a disposable instance, and read those
+// tables without running code attached to them. A test in internal/cluster
+// fails if this returns true before both are gone.
 func SupabaseReleaseQualified() bool { return false }
 
 func SupabaseReleaseImages() map[string]string {

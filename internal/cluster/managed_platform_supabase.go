@@ -242,7 +242,7 @@ func (c *Client) rotateSupabaseDatabaseCredentials(ctx context.Context, op store
 	if err != nil || current.UID != pod.UID || current.ResourceVersion != pod.ResourceVersion || current.DeletionTimestamp != nil {
 		return fmt.Errorf("Supabase database pod identity changed before credential rotation")
 	}
-	u := c.restClient().Post().Resource("pods").Namespace(ns.Name).Name(current.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: "database", Command: []string{"psql", "-X", "-U", "postgres", "-d", request.Render.PreviousSpec.Supabase.DatabaseName, "-v", "ON_ERROR_STOP=1", "-v", "database_name=" + request.Render.PreviousSpec.Supabase.DatabaseName, "-v", "jwt_expiry=" + strconv.Itoa(request.Render.Spec.Supabase.JWTExpirySeconds), "-f", "-"}, Stdin: true, Stdout: false, Stderr: true}, scheme.ParameterCodec).URL()
+	u := c.restClient().Post().Resource("pods").Namespace(ns.Name).Name(current.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: "database", Command: postgresAdminCommand("psql", "-X", "-U", "postgres", "-d", request.Render.PreviousSpec.Supabase.DatabaseName, "-v", "ON_ERROR_STOP=1", "-v", "database_name="+request.Render.PreviousSpec.Supabase.DatabaseName, "-v", "jwt_expiry="+strconv.Itoa(request.Render.Spec.Supabase.JWTExpirySeconds), "-f", "-"), Stdin: true, Stdout: false, Stderr: true}, scheme.ParameterCodec).URL()
 	executor, err := remotecommand.NewSPDYExecutor(c.execConfig, http.MethodPost, u)
 	if err != nil {
 		return fmt.Errorf("Supabase database credential rotation transport failed")
