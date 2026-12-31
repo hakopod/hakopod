@@ -185,7 +185,11 @@ func TestWorkloadsWaitForIsolation(t *testing.T) {
 	if !reflect.DeepEqual(target.nodeAddresses, []string{"203.0.113.10"}) {
 		t.Fatal(target.nodeAddresses)
 	}
-	pod := deployment(target, "web", web, time.Minute).Spec.Template.Spec
+	template := deployment(target, "web", web, time.Minute).Spec.Template
+	if template.Annotations["kubectl.kubernetes.io/default-container"] != "app" {
+		t.Fatal(template.Annotations)
+	}
+	pod := template.Spec
 	if len(pod.InitContainers) != 2 || pod.InitContainers[1].Name != "side" {
 		t.Fatalf("%+v", pod.InitContainers)
 	}

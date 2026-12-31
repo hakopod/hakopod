@@ -37,6 +37,11 @@ func TestApplicationManifestsRenderWithoutApplying(t *testing.T) {
 		if r.Method != http.MethodGet {
 			t.Errorf("rendering manifests sent %s %s", r.Method, r.URL.Path)
 		}
+		if r.URL.Path == "/api/v1/nodes" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kind":"NodeList","apiVersion":"v1","metadata":{},"items":[]}`))
+			return
+		}
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(kube.Close)

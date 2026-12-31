@@ -631,7 +631,7 @@ func deployment(t Target, name string, svc spec.Service, deadline time.Duration,
 	}
 	configureReadiness(svc, &result.Spec.Template.Spec, image)
 	configureBindingProbe(svc, &result.Spec.Template.Spec, image)
-	configureIsolationGate(t, &result.Spec.Template.Spec)
+	configureIsolationGate(t, &result.Spec.Template)
 	applyWorkloadPolicy(t.policy, &result.Spec.Template.Spec)
 	return result
 }
