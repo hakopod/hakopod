@@ -10,12 +10,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -267,14 +269,34 @@ func NewHub() *Hub {
 	}
 	return newHub(address, &http.Transport{
 		Proxy:       nil,
-		DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second,
+		DialContext: hubDialer().DialContext, TLSHandshakeTimeout: 10 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 90 * time.Second, MaxConnsPerHost: 16,
 		MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: true, DisableCompression: true,
-	}, func(u *url.URL) bool {
-		host := u.Hostname()
-		return u.Scheme == "https" && (u.Port() == "" || u.Port() == "443") &&
-			(host == "huggingface.co" || host == "hf.co" || strings.HasSuffix(host, ".huggingface.co") || strings.HasSuffix(host, ".hf.co"))
-	})
+	}, hubFollows)
+}
+
+// hubFollows allows Hugging Face's own hosts, where its file storage is.
+func hubFollows(u *url.URL) bool {
+	host := u.Hostname()
+	return u.Scheme == "https" && (u.Port() == "" || u.Port() == "443") &&
+		(host == "huggingface.co" || host == "hf.co" || strings.HasSuffix(host, ".huggingface.co") || strings.HasSuffix(host, ".hf.co"))
+}
+
+// hubDialer checks the address it is about to connect to, after the name was
+// resolved, so DNS cannot send a request into a private network.
+func hubDialer() *net.Dialer {
+	return &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		if to, err := netip.ParseAddrPort(address); err != nil || !hubPublic(to.Addr()) {
+			return errors.New("the name leads to an address that is not public")
+		}
+		return nil
+	}}
+}
+
+// hubPublic is the only address rule of this client.
+func hubPublic(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsGlobalUnicast() && !ip.IsPrivate()
 }
 
 // NewHubAt reads from another address, for tests. Downloads may continue only at
