@@ -201,6 +201,7 @@ func TestPostgresAdminSQLLive(t *testing.T) {
 			t.Run("empty database", func(t *testing.T) { testPostgresEmptyLive(t, f) })
 			t.Run("migration lock", func(t *testing.T) { testMigrationLockLive(t, f) })
 			t.Run("migration lock races", func(t *testing.T) { testMigrationLockRacesLive(t, f) })
+			t.Run("migration lock schema swap", func(t *testing.T) { testMigrationLockSchemaSwapLive(t, f) })
 			t.Run("platform recovery", func(t *testing.T) { testPlatformRecoverySQLLive(t, f) })
 			t.Run("dump", func(t *testing.T) { testPostgresDumpLive(t, f) })
 			t.Run("system database", func(t *testing.T) { testPostgresSystemDatabaseLive(t, f) })
@@ -371,6 +372,51 @@ CREATE SCHEMA evil; CREATE VIEW evil.infisical_migrations_lock AS SELECT 1 AS in
 		t.Errorf("the guarded transaction ended before the checks: %v", err)
 	}
 	f.requireConfined("races", "a concurrent change")
+}
+
+// The tenant renames another schema to public while the guard waits for the
+// row of the old one. The guard then holds no lock on the new schema, which the
+// tenant could swap again after the check, so it must not continue.
+func testMigrationLockSchemaSwapLive(t *testing.T, f postgresFixture) {
+	f.t = t
+	ctx := context.Background()
+	tenant := f.openShell()
+	for name, recovery := range map[string]func(string) error{
+		"inspection": func(database string) error {
+			_, err := inspectInfisicalMigrationTables(ctx, f.run, database)
+			return err
+		},
+		"repair": func(database string) error { return repairInfisicalMigrationTables(ctx, f.run, database) },
+	} {
+		database := "swap_" + name
+		f.database(database)
+		f.sql("app", database, infisicalLockTables+"CREATE SCHEMA other;"+strings.ReplaceAll(infisicalLockTables, "public.", "other."))
+		done := make(chan error, 1)
+		go func() {
+			done <- tenant.run(ctx, []string{"psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "app", "-d", database, "-c", `DO $$ DECLARE stop timestamptz := clock_timestamp()+interval '20 seconds'; BEGIN
+ALTER SCHEMA public RENAME TO moved; ALTER SCHEMA other RENAME TO public; PERFORM pg_advisory_lock(1);
+WHILE NOT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted) LOOP
+ IF clock_timestamp()>stop THEN RAISE EXCEPTION 'the guard did not wait'; END IF;
+ PERFORM pg_sleep(0.01);
+END LOOP;
+COMMIT; END $$`}, io.Discard)
+		}()
+		for deadline := time.Now().Add(20 * time.Second); f.sql("postgres", database, "SELECT count(*) FROM pg_locks WHERE locktype='advisory'") != "1"; time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the tenant did not rename the schema")
+			}
+		}
+		if err := recovery(database); err == nil {
+			t.Errorf("%s continued in a schema it had not locked", name)
+		}
+		if err := <-done; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := f.sql("app", database, "SELECT is_locked FROM public.infisical_migrations_lock"); got != "1" {
+			t.Errorf("%s changed the new schema: %s", name, got)
+		}
+		f.sql("postgres", "postgres", "DROP DATABASE "+database+" WITH (FORCE)")
+	}
 }
 
 func testPostgresDumpLive(t *testing.T, f postgresFixture) {
