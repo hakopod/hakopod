@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -448,8 +449,13 @@ func TestGatewayBudgetRefusesAdditionsOnly(t *testing.T) {
 	two := f.deployModel("demo", "development", "two")
 	first, _, err := f.db.CreateModelKey(f.ctx, f.admin, m.ID, "first", 0)
 	f.must(err)
-	// fill adds keys until one more would be refused.
-	fill := func(kind string, access bool) (n int) {
+	other, spare := f.deployModel("other", "development", "other-one"), f.deployModel("other", "development", "other-two")
+	// fill adds a project's keys until one more would be refused.
+	fill := func(kind, project string, access bool) (n int) {
+		model, names := two.ID, "{one,two}"
+		if project == "other" {
+			model, names = other.ID, "{other-one}"
+		}
 		for {
 			if n > 400 {
 				f.Fatal("the budget never fills")
@@ -458,14 +464,14 @@ func TestGatewayBudgetRefusesAdditionsOnly(t *testing.T) {
 			f.must(err)
 			id := kind + NewID()
 			if access {
-				_, err = tx.Exec(f.ctx, "INSERT INTO model_keys(id,kind,name,model_id,key_hash,requests_per_minute) VALUES(md5($2),'access','n',$1,md5($2)||md5($2),$3)", two.ID, id, n+1)
+				_, err = tx.Exec(f.ctx, "INSERT INTO model_keys(id,kind,name,model_id,key_hash,requests_per_minute) VALUES(md5($2),'access','n',$1,md5($2)||md5($2),$3)", model, id, n+1000*len(project))
 			} else {
-				_, err = tx.Exec(f.ctx, "INSERT INTO applications(id,project,environment,name,spec) VALUES($1,'demo','production',$1,'{}')", id)
+				_, err = tx.Exec(f.ctx, "INSERT INTO applications(id,project,environment,name,spec) VALUES($1,$2,'development',$1,'{}')", id, project)
 				f.must(err)
-				_, err = tx.Exec(f.ctx, "INSERT INTO model_keys(id,kind,name,application_id,models,key_hash,sealed_key) VALUES(md5($1),'application','n',$1,'{one,two}',md5($1)||md5($1),'x')", id)
+				_, err = tx.Exec(f.ctx, "INSERT INTO model_keys(id,kind,name,application_id,models,key_hash,sealed_key) VALUES(md5($1),'application','n',$1,$2,md5($1)||md5($1),'x')", id, names)
 			}
 			f.must(err)
-			if checkGatewayBudget(f.ctx, tx, access) != nil {
+			if checkGatewayBudget(f.ctx, tx, project, access) != nil {
 				f.must(tx.Rollback(f.ctx))
 				return n
 			}
@@ -473,19 +479,27 @@ func TestGatewayBudgetRefusesAdditionsOnly(t *testing.T) {
 			n++
 		}
 	}
-	accessKeys := fill("access", true)
+	// The first project stops where the room of others begins, and the other
+	// project can use that room.
+	accessKeys := fill("access", "demo", true)
 	_, _, err = f.db.CreateModelKey(f.ctx, f.admin, m.ID, "too many", 7)
-	f.fails(err, ErrConflict, "access keys of all projects")
+	f.fails(err, ErrConflict, "kept for other projects")
+	accessKeys += fill("access", "other", true)
+	_, _, err = f.db.CreateModelKey(f.ctx, f.admin, spare.ID, "too many", 7)
+	f.fails(err, ErrConflict, "delete access keys")
 	if f.count("model_keys WHERE model_id=$1", m.ID) != 1 {
 		t.Fatal("a refused key was saved")
 	}
 	// Applications still connect, up to the whole budget.
 	shop, err := f.accept(f.admin, "development", f.client("shop", "one"), 0)
 	f.must(err)
-	applications := fill("app", false)
+	applications := fill("app", "demo", false)
+	_, err = f.accept(f.admin, "development", f.client("late", "one", "two"), 0)
+	f.fails(err, ErrConflict, "kept for other projects")
+	applications += fill("app", "other", false)
 	t.Logf("%d access keys and %d applications", accessKeys, applications)
 	_, err = f.accept(f.admin, "development", f.client("late", "one", "two"), 0)
-	f.fails(err, ErrConflict, "no space for more models or keys")
+	f.fails(err, ErrConflict, "model gateway")
 	if f.count("applications WHERE name='late'") != 0 {
 		t.Fatal("a refused application was saved")
 	}
@@ -493,9 +507,9 @@ func TestGatewayBudgetRefusesAdditionsOnly(t *testing.T) {
 	f.exec("UPDATE model_keys SET requests_per_minute=99999 WHERE id=(SELECT id FROM model_keys WHERE name='n' AND kind='application' ORDER BY id LIMIT 1)")
 	f.exec("UPDATE model_keys SET requests_per_minute=99998 WHERE id=(SELECT id FROM model_keys WHERE name='n' AND kind='application' ORDER BY id DESC LIMIT 1)")
 	_, err = f.accept(f.admin, "development", f.client("shop", "one", "two"), shop.Revision)
-	f.fails(err, ErrConflict, "no space for more models or keys")
+	f.fails(err, ErrConflict, "model gateway")
 	_, err = f.db.AcceptModel(f.ctx, f.admin, f.request("other", "development", "three", 4096), "deploy-model-three")
-	f.fails(err, ErrConflict, "no space for more models or keys")
+	f.fails(err, ErrConflict, "model gateway")
 	f.work()
 
 	f.must(f.db.DeleteModelKey(f.ctx, f.admin, m.ID, first.ID))
@@ -504,13 +518,15 @@ func TestGatewayBudgetRefusesAdditionsOnly(t *testing.T) {
 	f.work()
 	f.publish(m.ID)
 	f.publish(two.ID)
+	f.publish(other.ID)
+	f.publish(spare.ID)
 	published, keys, err := f.db.ModelGatewayInputs(f.ctx)
 	f.must(err)
 	var routes []models.Route
 	for _, m := range published {
 		routes = append(routes, models.Route{Name: m.Name, Host: "engine.hp-" + m.ApplicationID + ".svc.cluster.local", Port: models.EnginePort, Model: "hakopod:latest"})
 	}
-	if _, err = models.GatewayConfig(routes, keys); err != nil || len(routes) != 2 || len(keys) != accessKeys+applications {
+	if _, err = models.GatewayConfig(routes, keys); err != nil || len(routes) != 4 || len(keys) != accessKeys+applications {
 		t.Fatal("the configuration cannot be applied", len(routes), len(keys), err)
 	}
 	if _, err = f.db.Pool.Exec(f.ctx, "DELETE FROM model_keys WHERE name='n' AND kind='application'"); err != nil {
@@ -1096,4 +1112,45 @@ func TestConnectingAndDeletingAModelCannotBothSucceed(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A project may use more than its share while there is room, but the last part
+// is kept for projects below theirs. What a project already has keeps working.
+func TestOneProjectLeavesGatewayRoomForOthers(t *testing.T) {
+	f := newModelFixture(t)
+	created := 0
+	// Seven models with 20 keys and their own limits are more than access keys
+	// may use.
+	var refused error
+	var last models.Model
+	var kept models.Key
+	for i := 0; i < 7 && refused == nil; i++ {
+		last = f.deployModel("demo", "development", fmt.Sprintf("demo-%d", i))
+		for range maxModelAccessKeys {
+			k, _, err := f.db.CreateModelKey(f.ctx, f.admin, last.ID, "key", int64(created+1))
+			if err != nil {
+				refused = err
+				break
+			}
+			kept = k
+			created++
+		}
+	}
+	f.fails(refused, ErrConflict, "delete access keys")
+	t.Logf("the first project created %d keys", created)
+	if created < 40 {
+		t.Fatalf("a single project can use only %d keys", created)
+	}
+	other := f.deployModel("other", "development", "other-one")
+	for i := range 10 {
+		if _, _, err := f.db.CreateModelKey(f.ctx, f.admin, other.ID, "key", int64(5000+i)); err != nil {
+			t.Fatalf("another project could not create key %d: %v", i+1, err)
+		}
+	}
+	// The first project can still remove a key, connect an application and
+	// deploy a model.
+	if _, err := f.accept(f.admin, "development", f.client("shop", last.Name), 0); err != nil {
+		t.Fatal(err)
+	}
+	f.must(f.db.DeleteModelKey(f.ctx, f.admin, last.ID, kept.ID))
 }

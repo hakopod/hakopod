@@ -137,33 +137,50 @@ func checkModelPlacement(ctx context.Context, tx pgx.Tx, m models.Model, seen []
 	return nil
 }
 
-// checkGatewayBudget runs after a key or model was saved, and counts every
-// running model as published. Nothing that only removes calls it, so a removal
-// always succeeds and always finds a configuration that can be applied.
-func checkGatewayBudget(ctx context.Context, tx pgx.Tx, access bool) error {
+// checkGatewayBudget runs after a key or model of project was saved, and counts
+// every running model as published. Nothing that only removes calls it, so a
+// removal always succeeds and always finds a configuration that can be applied.
+func checkGatewayBudget(ctx context.Context, tx pgx.Tx, project string, access bool) error {
 	if err := lockModelGateway(ctx, tx); err != nil {
 		return err
 	}
-	var names []string
-	if err := tx.QueryRow(ctx, "SELECT COALESCE(array_agg(name),'{}') FROM models WHERE desired='running' AND deleted_at IS NULL").Scan(&names); err != nil {
+	var names, others, own []string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(name),'{}'),COALESCE(array_agg(name) FILTER(WHERE project<>$1),'{}'),
+ ARRAY(SELECT k.id FROM model_keys k LEFT JOIN applications a ON a.id=k.application_id LEFT JOIN models m ON m.id=k.model_id WHERE COALESCE(a.project,m.project)=$1)
+ FROM models WHERE desired='running' AND deleted_at IS NULL`, project).Scan(&names, &others, &own); err != nil {
 		return err
 	}
-	var keys [2][]models.GatewayKey
+	var keys, otherKeys [2][]models.GatewayKey
 	for i, kind := range []string{"application", "access"} {
 		var err error
 		if keys[i], err = gatewayKeys(ctx, tx, "k.kind='"+kind+"'", "true"); err != nil {
 			return err
+		}
+		for _, k := range keys[i] {
+			if !slices.Contains(own, k.ID) {
+				otherKeys[i] = append(otherKeys[i], k)
+			}
 		}
 	}
 	total, share, err := models.GatewaySize(names, keys[0], keys[1])
 	if err != nil {
 		return err
 	}
+	otherTotal, otherShare, err := models.GatewaySize(others, otherKeys[0], otherKeys[1])
+	if err != nil {
+		return err
+	}
 	if access && share > models.GatewayAccessBudget {
 		return fmt.Errorf("%w: the access keys of all projects already use all the space the model gateway has for them; delete access keys that are no longer used, then try again", ErrConflict)
 	}
+	if access && models.GatewayShareExceeded(share, otherShare, models.GatewayAccessBudget) {
+		return fmt.Errorf("%w: this project's access keys use more than their share of the model gateway, and the space that is left is kept for other projects; delete access keys that are no longer used, then try again", ErrConflict)
+	}
 	if total > models.GatewayBudget {
 		return fmt.Errorf("%w: the model gateway has no space for more models or keys: this change needs %d of %d KiB; delete unused access keys, disconnect applications or delete models, then try again", ErrConflict, (total+1023)>>10, models.GatewayBudget>>10)
+	}
+	if models.GatewayShareExceeded(total, otherTotal, models.GatewayBudget) {
+		return fmt.Errorf("%w: this project uses more than its share of the model gateway, and the space that is left is kept for other projects; delete unused access keys, disconnect applications or delete models of this project, then try again", ErrConflict)
 	}
 	return nil
 }
@@ -309,7 +326,7 @@ func (s *Store) createModel(ctx context.Context, tx pgx.Tx, p Principal, next mo
 	if err = checkModelPlacement(ctx, tx, saved, in.Reserved); err != nil {
 		return saved, err
 	}
-	if err = checkGatewayBudget(ctx, tx, false); err != nil {
+	if err = checkGatewayBudget(ctx, tx, saved.Project, false); err != nil {
 		return saved, err
 	}
 	return saved, auditModel(ctx, tx, p, "model.deploy", saved.ID, map[string]any{"name": saved.Name, "application_id": saved.ApplicationID, "revision": saved.Revision})
@@ -341,7 +358,7 @@ func (s *Store) changeModel(ctx context.Context, tx pgx.Tx, p Principal, next mo
 		return saved, err
 	}
 	if starts { // its name returns to the gateway configuration
-		if err = checkGatewayBudget(ctx, tx, false); err != nil {
+		if err = checkGatewayBudget(ctx, tx, saved.Project, false); err != nil {
 			return saved, err
 		}
 	}
@@ -880,7 +897,7 @@ func (s *Store) acceptModelKey(ctx context.Context, tx pgx.Tx, a Application, us
 		if err = tx.QueryRow(ctx, "SELECT NOT models<@$2 FROM model_keys WHERE application_id=$1", a.ID, before).Scan(&more); err != nil || !more {
 			return err
 		}
-		return checkGatewayBudget(ctx, tx, false)
+		return checkGatewayBudget(ctx, tx, a.Project, false)
 	}
 	bound, names, err := boundModels(ctx, tx, a.ID)
 	if err != nil || !bound {
@@ -899,7 +916,7 @@ func (s *Store) acceptModelKey(ctx context.Context, tx pgx.Tx, a Application, us
 	if err != nil {
 		return err
 	}
-	return checkGatewayBudget(ctx, tx, false)
+	return checkGatewayBudget(ctx, tx, a.Project, false)
 }
 
 // ModelApplication reports an application's trusted part in Models: its role
@@ -995,7 +1012,7 @@ func (s *Store) CreateModelKey(ctx context.Context, p Principal, modelID, name s
 	if err != nil {
 		return models.Key{}, "", err
 	}
-	if err = checkGatewayBudget(ctx, tx, true); err != nil {
+	if err = checkGatewayBudget(ctx, tx, m.Project, true); err != nil {
 		return models.Key{}, "", err
 	}
 	if err = auditModel(ctx, tx, p, "model.key-create", m.ID, map[string]any{"key": k.ID, "name": k.Name, "requests_per_minute": k.RequestsPerMinute}); err != nil {

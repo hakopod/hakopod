@@ -24,8 +24,12 @@ const (
 	// refused above it, so a removal always finds a configuration that renders.
 	// Access keys may take at most half, so that they cannot use up the room that
 	// connected applications need.
-	GatewayBudget            = 60 << 10
-	GatewayAccessBudget      = GatewayBudget / 2
+	GatewayBudget       = 60 << 10
+	GatewayAccessBudget = GatewayBudget / 2
+	// A project may use a quarter of each budget whatever others do. Above that
+	// it can grow only into room that leaves the last quarter free, so a project
+	// below its share always finds some.
+	gatewayShares            = 4
 	maxRequestsPerMinute     = 100000
 	gatewayStrict            = "strict"
 	gatewayStreamTimeoutSecs = 3600 // the most a service may ask for
@@ -149,6 +153,14 @@ func GatewaySize(names []string, applications, access []GatewayKey) (total, acce
 	}
 	all, err := gatewayJSON(routes, slices.Concat(applications, access))
 	return len(all), len(all) - len(without), err
+}
+
+// GatewayShareExceeded reports whether a project that adds something has to
+// leave the rest of a budget to others. used is the whole size and others the
+// size without the project.
+func GatewayShareExceeded(used, others, budget int) bool {
+	share := budget / gatewayShares
+	return used-others > share && used > budget-share
 }
 
 func gatewayJSON(routes []Route, keys []GatewayKey) ([]byte, error) {
