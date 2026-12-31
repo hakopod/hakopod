@@ -45,13 +45,29 @@ A manual **Stop** remains stopped and does not wake on traffic.
 | Idle period | 300 seconds | 30–86,400 seconds |
 | Cold-start wait | 60 seconds | 5–300 seconds |
 | Request time limit | 60 seconds | 1–300 seconds, after startup |
-| Concurrent requests | 16 | 1–64, per service |
+| Concurrent requests | 16 | 1–64, per service, including requests that wait for it to start |
 
-An installation supports at most 512 configured serverless services. The gateway
-accepts at most 128 concurrent requests across the installation and
-starts at most two services at once. A service at its concurrency limit returns
-429; exhausted installation capacity or an unavailable/stopped release returns
-503. A startup/request deadline returns a failure (or closes an already-streaming
+An installation supports at most 512 configured serverless services. All of them
+share one gateway, whose limits are fixed:
+
+| Limit | Installation | One project |
+| --- | --- | --- |
+| Requests at the same time, waiting or forwarded | 128 | 64 |
+| Of these, waiting for a service to start | 64 | 32 |
+| Services starting at the same time | No limit of its own | 2 |
+
+The 128 bounds the memory and connections of the gateway. A project gets half of
+each limit, so one project cannot take what the others need, and a single service
+can still use the highest `max_concurrency` of 64. Waiting requests get half of the
+total, so any number of services that never become ready leaves room for services
+that are awake. A third service of the same project waits for one of the two
+starts to end, but other projects do not wait for it. Two projects at their limit
+use the whole gateway.
+
+A service or project at its concurrency limit returns
+429 at once, also while the service is still starting. Exhausted installation
+capacity, too many waiting requests or an unavailable/stopped release returns
+503. Both carry `Retry-After`. A startup/request deadline returns a failure (or closes an already-streaming
 response). Requests have a 4 MiB body limit. Unknown hosts return 404. Applications
 still need their own authentication, rate limits and idempotency for side effects.
 No exactly-once execution guarantee is made after a client disconnect or network

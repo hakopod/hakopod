@@ -19,6 +19,7 @@ import (
 type fakeRuntime struct {
 	routes  []Route
 	wake    func(context.Context) error
+	await   func(context.Context, idlehttp.IdleHTTPService) error
 	invalid atomic.Bool
 	wakes   atomic.Int32
 	sleeps  atomic.Int32
@@ -31,8 +32,14 @@ func (f *fakeRuntime) Validate(context.Context, Route) error {
 	}
 	return nil
 }
-func (f *fakeRuntime) WakeHTTPService(ctx context.Context, _ idlehttp.IdleHTTPService) error {
+func (f *fakeRuntime) ScaleUpHTTPService(context.Context, idlehttp.IdleHTTPService) error {
+	return nil
+}
+func (f *fakeRuntime) AwaitHTTPService(ctx context.Context, target idlehttp.IdleHTTPService) error {
 	f.wakes.Add(1)
+	if f.await != nil {
+		return f.await(ctx, target)
+	}
 	if f.wake != nil {
 		return f.wake(ctx)
 	}
