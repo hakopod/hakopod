@@ -142,7 +142,7 @@ class BootstrapTest(unittest.TestCase):
                 with self.assertRaises(ValueError): bootstrap.extract_kit(source, Path(directory) / 'out', 'kit')
                 self.assertFalse((Path(directory) / 'escape').exists())
 
-    def fixtures(self, directory, arch='amd64', release_version=None):
+    def fixtures(self, directory, arch='amd64', release_version=None, setup_page=True):
         assets = directory / 'assets'; assets.mkdir()
         version = release_version or bootstrap.DEFAULT_VERSION
         kit = 'hakopod_' + version + '_installer'
@@ -153,8 +153,13 @@ printf ' <%s>' "$@"
 printf '\\n'
 if [ -t 0 ]; then printf 'TTY INPUT: '; IFS= read -r reply; printf 'TTY RECEIVED %s\\n' "$reply"; fi
 '''
+        page = b'''import os, sys
+print('FIXTURE SETUP PAGE' + ''.join(' <' + value + '>' for value in sys.argv[1:]), flush=True)
+sys.exit(int(os.environ.get('FIXTURE_CHECK', 0)) if '--check' in sys.argv else 0)
+'''
+        members = [('scripts/install.sh', installer), ('installer/host.py', b'# fixture')] + ([('installer/web.py', page)] if setup_page else [])
         with tarfile.open(assets / (kit + '.tar.gz'), 'w:gz') as archive:
-            for name, value in [('scripts/install.sh', installer), ('installer/host.py', b'# fixture')]:
+            for name, value in members:
                 info = tarfile.TarInfo(kit + '/' + name); info.size = len(value); info.mode = 0o644
                 archive.addfile(info, io.BytesIO(value))
         for name in ('linux_' + arch, 'dashboard'):
@@ -168,6 +173,7 @@ if [ -t 0 ]; then printf 'TTY INPUT: '; IFS= read -r reply; printf 'TTY RECEIVED
 from pathlib import Path
 platform.system = lambda: 'Linux'
 platform.machine = lambda: os.environ['FIXTURE_ARCH']
+os.geteuid = lambda: 0
 class Response(io.BytesIO):
     headers = {}
 class Opener:
@@ -223,19 +229,104 @@ urllib.request.build_opener = lambda *args: Opener()
                 self.assertIn('checksum mismatch', result.stderr)
                 self.assertNotIn('FIXTURE INSTALLER', result.stdout)
 
+    def piped(self, env, *arguments):
+        """The published one-line command, without any terminal."""
+        return subprocess.run(['sh', '-c', 'cat "$BOOTSTRAP" | sh -s -- "$@"', 'sh', *arguments], env=env,
+                              capture_output=True, text=True, start_new_session=True, timeout=20)
+
+    def test_setup_page_is_the_default_and_needs_no_terminal(self):
+        version = bootstrap.DEFAULT_VERSION
+        for arguments, port in ((), 3000), (('--web',), 3000), (('--version', version), 3000), (('--web-port', '3900'), 3900), (('--web', '--web-port', '3900', '--version', version), 3900):
+            with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as temporary:
+                _, env = self.fixtures(Path(temporary))
+                result = self.piped(env, *arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                pages = [line for line in result.stdout.splitlines() if 'FIXTURE SETUP PAGE' in line]
+                self.assertEqual(['<--check>' in line for line in pages], [True, False])
+                self.assertIn(f'<--arch> <amd64> <--version> <{version}> <--web-port> <{port}>', pages[1])
+                self.assertNotIn('FIXTURE INSTALLER', result.stdout)
+
+    def test_setup_page_check_stops_before_the_large_downloads(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            assets, env = self.fixtures(Path(temporary))
+            next(assets.glob('*_dashboard.tar.gz')).unlink()  # not needed yet
+            result = self.piped(dict(env, FIXTURE_CHECK='7'))
+            self.assertEqual((result.returncode, result.stdout.count('FIXTURE SETUP PAGE')), (7, 1))
+
+    def test_setup_page_still_requires_verified_artifacts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            assets, env = self.fixtures(Path(temporary))
+            next(assets.glob('*_dashboard.tar.gz')).write_bytes(b'corrupt')
+            result = self.piped(env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('checksum mismatch', result.stderr)
+            self.assertEqual(result.stdout.count('FIXTURE SETUP PAGE'), 1)
+
+    def test_other_options_never_open_the_setup_page(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            _, env = self.fixtures(directory)
+            config = directory / 'config.json'; config.write_text(json.dumps({'version': bootstrap.DEFAULT_VERSION}))
+            for arguments in (('--config', str(config), '--yes'), ('--config', str(config), '--resume', '--yes'), ('--config', str(config), '--dry-run'),
+                              ('--terminal', '--config', str(config), '--yes')):
+                result = self.piped(env, *arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('FIXTURE INSTALLER', result.stdout)
+                self.assertNotIn('SETUP PAGE', result.stdout)
+            for arguments, message in ((('--terminal',), '/dev/tty'), (('--dry-run',), '/dev/tty'), (('--yes',), '--config'), (('--resume',), '--config'),
+                                       (('--config', str(config)), '/dev/tty'), (('--upgrade',), '/dev/tty')):
+                result = self.piped(env, *arguments)
+                self.assertNotEqual(result.returncode, 0, arguments)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn('SETUP PAGE', result.stdout)
+
+    def test_contradicting_options_fail_before_any_work(self):
+        for page in (('--web',), ('--web-port', '3900')):
+            for other in (('--terminal',), ('--config', 'x.json'), ('--yes',), ('--resume',), ('--upgrade',), ('--dry-run',)):
+                for arguments in ((*page, *other), (*other, *page)):
+                    result = subprocess.run(['sh', str(SCRIPT), *arguments], capture_output=True, text=True, timeout=10)
+                    self.assertEqual((result.returncode, result.stdout), (1, ''), arguments)
+                    self.assertIn(page[0] + ' cannot be combined with ' + other[0], result.stderr)
+        for port in ('', '0', '3000x', '-1', '123456', '--web'):
+            self.assertNotEqual(subprocess.run(['sh', str(SCRIPT), '--web-port', port], capture_output=True, timeout=10).returncode, 0, port)
+
+    def test_unfinished_installation_selects_its_own_release(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.assertEqual(bootstrap.unfinished_config(root), {})
+            (root / 'config.json').write_text('{"version": "0.1.0-alpha.9"}')
+            for completed, expected in ((True, {}), (False, {'version': '0.1.0-alpha.9'})):
+                (root / 'installation.json').write_text(json.dumps({'completed': completed}))
+                self.assertEqual(bootstrap.unfinished_config(root), expected)
+            (root / 'installation.json').write_text('{')
+            with self.assertRaisesRegex(ValueError, 'installation record'): bootstrap.unfinished_config(root)
+
+    def test_older_release_without_a_setup_page_fails_clearly_without_a_terminal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            _, env = self.fixtures(Path(temporary), setup_page=False)
+            result = self.piped(env, '--version', bootstrap.DEFAULT_VERSION)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('has no setup page', result.stdout)
+            self.assertIn('/dev/tty', result.stderr)
+            self.assertNotIn('FIXTURE INSTALLER', result.stdout)
+
     @unittest.skipUnless(os.name == 'posix', 'PTY test requires POSIX')
-    def test_real_pipe_prompts_read_controlling_terminal(self):
+    def test_terminal_questions_read_controlling_terminal(self):
+        for arguments, setup_page in (('--dry-run',), True), (('--terminal',), True), (('--version', '0.1.0-alpha.99'), False):
+            with self.subTest(arguments=arguments): self.answer_in_terminal(arguments, setup_page)
+
+    def answer_in_terminal(self, arguments, setup_page):
         import fcntl
         import pty
         import termios
         with tempfile.TemporaryDirectory() as temporary:
-            _, env = self.fixtures(Path(temporary), release_version='0.1.0-alpha.99')
+            _, env = self.fixtures(Path(temporary), release_version='0.1.0-alpha.99', setup_page=setup_page)
             env['FIXTURE_ARCH'] = 'x86_64'
             master, slave = pty.openpty()
             def session():
                 os.setsid()
                 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-            process = subprocess.Popen(['sh', '-c', 'cat "$BOOTSTRAP" | sh -s -- --dry-run'], env=env,
+            process = subprocess.Popen(['sh', '-c', 'cat "$BOOTSTRAP" | sh -s -- "$@"', 'sh', *arguments], env=env,
                 stdin=slave, stdout=slave, stderr=slave, preexec_fn=session)
             os.close(slave)
             output, replied, deadline = b'', False, time.monotonic() + 10
@@ -252,6 +343,8 @@ urllib.request.build_opener = lambda *args: Opener()
                 self.assertEqual(process.wait(timeout=2), 0, output.decode())
                 self.assertIn(b'TTY RECEIVED fixture-reply', output)
                 self.assertIn(b'Downloading Hakopod 0.1.0-alpha.99', output)
+                self.assertNotIn(b'FIXTURE SETUP PAGE', output)
+                self.assertEqual(b'has no setup page' in output, not setup_page)
             finally:
                 if process.poll() is None: process.kill(); process.wait()
                 os.close(master)

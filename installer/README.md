@@ -34,6 +34,9 @@ On a fresh dedicated Linux server:
 curl -fsSL https://hakopod.com/scripts/installer.sh | sudo sh
 ```
 
+This opens the [setup page](#setup-page) in your browser. Add `-s -- --terminal`
+after `sudo sh` to answer the questions in the terminal instead.
+
 Use `| sh` when already running as root. The website serves the same bootstrap
 bytes as the release. See the [verification record](../docs/prebuilt-installation-verification.md)
 for the source revision, checksum and native host evidence. To inspect the
@@ -60,9 +63,9 @@ redirects stay on HTTPS. The extractor rejects traversal, links, special files
 and oversized kits. Temporary downloads are removed when the installer exits.
 No compiler or language package manager is used on the target to build Hakopod.
 
-Interactive input comes from `/dev/tty`, so the script pipe is never consumed
-as answers. Without a terminal, pass an explicit `--config` and `--dry-run` or
-`--yes`. The config version must match `--version`; when omitted, the bootstrap
+With `--terminal`, input comes from `/dev/tty`, so the script pipe is never consumed
+as answers. For an unattended installation, pass an explicit `--config` and
+`--dry-run` or `--yes`. The config version must match `--version`; when omitted, the bootstrap
 uses the version in the config. `--resume --config /etc/hakopod/config.json`
 downloads that same version and delegates to the existing ownership checks.
 Resume does not upgrade or replace installation inputs. The separate `--upgrade` path and owner-only dashboard controls are described in [installation maintenance](../docs/installation-maintenance.md). Alpha.4 does not yet contain that protocol.
@@ -74,6 +77,45 @@ independent provenance check, download an asset and run
 The small bootstrap does not install GitHub CLI. See
 [release preparation](../release/README.md) for the workflow and remaining host
 acceptance requirements.
+
+## Setup page
+
+Without options, or with only `--version`, the bootstrap verifies the release and
+then starts a setup page on port 3000 of the server. It needs no terminal.
+`--web-port PORT` chooses another port. The page asks for the same answers as the
+terminal, shows the plan, the results of the host checks, the DNS records and the
+firewall ports, and then runs `scripts/install.sh` from the verified kit.
+
+**Port 3000 must be reachable only during setup.** Allow it from your own address in
+the firewall or security group, and close it afterwards. To avoid opening it, use the
+printed `ssh -L` command. If neither is possible, use `--terminal`.
+
+| Command | Result |
+| --- | --- |
+| no options, `--version`, `--web`, `--web-port` | Setup page |
+| `--terminal` | Questions in the terminal |
+| `--config`, `--yes`, `--resume`, `--upgrade`, `--dry-run` | As before; never the setup page |
+
+`--web` and `--web-port` cannot be combined with the options in the other two rows.
+A busy port stops the installer; it never picks another port by itself. A release
+that is older than the setup page asks its questions in the terminal.
+
+* The page uses HTTPS with a certificate made for this run, so the browser warns.
+  Compare the certificate's SHA-256 fingerprint with the one in the terminal.
+* The terminal prints a setup code that works once. A new one is printed after each
+  use, for example to continue in another browser; that signs out the first one. Five
+  wrong codes block an address for five minutes.
+* The page answers only on IP addresses, `localhost` and the server's own host name.
+* Database URLs and OAuth secrets go to private temporary files, and are removed from
+  the log. Certificate and CA files are given as paths on the server, as in the terminal.
+* An installation continues when the browser or the SSH session closes. Ctrl+C stops
+  the page only before the installation starts. If you lose both the browser session
+  and the terminal, the installation still finishes; read the
+  setup token with `sudo cat /etc/hakopod/secrets/setup-token`.
+* After a failure the page can retry. After a restart, run the same command: it finds
+  the unfinished installation, uses the same release and offers to continue it.
+* The page closes after 30 minutes without use, and 15 minutes after success.
+* SSH-tunnel dashboards get port 3001 there, because the setup page itself uses 3000.
 
 ## Build and review local artifacts
 
@@ -93,7 +135,7 @@ The kit also carries the original Go/dependency-lock SBOMs and collected notice 
 
 Transfer the artifact directory and verify `SHA256SUMS` through a trusted channel. A checksum delivered with an archive establishes consistency, **not publisher identity**. Upstream K3s, Helm and Node binary URLs and SHA256 values are checked in at `installer/pins.json`; their source URLs and verification date are retained. Downloads are sequential, bounded in time, and verified before execution. The K3s distribution manages its bundled system images; independently installed PostgreSQL, ingress, storage and certificate images use repository digest pins. Internet access to the pinned release hosts and image registries is required; this is not an air-gapped installer.
 
-Extract the installer kit locally and run the included entrypoint. With no `--config` it asks for the inputs below. For a repeatable installation, copy `installer/example.json`, replace the documentation-only domains/address and save it as your own JSON file. JSON is parsed strictly; it is never sourced by Bash. Unknown and duplicate keys fail.
+Extract the installer kit locally and run the included entrypoint. `scripts/install.sh` always works in the terminal; with no `--config` it asks for the inputs below. For a repeatable installation, copy `installer/example.json`, replace the documentation-only domains/address and save it as your own JSON file. JSON is parsed strictly; it is never sourced by Bash. Unknown and duplicate keys fail.
 
 ```sh
 bash scripts/install.sh --artifact-dir /path/to/artifacts --config /path/to/install.json --dry-run --arch arm64
@@ -114,7 +156,7 @@ Point `*.app_domain` and requested custom domains at your server/public NAT. All
 
 Dashboard access is explicit:
 
-* `dashboard_mode=ssh` (default): binds 127.0.0.1:3000, origin `http://localhost:3000`. Open the printed SSH tunnel and then that exact localhost origin. API binds 127.0.0.1:8080. Use a corresponding SSH tunnel for remote CLI access.
+* `dashboard_mode=ssh` (default): binds 127.0.0.1:3000, origin `http://localhost:3000` (port 3001 from the setup page). Open the printed SSH tunnel and then that exact localhost origin. API binds 127.0.0.1:8080. Use a corresponding SSH tunnel for remote CLI access.
 * `dashboard_mode=https`: supply `dashboard_origin=https://console.your-company.example:8443` and `dashboard_port=8443`. The dashboard binds `node_ip` directly with TLS on that separate port. Allow it only to intended operators. The hostname must be outside the application domain. Interactive HTTPS setup now defaults to `dashboard_certificate=letsencrypt`: enter an ACME contact email, point the dashboard hostname at public ingress, and allow inbound TCP 80 for issuance and renewal. No certificate files are needed. The existing HAProxy ingress serves cert-manager HTTP-01 challenges; it does not surrender application ports 80/443 to a second web server.
 * `dashboard_certificate=provided` retains the existing certificate option. Supply absolute regular PEM certificate/key files; the private key must have mode 0600/0400 and match a certificate valid for the hostname. HTTPS readiness uses system trust. This mode does not obtain or renew certificates. Renew the copied `/etc/hakopod/dashboard.crt` and `.key`, retain dashboard-user ownership/mode 0400, then restart `hakopod-dashboard`. Existing configurations without the new field retain this behavior and their resume fingerprints.
 
