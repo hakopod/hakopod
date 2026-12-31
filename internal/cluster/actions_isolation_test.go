@@ -23,8 +23,9 @@ func TestActionsIsolationGate(t *testing.T) {
 		{"isolated from the start", "dns\ndns", 2},
 		{"rules come late", "dns metrics api\ndns metrics api\ndns metrics api\ndns\ndns", 5},
 		{"a long DNS reload is not isolation", "dns metrics api\n" + strings.Repeat("dns api\n", 10) + "dns metrics api\ndns\ndns", 14},
-		{"rules come during a DNS reload", "dns api\ndns", 2},
-		{"access to the API was granted", strings.Repeat("dns api\n", 20), 20},
+		{"rules come during a DNS reload", "dns api\ndns\ndns", 3},
+		{"one lost answer of the API is not isolation", "dns metrics api\ndns api\ndns\ndns api\ndns metrics api\ndns\ndns", 7},
+		{"access to the API was granted", strings.Repeat("dns api\n", 30), 30},
 		{"an unreachable DNS service is not isolation", "-\n-\n-\ndns metrics\ndns\ndns", 6},
 		{"one lost answer is not isolation", "dns metrics\ndns\ndns metrics\ndns\ndns", 5},
 	} {
@@ -49,7 +50,7 @@ sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, "sh", "-ec", actionsIsolation+"echo started")
-			command.Env = []string{"DIR=" + dir, "KUBERNETES_SERVICE_HOST=10.43.0.1", "KUBERNETES_SERVICE_PORT=443", "PATH=" + dir + ":" + os.Getenv("PATH")}
+			command.Env = []string{"DIR=" + dir, "KUBERNETES_SERVICE_HOST=10.43.0.1", "PATH=" + dir + ":" + os.Getenv("PATH")}
 			out, err := command.CombinedOutput()
 			if err != nil || !strings.HasSuffix(string(out), "started\n") {
 				t.Fatalf("%v %s", err, out)

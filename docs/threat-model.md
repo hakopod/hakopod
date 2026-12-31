@@ -71,7 +71,7 @@ prevents this. Services, jobs, invocations and managed runner pods therefore sta
 of their own containers before the rules are in force. A small `wait-for-isolation`
 container checks that cluster DNS answers on port 53 while its metrics port 9153 and the
 Kubernetes API, which the rules block, do not. It adds 2 to 3 seconds to each start, cold
-starts included, or about 15 seconds if you grant pods access to the Kubernetes API with a
+starts included, or about 20 seconds if you grant pods access to the Kubernetes API with a
 policy of your own. A policy that also opens port 9153 makes pods wait forever. The wait
 could still end too early if the API is unreachable just while cluster DNS reloads.
 A service gets it with its next deployment. If cluster DNS is down, new pods wait for it.
