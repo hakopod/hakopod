@@ -168,6 +168,77 @@ Ollama tags can move. Before downloading, Hakopod compares the registry manifest
 with the catalog digest. A mismatch stops with `upstream_changed`, and the user
 can approve the new digest.
 
+## Models from Hugging Face
+
+Added on 2027-01-01. Facts about Ollama come from the source of the pinned 0.40.26, and
+facts about Hugging Face from its live API and documentation on the same day.
+
+**One engine.** Ollama runs GGUF, so only repositories with GGUF files work. For others
+the lookup lists the conversions that Hugging Face records with its `base_model`
+relation. Hakopod shows the publisher and leaves the choice to the user.
+
+**Hakopod downloads the files itself.** Ollama can pull `hf.co/<owner>/<repo>:<quant>`,
+and we did not use that:
+
+| | Ollama pulls from hf.co | Hakopod downloads and imports |
+| --- | --- | --- |
+| Private and gated models | Need Ollama's own SSH key registered with a Hugging Face account. `/api/pull` accepts a user name and password and ignores them, so there is no place for a token | A token read by the control plane, sent only to huggingface.co |
+| Where a secret would live | In the engine's volume | Never outside the control plane |
+| What is pinned | A tag, which can move | Commit and SHA-256 of each file |
+| Engine's network | Needs the internet | No route out |
+| Resume | Yes | Yes, from the bytes on the volume |
+
+`POST /api/blobs` could take the bytes, but it cannot resume, so an interrupted 17 GiB
+upload would start again. Hakopod instead writes through a Kubernetes exec into the
+engine's own volume, in parts of 256 MiB. Each part is a ranged request with its own
+connection. The command gets only a checksum and an offset. After the last part the
+container calculates the SHA-256, the file moves to Ollama's blob folder under that
+checksum, and `/api/create` with `files` registers it. No publisher text reaches the
+engine or a command line.
+
+The cost is that the bytes pass through the control plane and the Kubernetes API. They
+are streamed, so memory stays flat, but a model on another node crosses the cluster's
+network once more. An init container with the token was the alternative. It would put
+the token in a pod and leave the engine's application with internet access.
+
+**The network follows from it.** The engine's application gets an internal network. The
+existing policy code then writes no internet rule for it. Catalog models keep theirs,
+because Ollama downloads those.
+
+**Reading the header.** The fit needs the architecture, parameter count, context length
+and memory per token. Hakopod reads them from the start of the GGUF file with a ranged
+request, at most 64 MiB. The parser treats the file as hostile: every count, length and
+size is bounded before it is used, sums are checked for overflow, and the tensor sizes
+must add up to the real file size. A fuzz test covers it. Architectures come from a
+list for the llama.cpp version inside the pinned Ollama. **Whoever updates the Ollama
+image must also review `internal/models/gguf_types.go`.** Embedding models are
+recognised by their architecture or by the pooling type in the header.
+
+**Pinning.** The selection keeps the repository, the branch, the commit, and the path, size and
+SHA-256 of each file, all shown in the plan and part of its digest. One file's SHA-256
+is the model's digest; the parts of a split model are hashed together. Before each
+download attempt, Hakopod checks that the approved commit still has the approved files,
+and uses it even when the branch has moved on. That differs from the Ollama registry,
+where a moved tag takes the old manifest away. If the commit is gone, because the
+publisher rewrote the history, the same content at the current commit continues and
+other content stops with `upstream_changed`.
+
+**The token.** One per project and environment, sealed like model keys, with the
+project and environment as bound context, so a copied row does not open elsewhere. Templates keep
+their token as an application secret, which did not fit: the token is needed before the
+application exists, and must not be readable by it. Whoever may deploy to the
+environment may save, replace, remove and use it. It is tried only after an anonymous
+request was refused, so a public model never depends on it. It is not part of the plan,
+only the fact that it was used is.
+
+**Interfaces.** `GET /models/hugging-face` returns the same entry shape as the catalog, so the
+dashboard and CLI reuse their code. A `catalog_id` with a slash means Hugging Face;
+catalog IDs cannot contain one. Hugging Face's own refusals are reported as 404, 409 or
+503 and never as 401 or 403, which would look like a problem with the Hakopod session.
+
+**Not supported:** safetensors, a second engine, `mmproj` (so vision models answer text only), LoRA
+and draft models, other hosts and mirrors, and a proxy per project.
+
 ## Requests at once
 
 Ollama gives every request it answers at the same time a whole context of its own,
@@ -256,6 +327,9 @@ Migration `116_models.sql`:
 - **`model_keys`**: kind (`application` or `access`), application ID, name, sealed
   key and its hash, allowed models, request limit.
 
+Migration `120_model_hugging_face.sql` adds `model_hugging_face_tokens`: one sealed token
+per project and environment.
+
 Keys are sealed like managed-database credentials. Hakopod's database is the
 source of truth; the gateway file is rendered from it.
 
@@ -268,6 +342,8 @@ Gateway settings need an administrator.
 | --- | --- |
 | `GET /models/catalog` | Catalog, optionally with a verdict per entry for this installation |
 | `GET /models`, `GET /models/{id}` | Models with status and progress |
+| `GET /models/hugging-face` | What a Hugging Face repository offers, with a verdict per version |
+| `GET`, `PUT`, `DELETE /models/hugging-face/token` | Whether the environment has a token, save one, remove it. The value is never returned |
 | `POST /models/plan`, `POST /models` | Review, then deploy |
 | `POST /models/{id}/plan`, `POST /models/{id}/deploy` | Change context or requests at once, or start a stopped model |
 | `POST /models/{id}/retry` | Retry a failed download, optionally approving a new digest |
@@ -393,7 +469,7 @@ normal revision, so it stays visible and reversible.
 - **CLI:** `hakopod model catalog | plan | deploy | list | show | retry | delete |
   connection-plan | connect | disconnect | key`, following `hakopod database`:
   flags for confirmation, JSON output, `--file` optional.
-- **MCP:** `list_models`, `model_status`, `plan_model` and `plan_model_connection`
+- **MCP:** `list_models`, `inspect_hugging_face_model`, `model_status`, `plan_model` and `plan_model_connection`
   are read-only. `deploy_model` and `connect_model` need `--allow-deploy` and
   accept only a `plan_id`, like `deploy`. Deletion stays in the generic operations
   with their existing opt-ins. Tools never return a key.

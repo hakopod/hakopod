@@ -1,7 +1,7 @@
 # Models
 
-Models runs open models on your own servers. You pick one from a catalog, review
-a plan that says whether it fits, and deploy it. You get an OpenAI-compatible
+Models runs open models on your own servers. You pick one from a catalog or
+[from Hugging Face](#models-from-hugging-face), review a plan that says whether it fits, and deploy it. You get an OpenAI-compatible
 endpoint that asks for a key on every request. You can also connect an
 application, which then receives the endpoint and its own key as environment
 variables.
@@ -197,22 +197,118 @@ Every command takes `--json`. A plan that does not fit exits with code 4, and
 
 ### With an agent over MCP
 
-`list_models`, `model_status`, `plan_model` and `plan_model_connection` only read
-and plan. `deploy_model` and `connect_model` appear when the server is started
+`list_models`, `inspect_hugging_face_model`, `model_status`, `plan_model` and
+`plan_model_connection` only read and plan. `deploy_model` and `connect_model` appear when the server is started
 with `--allow-deploy`, and accept only the `plan_id` of a plan from the last ten
 minutes. A model that does not fit gets no `plan_id`. An unknown fit needs
 `acknowledge_unknown_fit`, which the agent should set only after asking you.
 
-These tools never return a key. Creating a key, changing a deployed model and
+These tools never return a key, and none of them takes a Hugging Face token. Creating a key, changing a deployed model and
 deleting one are not among them. See [agent control](agent-control.md) for the
 separate permissions those operations need.
+
+## Models from Hugging Face
+
+You can deploy a model that is not in the catalog straight from
+[huggingface.co](https://huggingface.co). Hakopod reads what the repository offers,
+checks what fits, and shows the same kind of plan. Afterwards the model behaves like
+any other: gateway, keys, connections, retry and deletion are the same.
+
+The repository needs **GGUF** files, the format that Ollama runs. Many publishers
+offer them in a separate repository whose name ends in `-GGUF`. If you name a
+repository without GGUF files, Hakopod says so and lists the conversions that Hugging
+Face knows, each with its publisher and number of downloads. It never chooses one for
+you, because a conversion by someone else is someone else's file.
+
+Public models need no account and no token.
+
+### Deploy one
+
+**Dashboard.** Open **Models**, **Deploy model**, then **Deploy from Hugging Face**.
+Enter `owner/name` or paste the model's address and choose **Look up model**. You see
+the publisher, license, access and every version with its size and fit. **Deploy** next
+to a version opens the usual form, and the review adds the exact commit, file and
+SHA-256.
+
+**CLI.**
+
+```sh
+hakopod model inspect hf.co/OWNER/NAME
+hakopod model plan hf.co/OWNER/NAME --quant Q4_K_M --name helper
+```
+
+Without `--quant`, Hakopod suggests Q4_K_M, or the closest version there is. The plan
+ends with the command that deploys exactly what you reviewed; it names the commit.
+`--model-revision` reads another branch or tag than `main`.
+
+**MCP.** `inspect_hugging_face_model` reads a repository, and `plan_model` accepts
+`hf.co/OWNER/NAME` as `catalog_id`.
+
+### Private and gated models
+
+Some publishers ask you to accept their terms first (a gated model), and some
+repositories are private. For those Hakopod needs a Hugging Face access token:
+
+1. For a gated model, open its page on huggingface.co and accept the terms with your
+   account. Some publishers approve each request by hand.
+2. Create a token with read access in your
+   [Hugging Face settings](https://huggingface.co/settings/tokens). A fine-grained
+   token also needs permission to read gated repositories.
+3. Save it for the project environment, in the lookup page's token section or with the
+   CLI, which asks for it without showing it:
+
+   ```sh
+   hakopod model token set --project demo --environment production
+   ```
+
+   Scripts can use `--stdin` or `--from-file FILE`. A token is never accepted as an
+   argument, because arguments end up in shell history and process lists.
+
+There is one token per project environment. Everyone who can deploy there can use it
+and can read the names, sizes and licenses of the repositories it opens. Nobody can
+read the token back. Other projects and environments cannot use it.
+`hakopod model token show` says whether one is saved, and `token delete` removes it.
+Saving another one replaces it. To end a token's access everywhere, revoke it on
+huggingface.co too.
+
+Hakopod uses the token only after Hugging Face refused the request without it. It sends
+the token only to huggingface.co, not to the storage servers that huggingface.co
+redirects downloads to, and it never puts the token in the model's application. When the
+download is complete, the model no longer needs it.
+
+### What exactly runs
+
+The plan pins the commit and the SHA-256 of every file. Hakopod checks the finished
+download against them. When the publisher adds a commit before your download is
+complete, Hakopod still downloads the version you approved. When the publisher removed
+that commit, Hakopod takes the same files from the current one. If the files are
+different there, it stops with `upstream_changed` and shows both values, as for catalog
+models. A deployed model does not follow later changes. To get a newer version, look
+the model up again and deploy it as a new one.
+
+Nobody at Hakopod has tested these models. Read the license on the model's page: the
+plan shows what the publisher states and warns when it is missing or not a known
+open-source license.
+
+### What does not work
+
+- Models without GGUF files, such as safetensors-only repositories. There is no second
+  engine and no conversion on your server.
+- Architectures that the installed Ollama version cannot run. Hakopod reads the
+  architecture from the file and refuses before downloading anything.
+- Images and sound. A model that also understands them answers text only, because the
+  separate `mmproj` file is not loaded.
+- LoRA adapters, draft models and speech, image or reranking models.
+- Embedding models work when the file says that it is one. Otherwise they are refused.
+- A split model works when all its parts are there. An incomplete one is not listed.
+- The estimates come from the file itself rather than from a test, so leave some room.
 
 ## What happens after you deploy
 
 | Status | What is happening |
 | --- | --- |
 | `deploying` | The application and its disk are being created |
-| `downloading` | The weights are coming from the Ollama registry. The progress is real, in bytes |
+| `downloading` | The weights are coming from the Ollama registry or Hugging Face. The progress is real, in bytes |
 | `loading` | The weights are on the disk, and the model is answering a first test request |
 | `publishing` | The model answers. The gateway is being told about it |
 | `ready` | The endpoint works |
@@ -405,8 +501,9 @@ before it stops in `error`. Then it waits for you. After fixing the cause, choos
 | Code | Cause | What to do |
 | --- | --- | --- |
 | `deploy_failed` | The model's application could not be deployed | Open its last deployment to see why, fix that, then retry |
-| `download_failed` | The download from the Ollama registry failed or was interrupted | Check that the server can reach `registry.ollama.ai` over HTTPS, then retry. What was downloaded is kept |
-| `upstream_changed` | The model in the registry is no longer the one that was approved | Compare the digests. Approve the new one with `retry --accept-digest`, or update Hakopod for a newer catalog. Hakopod reads the size of the new version first, and refuses it when the model's volume, the disk or the memory is too small |
+| `download_failed` | The download failed or was interrupted | Check that the server can reach `registry.ollama.ai` or, for a model from Hugging Face, `huggingface.co` over HTTPS, then retry. What was downloaded is kept |
+| `upstream_changed` | The model in the registry is no longer the one that was approved. For Hugging Face: the approved commit is gone and the files differ | Compare the digests. Approve the new one with `retry --accept-digest`, or update Hakopod for a newer catalog. Hakopod reads the size of the new version first, and refuses it when the model's volume, the disk or the memory is too small |
+| `access_denied` | Hugging Face does not give access to the model | Check that the repository still exists, that its terms are accepted, and that the saved token is valid. Then retry |
 | `disk_low` | The disk has too little space | Free enough for the rest of the download plus 5 GiB, then retry |
 | `out_of_memory` | The model used more memory than it was given | If you deployed the model before v0.1.0-alpha.98, plan and deploy it again: it could run out of memory after a few long conversations. Otherwise use a shorter context, fewer requests at once or a smaller version |
 | `engine_crashed` | Ollama stopped unexpectedly | Read the application's logs. Kubernetes restarts it; retry if it does not recover |
@@ -444,7 +541,8 @@ And these come back from the endpoint itself:
   startup.
 - **The quant of a deployed model is fixed.** Deploy another model next to it and
   delete the old one.
-- **Only catalog models.** You cannot upload weights or use a private registry.
+- **Only catalog and Hugging Face models.** You cannot upload weights or use another
+  registry. See [what does not work](#what-does-not-work) from Hugging Face.
 
 Check the license of a model before you use it. Most catalog models are Apache 2.0
 or MIT. The Llama models have Meta's community license, and the plan warns about it.

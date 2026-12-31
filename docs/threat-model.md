@@ -360,6 +360,22 @@ off until an administrator enables it and then exposes four API paths, never the
 gateway's administration port. A request limit protects against a runaway client,
 not against a flood of requests: one slow answer can still occupy a model.
 
+A model [from Hugging Face](models.md#models-from-hugging-face) is a file from a
+stranger. Three things limit what it can do. Hakopod reads only the file's header, with
+bounded sizes, before anything is approved. The plan pins the commit and SHA-256, and
+only that content is imported. The engine that parses the whole file runs without
+root, without added privileges and without a route to the internet. A flaw in the
+engine's parser would still give an attacker that container and the prompts sent to
+that model. A model can also simply give bad answers; nobody checks for that.
+
+The control plane contacts only `https://huggingface.co` and follows its download
+redirects only to HTTPS hosts under `huggingface.co` and `hf.co`. Users choose names,
+never addresses. A saved Hugging Face token is encrypted with the installation's key for one project
+environment. It stays in the control plane, is sent only to huggingface.co, and never
+appears in an API answer, log, event, audit record, process argument or pod. People who
+can deploy to the environment can use it, and through it see what its repositories are
+called, even private ones. Use a token that reads only what the environment needs.
+
 Weights come from the public Ollama registry. Hakopod compares the registry's
 manifest with the approved digest before it downloads, and stops if they differ.
 That proves the file is the reviewed one, not that the model gives safe answers.

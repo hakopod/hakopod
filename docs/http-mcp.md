@@ -78,8 +78,9 @@ connection option, such as `allow_exec`, `allow_sql`, `allow_terminal`,
 | `detect_framework` | Build suggestions from explicitly supplied repository metadata |
 | `plan` | Canonical validation, changes and warnings without deploying |
 | `list_models` | The [model](models.md) catalog with a fit verdict for this installation, and the models deployed in the connection scope |
+| `inspect_hugging_face_model` | What a Hugging Face repository offers: publisher, license, access, versions with a fit verdict, or conversions of it |
 | `model_status` | One model's status, progress, failure cause and endpoint |
-| `plan_model` | Whether a catalog model fits and what deploying it would create, without deploying |
+| `plan_model` | Whether a model from the catalog or Hugging Face fits and what deploying it would create, without deploying |
 | `plan_model_connection` | Changes that give an application's service a model's endpoint and key, or remove them, without deploying |
 
 Runtime data comes from the existing API. Missing metrics remain unavailable.
