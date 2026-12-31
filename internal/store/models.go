@@ -294,6 +294,10 @@ func (s *Store) AcceptModel(ctx context.Context, p Principal, in ModelAcceptance
 }
 
 func sameModelChoice(a, b models.Selection) bool {
+	// A catalog update may change a digest; files from Hugging Face are the choice itself.
+	if (a.HuggingFace != nil || b.HuggingFace != nil) && a.Digest != b.Digest {
+		return false
+	}
 	return a.CatalogID == b.CatalogID && a.Quant == b.Quant && a.Context == b.Context && a.Accelerator == b.Accelerator && a.Parallel() == b.Parallel()
 }
 
@@ -313,6 +317,14 @@ func (s *Store) acceptModelApplication(ctx context.Context, tx pgx.Tx, p Princip
 func auditModel(ctx context.Context, tx pgx.Tx, p Principal, action, resource string, metadata map[string]any) error {
 	_, err := tx.Exec(ctx, "INSERT INTO audit_events(identity_id,key_id,action,resource,metadata) VALUES($1,$2,$3,$4,$5)", p.ID, p.KeyID, action, resource, JSON(metadata))
 	return err
+}
+
+func deployedModel(m models.Model) map[string]any {
+	out := map[string]any{"name": m.Name, "application_id": m.ApplicationID, "revision": m.Revision}
+	if source := m.Selection.HuggingFace; source != nil {
+		out["hugging_face"], out["commit"], out["digest"] = source.Repository, source.Commit, m.Selection.Digest
+	}
+	return out
 }
 
 func (s *Store) createModel(ctx context.Context, tx pgx.Tx, p Principal, next models.Model, in ModelAcceptance, idem string) (models.Model, error) {
@@ -357,7 +369,7 @@ func (s *Store) createModel(ctx context.Context, tx pgx.Tx, p Principal, next mo
 	if err = checkGatewayBudget(ctx, tx, saved.Project, false); err != nil {
 		return saved, err
 	}
-	return saved, auditModel(ctx, tx, p, "model.deploy", saved.ID, map[string]any{"name": saved.Name, "application_id": saved.ApplicationID, "revision": saved.Revision})
+	return saved, auditModel(ctx, tx, p, "model.deploy", saved.ID, deployedModel(saved))
 }
 
 func (s *Store) changeModel(ctx context.Context, tx pgx.Tx, p Principal, next models.Model, in ModelAcceptance, idem string) (models.Model, error) {
@@ -390,7 +402,7 @@ func (s *Store) changeModel(ctx context.Context, tx pgx.Tx, p Principal, next mo
 			return saved, err
 		}
 	}
-	return saved, auditModel(ctx, tx, p, "model.deploy", saved.ID, map[string]any{"name": saved.Name, "application_id": saved.ApplicationID, "revision": saved.Revision})
+	return saved, auditModel(ctx, tx, p, "model.deploy", saved.ID, deployedModel(saved))
 }
 
 // Models lists live models. Without a project or environment it covers every
@@ -500,6 +512,7 @@ type ModelRetry struct {
 	DownloadBytes int64
 	MemoryMiB     int64
 	Reserved      []models.Reservation
+	HuggingFace   *models.HuggingFace // the files that AcceptDigest approves
 }
 
 // RetryModel resets the attempt count.
@@ -525,7 +538,10 @@ func (s *Store) RetryModel(ctx context.Context, p Principal, id string, in Model
 		if m.ErrorCode != models.ErrUpstreamChanged {
 			return models.Model{}, fmt.Errorf("%w: a new digest can be approved only after the model changed in its registry", ErrConflict)
 		}
-		m.Selection.Digest, m.Selection.DownloadBytes = in.AcceptDigest, in.DownloadBytes
+		if (m.Selection.HuggingFace != nil) != (in.HuggingFace != nil) || in.HuggingFace != nil && in.HuggingFace.Digest() != in.AcceptDigest {
+			return models.Model{}, fmt.Errorf("%w: the approved digest does not belong to the model's files", ErrInput)
+		}
+		m.Selection.Digest, m.Selection.DownloadBytes, m.Selection.HuggingFace = in.AcceptDigest, in.DownloadBytes, in.HuggingFace
 		if grew = in.MemoryMiB > m.Selection.MemoryMiB; grew {
 			m.Selection.MemoryMiB = in.MemoryMiB
 		}
@@ -742,7 +758,7 @@ func modelTransitionAllowed(desired string, from, to models.Status) bool {
 
 func validModelError(code models.ErrorCode) bool {
 	switch code {
-	case "", models.ErrDeployFailed, models.ErrDownloadFailed, models.ErrUpstreamChanged, models.ErrDiskLow, models.ErrOutOfMemory, models.ErrEngineCrashed, models.ErrGPUNotUsed, models.ErrLoadFailed, models.ErrGatewayUnhealthy:
+	case "", models.ErrDeployFailed, models.ErrDownloadFailed, models.ErrUpstreamChanged, models.ErrDiskLow, models.ErrOutOfMemory, models.ErrEngineCrashed, models.ErrGPUNotUsed, models.ErrLoadFailed, models.ErrGatewayUnhealthy, models.ErrAccessDenied:
 		return true
 	}
 	return false
