@@ -41,30 +41,8 @@ func (s *Server) maintenanceClient() *http.Client {
 	return client
 }
 func (s *Server) maintenance(w http.ResponseWriter, r *http.Request, path string, body []byte) {
-	client := s.maintenanceClient()
-	method := http.MethodGet
-	if body != nil {
-		method = http.MethodPost
-	}
-	req, err := http.NewRequestWithContext(r.Context(), method, "http://maintenance"+path, bytes.NewReader(body))
-	if err != nil {
-		failure(w, err)
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	response, err := client.Do(req)
-	if err != nil {
-		problem(w, 503, "maintenance_unavailable", "The installation maintenance service is unavailable. See Infrastructure > Setup for administrator instructions.")
-		return
-	}
-	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, 512<<10+1))
-	if err != nil || len(data) > 512<<10 || !json.Valid(data) {
-		problem(w, 503, "maintenance_unavailable", "The maintenance service could not complete this request. Inspect its status on the server.")
-		return
-	}
-	if response.StatusCode != 200 {
-		problem(w, 409, "maintenance_failed", "Maintenance could not start. Check the installation status before retrying.")
+	data, ok := s.maintenanceData(w, r, path, body)
+	if !ok {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -73,10 +51,68 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request, path string
 	}
 	_, _ = w.Write(data)
 }
-func (s *Server) installationStatus(w http.ResponseWriter, r *http.Request) {
-	if s.installationOwner(w, r) {
-		s.maintenance(w, r, "/status", nil)
+
+// maintenanceData asks the root helper and answers the request itself when that fails.
+func (s *Server) maintenanceData(w http.ResponseWriter, r *http.Request, path string, body []byte) ([]byte, bool) {
+	client := s.maintenanceClient()
+	method := http.MethodGet
+	if body != nil {
+		method = http.MethodPost
 	}
+	req, err := http.NewRequestWithContext(r.Context(), method, "http://maintenance"+path, bytes.NewReader(body))
+	if err != nil {
+		failure(w, err)
+		return nil, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(req)
+	if err != nil {
+		problem(w, 503, "maintenance_unavailable", "The installation maintenance service is unavailable. See Infrastructure > Setup for administrator instructions.")
+		return nil, false
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 512<<10+1))
+	if err != nil || len(data) > 512<<10 || !json.Valid(data) {
+		problem(w, 503, "maintenance_unavailable", "The maintenance service could not complete this request. Inspect its status on the server.")
+		return nil, false
+	}
+	if response.StatusCode != 200 {
+		problem(w, 409, "maintenance_failed", "Maintenance could not start. Check the installation status before retrying.")
+		return nil, false
+	}
+	return data, true
+}
+
+// installerRuntimePins is the SHA-256 of installer/pins.json: the Node, Helm, K3s and
+// maintenance helper that belong to this release. A test keeps the two equal.
+const installerRuntimePins = "95d59417531a28755b199db04e0942852a03b9964ed2a2e0c0e8b08b20012172"
+
+// runtimeUpdateCommand brings the runtime of an installation to that of its release.
+const runtimeUpdateCommand = "sudo sh installer.sh --update runtime"
+
+func (s *Server) installationStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.installationOwner(w, r) {
+		return
+	}
+	data, ok := s.maintenanceData(w, r, "/status", nil)
+	if !ok {
+		return
+	}
+	var status map[string]json.RawMessage
+	if err := json.Unmarshal(data, &status); err != nil || status == nil {
+		problem(w, 503, "maintenance_unavailable", "The maintenance service could not complete this request. Inspect its status on the server.")
+		return
+	}
+	// An upgrade from the dashboard keeps the helper, Node and Helm. Helpers of releases
+	// that could not replace them do not report what they run.
+	var installed string
+	_ = json.Unmarshal(status["runtime_pins_sha256"], &installed)
+	delete(status, "runtime_pins_sha256")
+	delete(status, "runtime_update_command")
+	if installed != installerRuntimePins {
+		status["runtime_update_command"], _ = json.Marshal(runtimeUpdateCommand)
+	}
+	write(w, http.StatusOK, status)
 }
 func (s *Server) installationLogs(w http.ResponseWriter, r *http.Request) {
 	if s.installationOwner(w, r) {

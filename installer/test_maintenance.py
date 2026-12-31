@@ -276,9 +276,48 @@ class MaintenanceRegressionTests(unittest.TestCase):
                     m.backup({'database_mode': mode}, Path(tmp))
 
     def test_installed_runtime_mismatch_blocks_new_bootstrap(self):
-        from types import SimpleNamespace
-        with patch.object(m.os,'uname',return_value=SimpleNamespace(machine='aarch64')), patch.object(m.Path,'exists',return_value=True), patch.object(m.host,'digest',side_effect=['old-runtime-pins','new-runtime-pins']):
-            with self.assertRaisesRegex(ValueError,'Installed runtime pins differ'):m.validate_installed_runtime()
+        with tempfile.TemporaryDirectory() as tmp:
+            helper=Path(tmp);(helper/'pins.json').write_text('{"an": "unknown runtime"}')
+            manifest={'schema_version':1,'version':'0.1.0-alpha.5','from_versions':['0.1.0-alpha.4'],
+                      'runtime_pins_sha256':'a'*64,'runtime':{'accepted_pins_sha256':['a'*64,'b'*64]}}
+            with patch.object(m,'HELPER',helper):
+                with self.assertRaisesRegex(m.RuntimeChangedError,'does not support the installed runtime.*--update runtime'):m.validate_manifest(manifest,'0.1.0-alpha.4','0.1.0-alpha.5')
+                manifest['runtime']['accepted_pins_sha256'].append(m.host.digest(helper/'pins.json'))
+                m.validate_manifest(manifest,'0.1.0-alpha.4','0.1.0-alpha.5')
+                for broken in ({'accepted_pins_sha256':'x'},{'accepted_pins_sha256':[1]},{'accepted_pins_sha256':['a']*65},'x'):
+                    with self.assertRaisesRegex(ValueError,'Invalid runtime'):m.validate_manifest(dict(manifest,runtime=broken),'0.1.0-alpha.4','0.1.0-alpha.5')
+
+    def runtime_fixture(self, tmp):
+        import contextlib
+        root=Path(tmp);helper=root/'maintenance';downloads=root/'downloads';helper.mkdir();downloads.mkdir()
+        digest=lambda data:__import__('hashlib').sha256(data).hexdigest()
+        pins={'k3s':{'version':'v2','arm64':{'sha256':digest(b'k3s 2')},'also_accepted':[{'version':'v1','arm64':digest(b'k3s 1')}]},
+              'helm':{'version':'v3','arm64':{'sha256':digest(b'helm')}},'node':{'version':'v24','arm64':{'sha256':digest(b'node')}}}
+        (helper/'pins.json').write_text(json.dumps(pins))
+        stack=contextlib.ExitStack();self.addCleanup(stack.close)
+        for name,value in {'HELPER':helper,'DOWNLOADS':downloads}.items():stack.enter_context(patch.object(m,name,value))
+        return pins,downloads,root/'k3s'
+
+    def test_installed_tools_are_checked_against_the_installed_pins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pins,downloads,k3s=self.runtime_fixture(tmp)
+            for data,accepted in ((b'k3s 2',True),(b'k3s 1',True),(b'k3s 0',False)):
+                k3s.write_bytes(data);self.assertEqual(m.accepted_k3s(pins,'arm64',k3s),accepted)
+            self.assertIsNone(m.cached_tool('node',pins,'arm64'))
+            # The installer's name has no version; an update keeps that file for a return to the old runtime.
+            (downloads/'node-arm64.tar.gz').write_bytes(b'older node');self.assertIsNone(m.cached_tool('node',pins,'arm64'))
+            (downloads/'node-v24-arm64.tar.gz').write_bytes(b'node');self.assertEqual(m.cached_tool('node',pins,'arm64').name,'node-v24-arm64.tar.gz')
+            (downloads/'helm-arm64.tar.gz').write_bytes(b'helm');self.assertEqual(m.cached_tool('helm',pins,'arm64').name,'helm-arm64.tar.gz')
+
+    def test_a_release_that_needs_a_newer_runtime_is_named_in_the_status(self):
+        import hashlib
+        target='0.1.0-alpha.5';base='https://github.com/hakopod/hakopod/releases/download/v'+target+'/'
+        raw=json.dumps({'schema_version':1,'version':target,'from_versions':['0.1.0-alpha.4'],'runtime_pins_sha256':'a'*64}).encode()
+        release={'tag_name':'v'+target,'draft':False,'prerelease':True,'assets':[{'name':n,'browser_download_url':base+n} for n in ('upgrade.json','SHA256SUMS')]}
+        answers={base+'upgrade.json':raw,base+'SHA256SUMS':(hashlib.sha256(raw).hexdigest()+'  upgrade.json\n').encode()}
+        with patch.object(m,'current',return_value='0.1.0-alpha.4'),patch.object(m,'CACHE',None),patch.object(m,'CACHE_AT',0),patch.object(m,'fetch',side_effect=lambda url,limit:json.dumps([release]).encode() if '/releases?' in url else answers[url]):
+            result=m.release_check()
+        self.assertFalse(result['update_available']);self.assertIn('--update runtime',result['check_error'])
 
     def test_host_system_exit_becomes_terminal_failure(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(m,'STATE',Path(tmp)),patch.object(m,'INSTALL_LOCK',Path(tmp)/'install.lock'),patch.object(m,'perform_upgrade',side_effect=SystemExit('archive rejected')):

@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,19 +20,30 @@ class PublicTCPModuleTest(unittest.TestCase):
         (self.chart / 'Chart.yaml').write_text('name: hakopod-platform\n')
         self.commands = []
         self.claims = []
+        self.live = {'maxconn': '4096', 'frontend-config-snippet': 'traffic rules'}
+        self.after_helm, self.helm_fails, self.patched = None, False, None
         self.values = {'kubernetes-ingress': {'controller': {'service': {'type': 'ClusterIP', 'tcpPorts': []}}}}
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def read(self, *args):
+        if 'configmaps' in args: return {'items': [{'metadata': {'name': 'hakopod-tcp-port-' + str(p)}} for p in self.claims]}
+        if 'deployment' in args: return {'spec': {'replicas': 2}}
+        return {'data': self.live} if self.live else {}
 
     def apply(self, ports, free=lambda port: True):
         def run(*args):
             self.commands.append(args)
             if 'upgrade' in args:
                 self.uploaded = json.loads(Path(args[args.index('--values') + 1]).read_text())
+                if self.after_helm is not None: self.live = self.after_helm
+                if self.helm_fails: raise subprocess.CalledProcessError(1, 'helm')
+            if '--patch-file' in args:
+                self.patched = json.loads(Path(args[args.index('--patch-file') + 1]).read_text())
         return modules.set_public_tcp_ports(
             ports, config_path=self.config, api_env=self.env, chart=self.chart, run_command=run,
-            read_json=lambda *args: {'items': [{'metadata': {'name': 'hakopod-tcp-port-' + str(p)}} for p in self.claims]},
+            read_json=self.read,
             port_free=free, output=lambda *args, **kwargs: json.dumps(self.values))
 
     def test_adds_ports_to_haproxy_api_and_config_together(self):
@@ -42,6 +54,20 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.assertIn('HAKOPOD_APP_DOMAIN="apps.example.com"', self.env.read_text())
         self.assertEqual(json.loads(self.config.read_text())['public_tcp_ports'], [465, 587])
         self.assertEqual(self.commands[-1], ('systemctl', 'restart', 'hakopod-api'))
+
+    def test_keeps_live_haproxy_settings_and_replicas(self):
+        live = dict(self.live)
+        self.apply([465, 587])
+        controller = self.uploaded['kubernetes-ingress']['controller']
+        self.assertEqual((controller['config'], controller['replicaCount'], self.patched), (live, 2, None))
+        for self.helm_fails in (False, True):
+            # Helm added a default the administrator had removed, or a rollback dropped the traffic rules.
+            self.live, self.after_helm = dict(live), {'maxconn': '1024', 'nbthread': '2'}
+            if self.helm_fails:
+                with self.assertRaises(subprocess.CalledProcessError): self.apply([465, 587, 2525])
+            else: self.apply([465, 587, 993])
+            self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': live}])
+        self.assertEqual(json.loads(self.config.read_text())['public_tcp_ports'], [465, 587, 993])
 
     def test_refuses_to_remove_a_claimed_port(self):
         self.claims = [465]

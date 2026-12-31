@@ -211,8 +211,8 @@ from its node. After a reboot, no rule is in force there until then. Reports use
 every 5 minutes, and in 17 of 56 test restarts the rules were between 28 seconds and more
 than 5 minutes late. With a 10-second report interval the longest delay in 109 test
 restarts was 28 seconds. The installer now sets that interval, and K3s reads it at its next
-start. Servers upgraded from the dashboard and workers that you join yourself need one
-manual step, see [network rules after a restart](cockpit.md#network-rules-after-a-restart).
+start. The K3s update sets it too. Servers upgraded only from the dashboard and workers that
+you join yourself need one manual step, see [network rules after a restart](cockpit.md#network-rules-after-a-restart).
 
 External egress leaves out the ports that control the cluster on every public address of
 a node: etcd (TCP 2379-2381), the Kubernetes API (6443-6444), the kubelet and its
@@ -405,6 +405,9 @@ that installs it.
   files. While such a helper is still installed, newer installers take both locks. A local
   user can then still block an upgrade, but cannot make it write to another file. The
   Actions runtime setup still has its own lock file in `/run/lock` with the same limit.
+- The API and dashboard cannot replace the helper, Node, Helm or K3s. They can ask the
+  helper for a release upgrade by version number only. [Updates of the
+  runtime](installation-maintenance.md#update-the-runtime) need a root shell.
 
 ## Remaining release risks
 

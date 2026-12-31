@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Installer-owned maintenance. No workload, OS, K3s or database-version upgrades."""
+"""Installer-owned maintenance. Upgrades never touch workloads, the OS, K3s or PostgreSQL."""
 import argparse
 import contextlib
 import hashlib
@@ -107,7 +107,7 @@ def release_check():
         releases = json.loads(fetch(REPO + '/releases?per_page=30', 2 << 20))
         if not isinstance(releases, list):
             raise ValueError('Invalid release list')
-        release = None
+        release, blocked = None, ''
         for _ in range(MAX_UPGRADE_CANDIDATES):
             candidate = eligible(releases, installed)
             if candidate is None: break
@@ -116,11 +116,14 @@ def release_check():
             raw = fetch(asset_url(candidate,'upgrade.json'),65536)
             if hashes.get('upgrade.json') != hashlib.sha256(raw).hexdigest(): raise ValueError('Manifest checksum mismatch')
             try: validate_manifest(json.loads(raw), installed, candidate['tag_name'].removeprefix('v'))
+            except RuntimeChangedError as error:
+                blocked = blocked or str(error)
+                continue
             except ValueError: continue
             release = candidate
             break
         CACHE = {'current_version': installed, 'latest_version': release['tag_name'].removeprefix('v') if release else installed,
-                 'update_available': release is not None, 'checked_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'check_error': ''}
+                 'update_available': release is not None, 'checked_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'check_error': '' if release else blocked}
     except Exception:
         CACHE = {'current_version': installed, 'latest_version': '', 'update_available': False,
                  'checked_at': '', 'check_error': 'Could not check GitHub releases. Try again later.'}
@@ -139,6 +142,7 @@ def save_state(value):
 def status():
     result = dict(release_check())
     result['current_version'] = current()
+    result['runtime_pins_sha256'] = RUNNING_PINS
     result['operation'] = json.loads((STATE / 'status.json').read_text()) if (STATE / 'status.json').exists() else {'status': 'idle', 'message': '', 'version': ''}
     return result
 
@@ -206,6 +210,29 @@ class UnsupportedUpgradeError(ValueError):
     """A valid release does not accept this installed source version."""
 
 
+class RuntimeChangedError(ValueError):
+    """A valid release does not accept the installed runtime pins."""
+
+
+def installed_pins():
+    """The pins of the installed helper; alpha.4 has none, so the kit's own apply."""
+    saved = HELPER / 'pins.json'
+    return saved if saved.exists() else Path(__file__).with_name('pins.json')
+
+
+def accepted_pins(manifest):
+    """Pin files of installations this release can upgrade.
+
+    runtime_pins_sha256 stays on the oldest accepted pins, because helpers up to
+    alpha.105 compare it with their own. Newer helpers also read the full list.
+    """
+    runtime = manifest.get('runtime', {})
+    listed = runtime.get('accepted_pins_sha256', []) if isinstance(runtime, dict) else None
+    if not isinstance(listed, list) or len(listed) > 64 or any(not isinstance(item, str) for item in listed):
+        raise ValueError('Invalid runtime compatibility list')
+    return {manifest.get('runtime_pins_sha256'), *listed}
+
+
 def validate_manifest(manifest, installed, target):
     if not isinstance(manifest, dict) or manifest.get('schema_version') != 1 or manifest.get('version') != target:
         raise ValueError('Invalid upgrade compatibility manifest')
@@ -219,8 +246,8 @@ def validate_manifest(manifest, installed, target):
         raise UnsupportedUpgradeError(f'Upgrade from {installed} to {target} is not supported by this release. No services were stopped. Supported source versions: {accepted}. Use a release that explicitly supports your installed version; do not use --resume to upgrade.')
     if version_key(target) <= version_key(installed) or version_key(target)[:2] != version_key(installed)[:2]:
         raise ValueError('Only newer releases in the same major/minor series are supported')
-    if manifest.get('runtime_pins_sha256') != host.digest(Path(__file__).with_name('pins.json')):
-        raise ValueError('Runtime dependencies changed; follow the release manual upgrade guide')
+    if host.digest(installed_pins()) not in accepted_pins(manifest):
+        raise RuntimeChangedError(f'Hakopod {target} does not support the installed runtime. No services were stopped. First run on the server: sudo sh installer.sh --update runtime')
 
 
 def check_upgrade(manifest, target):
@@ -242,17 +269,22 @@ def check_upgrade(manifest, target):
 def validate_installed_runtime():
     arch = {'aarch64':'arm64','x86_64':'amd64'}.get(os.uname().machine)
     if not arch: raise ValueError('Unsupported architecture')
-    pins = json.loads(Path(__file__).with_name('pins.json').read_text())
-    saved = Path('/opt/hakopod/maintenance/pins.json')
-    if saved.exists() and host.digest(saved) != host.digest(Path(__file__).with_name('pins.json')):
-        raise ValueError('Installed runtime pins differ; use a reviewed manual upgrade')
+    pins = json.loads(installed_pins().read_text())
     # alpha.4 predates the maintenance service but retained verified downloads.
-    paths = {'k3s':Path('/opt/hakopod/tools/k3s'),
-             'helm':Path('/var/lib/hakopod/downloads/helm-'+arch+'.tar.gz'),
-             'node':Path('/var/lib/hakopod/downloads/node-'+arch+'.tar.gz')}
-    for name,path in paths.items():
-        if not path.is_file() or host.digest(path) != pins[name][arch]['sha256']:
-            raise ValueError('Installed runtime/cache does not match supported pins; verify the host before upgrading')
+    if not (accepted_k3s(pins, arch) and all(cached_tool(name, pins, arch) for name in ('helm', 'node'))):
+        raise ValueError('Installed runtime/cache does not match supported pins; verify the host before upgrading')
+
+
+def accepted_k3s(pins, arch, binary=Path('/opt/hakopod/tools/k3s')):
+    accepted = {pins['k3s'][arch]['sha256'], *(item[arch] for item in pins['k3s'].get('also_accepted', []))}
+    return binary.is_file() and host.digest(binary) in accepted
+
+
+def cached_tool(name, pins, arch):
+    """The verified download of an installed tool: the installer names it without a version."""
+    for path in (DOWNLOADS / f'{name}-{pins[name]["version"]}-{arch}.tar.gz', DOWNLOADS / f'{name}-{arch}.tar.gz'):
+        if path.is_file() and not path.is_symlink() and host.digest(path) == pins[name][arch]['sha256']: return path
+    return None
 
 
 def command(args, **kwargs):
@@ -657,6 +689,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if self.command == 'GET' and self.path == '/status':
                 result = status()
+            elif self.command == 'GET' and self.path == '/health':
+                result = {'status': 'ok', 'runtime_pins_sha256': RUNNING_PINS}
             elif self.command == 'GET' and self.path == '/logs':
                 result = logs()
             elif self.command == 'GET' and self.path == '/cleanup/preview':
@@ -734,25 +768,31 @@ def serve():
         server.serve_forever()
 
 
+def write_helper(destination):
+    source = Path(__file__).resolve().parent
+    destination.mkdir(mode=0o755)
+    destination.chmod(0o755)
+    for item in list(source.glob('*.py')) + [source / 'pins.json']:
+        shutil.copyfile(item, destination / item.name)
+        os.chmod(destination / item.name, 0o644)
+    for module in ('storage','cert-manager','database-controllers'):
+        shutil.copytree(source.parent / 'deploy' / module, destination / 'modules' / module)
+
+
 def enable():
     if os.geteuid() != 0:
         raise ValueError('Maintenance setup requires root')
     config = json.loads(CONFIG.read_text())
     if config.get('deployment_mode', 'self-hosted') != 'self-hosted':
         raise ValueError('Maintenance is only for self-hosted installations')
-    destination = Path('/opt/hakopod/maintenance')
+    destination = HELPER
     source = Path(__file__).resolve().parent
     if destination.exists():
         # Do not replace a running privileged helper as part of an API upgrade.
-        # Helper/runtime upgrades require their own reviewed migration.
+        # A root shell does that with updates.py, which can also undo it.
         if (destination / 'maintenance.py').is_file(): return
         raise ValueError('Unexpected maintenance directory')
-    destination.mkdir(mode=0o755)
-    for item in list(source.glob('*.py')) + [source / 'pins.json']:
-        shutil.copyfile(item, destination / item.name)
-        os.chmod(destination / item.name, 0o644)
-    for module in ('storage','cert-manager','database-controllers'):
-        shutil.copytree(source.parent / 'deploy' / module, destination / 'modules' / module)
+    write_helper(destination)
     shutil.copyfile(source / 'hakopod-maintenance.service', '/etc/systemd/system/hakopod-maintenance.service')
     command(['systemctl', 'daemon-reload'])
     command(['systemctl', 'enable', '--now', 'hakopod-maintenance'])
@@ -765,6 +805,9 @@ if __name__ == '__main__':
     parser.add_argument('--upgrade', metavar='VERSION')
     parser.add_argument('--check-upgrade', metavar='VERSION')
     parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--update', metavar='COMPONENT')
+    parser.add_argument('--yes', action='store_true')
+    parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     if args.check_upgrade:
         try:
@@ -783,5 +826,10 @@ if __name__ == '__main__':
             upgrade(args.upgrade)
         except ValueError as error:
             raise SystemExit('Hakopod upgrade: ' + str(error)) from None
+        import updates
+        updates.after_upgrade()
+    elif args.update:
+        import updates
+        updates.cli(args.update, args.yes, args.dry_run)
     else:
         print(json.dumps(status()))

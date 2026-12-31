@@ -73,6 +73,26 @@ Its signatures bind the other artifacts, including SHA256SUMS. Checksums alone
 do not authenticate the publisher. Release workflow success establishes the
 checks recorded in the reports, including full native systemd/K3s installation, resume and service restart recovery. Host reboot, public DNS/ACME, restore drills and physical RDS remain outside those checks.
 
+## Runtime versions
+
+`installer/pins.json` holds the Node, Helm, K3s and PostgreSQL versions of a release, and
+`helper_revision`. An installation may only upgrade to a release that knows the
+`pins.json` it has now, so changing that file needs these steps:
+
+1. Increase `helper_revision` when existing servers should get a changed maintenance
+   helper but no pinned version changed.
+2. When K3s or PostgreSQL changes, keep the replaced version in `also_accepted` or
+   `postgres_also_accepted`. Removing one cuts off servers that still use it.
+3. Add the new SHA-256 of `installer/pins.json` to `accepted` in
+   `release/runtime-compatibility.json` and set `installerRuntimePins` in
+   `internal/api/installation.go`. Tests and the installer build fail until both match.
+4. Never remove an entry from `accepted` or change `baseline`. The helper of alpha.105 and
+   older knows only the `runtime_pins_sha256` field of `upgrade.json`, which holds the
+   baseline. Changing it would cut those servers off from every later release.
+
+New versions reach existing servers through [the update
+commands](../docs/installation-maintenance.md#update-the-runtime).
+
 ## Local builds
 
 The dedicated Linux installer is described in [installer/README.md](../installer/README.md). After the Go release build below, run `python3 release/build-installer.py` to build a separate local kit containing the actual dashboard runtime and installer inputs. Its output lives in `.local/installer-artifacts/<version>/`; no published download location is assumed. `python3 release/smoke-installer.py --arch arm64 --arch amd64` verifies the exact archives in disposable, memory-limited Linux containers. This verifies packaging/runtime, permissions and templates, not a full systemd/K3s host install. The original Go and dependency-lock SBOM scope below remains distinct.

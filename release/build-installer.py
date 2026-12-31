@@ -66,6 +66,14 @@ def git_source_state():
     dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--ignore-submodules=all'], cwd=ROOT, text=True).strip())
     return dict(source_revision=revision, source_dirty=dirty)
 
+def runtime_compatibility():
+    """The installed runtimes this release can upgrade; see release/README.md."""
+    listed = json.loads((ROOT / 'release/runtime-compatibility.json').read_text())
+    current = host.digest(ROOT / 'installer/pins.json')
+    if listed['baseline'] not in listed['accepted'] or current not in listed['accepted'] or len(listed['accepted']) > 64:
+        raise ValueError('Add the SHA-256 of installer/pins.json, ' + current + ', to "accepted" in release/runtime-compatibility.json')
+    return dict(runtime_pins_sha256=listed['baseline'], runtime=dict(accepted_pins_sha256=listed['accepted'], pins_sha256=current))
+
 def validate_static_stylesheets(dist):
     # Client and SSR compilation can disagree if a CSS generator scans build
     # outputs. Catch missing hashed stylesheets before packaging the runtime.
@@ -158,6 +166,7 @@ def main():
     parser.add_argument('--use-existing-dist', action='store_true', help='Development smoke only: package existing dist with explicitly unknown source freshness')
     args = parser.parse_args()
     managed_runtimes = runpy.run_path(str(ROOT / 'release/managed-runtime-availability.py'))['release_availability'](ROOT)
+    compatibility = runtime_compatibility()
     bootstrap.valid_version(args.version)
     if args.upgrade_from is None:
         args.upgrade_from = runpy.run_path(str(ROOT / 'release/upgrade-paths.py'))['sources'](args.version)
@@ -251,7 +260,7 @@ def main():
         scope='Dashboard actual runtime files/dependency inventory, installer inputs, and separately verified Go archives. OS and image packages are outside this inventory.')
     (destination / 'installer-provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
     (destination / 'upgrade.json').write_text(json.dumps(dict(schema_version=1, version=args.version,
-        from_versions=args.upgrade_from, runtime_pins_sha256=host.digest(ROOT / 'installer/pins.json'))) + '\n')
+        from_versions=args.upgrade_from, **compatibility)) + '\n')
     (destination / 'SHA256SUMS').write_text(''.join(host.digest(path) + '  ' + path.name + '\n'
         for path in sorted(destination.iterdir()) if path.is_file() and not path.name.startswith('.') and path.name != 'SHA256SUMS'))
     print(f'Packaged {count} actual SSR runtime packages; local installer artifacts: {destination}')

@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"github.com/hakopod/hakopod/internal/serverlogs"
 	"github.com/hakopod/hakopod/internal/store"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +90,42 @@ func (t maintenanceTestTransport) RoundTrip(r *http.Request) (*http.Response, er
 	req.URL.Host = strings.TrimPrefix(t.url, "http://")
 	return t.base.RoundTrip(req)
 }
+
+func TestInstallationStatusNamesTheRuntimeUpdate(t *testing.T) {
+	pins, err := os.ReadFile("../../installer/pins.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest := sha256.Sum256(pins); hex.EncodeToString(digest[:]) != installerRuntimePins {
+		t.Fatalf("installerRuntimePins must be %x", digest)
+	}
+	owner := store.Principal{Owner: true, Admin: true, Email: "owner@example.test", CredentialType: "browser", Permissions: []string{"admin"}}
+	for name, c := range map[string]struct {
+		helper, command string
+		code            int
+	}{
+		"helper of an older release": {`{"current_version":"1.0.0"}`, runtimeUpdateCommand, 200},
+		"older runtime":              {`{"current_version":"1.0.0","runtime_pins_sha256":"` + strings.Repeat("a", 64) + `"}`, runtimeUpdateCommand, 200},
+		"runtime of this release":    {`{"current_version":"1.0.0","runtime_pins_sha256":"` + installerRuntimePins + `"}`, "", 200},
+		"not an object":              {`null`, "", 503},
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(c.helper)) }))
+			defer remote.Close()
+			s := &Server{Auth: AuthConfig{DeploymentMode: "self-hosted"}, maintenanceHTTP: &http.Client{Transport: maintenanceTestTransport{remote.URL, http.DefaultTransport}}}
+			w := httptest.NewRecorder()
+			s.installationStatus(w, httptest.NewRequest("GET", "/", nil).WithContext(context.WithValue(context.Background(), principalKey{}, owner)))
+			var got struct {
+				Version string `json:"current_version"`
+				Command string `json:"runtime_update_command"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != c.code || got.Command != c.command || c.code == 200 && got.Version != "1.0.0" {
+				t.Fatal(w.Code, w.Body.String(), err)
+			}
+		})
+	}
+}
+
 func TestInstallationResponseBound(t *testing.T) {
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"data":"` + strings.Repeat("x", 513<<10) + `"}`))

@@ -228,6 +228,20 @@ cluster, waits for the generated directives, checks them with `haproxy -c` and
 restores the original ConfigMap. It refuses any other cluster context and
 preserves intervening operator edits instead of overwriting them during cleanup.
 
+### Stricter annotations
+
+Controller 3.2.20 and later check `haproxy.org/` annotations more strictly than the
+3.2.15 of earlier releases. This only matters for annotations that you add with a
+[Kubernetes patch](kubernetes-patches.md); the ones Hakopod writes are unaffected:
+
+- An invalid or oversized value is ignored, so the default applies.
+- An allow or deny list with an invalid entry denies access.
+- A value with `#`, a regular expression that does not compile, or an expression that
+  reads the controller's environment is refused.
+
+Look for warnings in the controller log after [updating
+HAProxy](installation-maintenance.md#update-the-runtime).
+
 ## Declared request body size
 
 In self-hosted installations, set `"max-content-length": "10485760"` for a

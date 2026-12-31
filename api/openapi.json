@@ -39515,6 +39515,9 @@
           },
           "operation": {
             "$ref": "#/components/schemas/InstallationOperation"
+          },
+          "runtime_update_command": {
+            "type": "string"
           }
         },
         "required": [

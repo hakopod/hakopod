@@ -261,8 +261,9 @@ has this image in K3s's `registries.yaml`. That first download counts towards a 
 
 After a start, K3s adds no network rules on a machine until its node has sent a new
 report. That can take more than 5 minutes; with a shorter report interval it takes up to
-about half a minute. A new installation, an upgrade with the bootstrap kit and the managed
-Actions setup set the shorter interval on the machine they run on.
+about half a minute. A new installation, an upgrade with the bootstrap kit, a [K3s
+update](installation-maintenance.md#update-the-runtime) and the managed Actions setup set
+the shorter interval on the machine they run on.
 
 Run this once on every other machine: a server that you upgraded from the dashboard, a
 worker you joined yourself, and a runner node prepared before alpha.103. It takes effect
