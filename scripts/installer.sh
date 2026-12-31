@@ -330,6 +330,10 @@ def main(argv=None):
         selected = version(unfinished.get('version'))
         print('An unfinished installation of Hakopod ' + selected + ' was found; continuing with that release.', flush=True)
     terminal = None
+    if web:
+        # Leave no downloads behind when the terminal closes or the process is stopped.
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(number, lambda received, _: sys.exit(128 + received))
     if not web and ((not args.upgrade and not args.config) or (not args.yes and not args.dry_run)):
         terminal = open_terminal()
     try:
@@ -355,6 +359,8 @@ def main(argv=None):
                     raise ValueError('Hakopod ' + selected + ' has no setup page. Finish its installation with: --resume --config /etc/hakopod/config.json')
                 print('Hakopod ' + selected + ' has no setup page, so the questions follow in this terminal.', flush=True)
                 web, terminal = False, open_terminal()
+                for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                    signal.signal(number, signal.default_int_handler if number == signal.SIGINT else signal.SIG_DFL)
             if web:
                 # Report a busy port or an existing installation before the large downloads.
                 checked = subprocess.run([*setup_page, '--check'], stdin=subprocess.DEVNULL, check=False)
@@ -392,10 +398,11 @@ def main(argv=None):
                     raise ValueError('Release checksum inventory is missing ' + name)
                 download(base + name, directory / name, 128 * MIB, hashes[name])
             if web:
-                # The setup page handles Ctrl+C and outlives this terminal. Keep its kit until it ends.
-                signal.signal(signal.SIGINT, signal.SIG_IGN)
-                signal.signal(signal.SIGHUP, signal.SIG_IGN)
-                return subprocess.run(setup_page, stdin=subprocess.DEVNULL, check=False).returncode
+                # The setup page replaces this process, so it alone owns the directory and removes it when
+                # the page has ended. It outlives this terminal.
+                sys.stdout.flush()
+                os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+                os.execvp('python3', [*setup_page, '--own-artifacts'])
             command = ['bash', str(directory / 'kit' / kit / 'scripts/install.sh'), '--artifact-dir', str(directory),
                        '--arch', arch, '--version', selected]
             if args.config:

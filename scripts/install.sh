@@ -424,11 +424,17 @@ fi
 python3 "$helper" complete
 # Rendered environment/Secret documents are no longer needed. Retain downloads for resume.
 rm -rf -- "$stage"
+printf '\nHakopod is running.\n'
+# The setup page shows the following lines as its next steps.
 step finish
-printf '\nHakopod is healthy. Dashboard: %s\n' "$cfg_dashboard_origin"
 if [ "$cfg_dashboard_mode" = ssh ]; then
-  printf 'Open an SSH tunnel: ssh -L %s:127.0.0.1:%s <your-ssh-user>@%s\n' "$cfg_dashboard_port" "$cfg_dashboard_port" "$cfg_supervisor_host"
+  # A private address does not work from outside its network.
+  ssh_host=$(python3 -c 'import ipaddress, sys
+try: print(sys.argv[1] if ipaddress.ip_address(sys.argv[1]).is_global else "<server-public-ip>")
+except ValueError: print(sys.argv[1])' "$cfg_supervisor_host")
+  printf 'Open an SSH tunnel from your computer: ssh -L %s:127.0.0.1:%s <your-ssh-user>@%s\n' "$cfg_dashboard_port" "$cfg_dashboard_port" "$ssh_host"
 fi
-printf 'Read the setup token privately with: sudo cat /etc/hakopod/secrets/setup-token\n'
-printf 'Enter that token in setup, then choose your own name, email and password. No account was created by the installer.\n'
-printf 'Retain /etc/hakopod/config.json, the artifact checksums and backups. See installer/README.md for resume and recovery.\n'
+printf 'Open the dashboard: %s\n' "$cfg_dashboard_origin"
+printf 'Show the setup token on this server: sudo cat /etc/hakopod/secrets/setup-token\n'
+printf 'Enter this token in the dashboard, then create your owner account with your own name, email and password.\n'
+[ "${HAKOPOD_INSTALL_STEPS:-}" = yes ] || printf 'Retain /etc/hakopod/config.json, the artifact checksums and backups. See installer/README.md for resume and recovery.\n'

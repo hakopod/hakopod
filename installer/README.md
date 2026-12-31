@@ -108,13 +108,16 @@ that is older than the setup page asks its questions in the terminal.
 * The page answers only on IP addresses, `localhost` and the server's own host name.
 * Database URLs and OAuth secrets go to private temporary files, and are removed from
   the log. Certificate and CA files are given as paths on the server, as in the terminal.
-* An installation continues when the browser or the SSH session closes. Ctrl+C stops
-  the page only before the installation starts. If you lose both the browser session
-  and the terminal, the installation still finishes; read the
-  setup token with `sudo cat /etc/hakopod/secrets/setup-token`.
+* An installation continues when the browser or the SSH session closes, and even when
+  the page itself stops. Ctrl+C stops the page only before the installation starts. If
+  you lose both the browser session and the terminal, wait until it has finished. Then
+  read the setup token with `sudo cat /etc/hakopod/secrets/setup-token` and enter it in the
+  dashboard.
 * After a failure the page can retry. After a restart, run the same command: it finds
   the unfinished installation, uses the same release and offers to continue it.
-* The page closes after 30 minutes without use, and 15 minutes after success.
+* The page closes after 30 minutes without use, and 15 minutes after success. To stop
+  a page that is still open, run `sudo pkill -f 'installer/web[.]py'`; it never stops an
+  installation that is running.
 * SSH-tunnel dashboards get port 3001 there, because the setup page itself uses 3000.
 
 ## Build and review local artifacts

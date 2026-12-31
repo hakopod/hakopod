@@ -7,7 +7,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 MODULE = runpy.run_path(str(Path(__file__).with_name('host-acceptance.py')))
 
@@ -113,6 +113,16 @@ class HostEvidenceTests(unittest.TestCase):
         MODULE['require_rejection'](result, 'requires an empty public schema', False)
         with self.assertRaises(RuntimeError):
             MODULE['require_rejection'](result, 'requires an empty public schema', True)
+
+    def test_failed_setup_page_is_stopped_so_that_it_can_clean_up(self):
+        page = Mock(**{'poll.return_value': None})
+        def popen(*_, stdout, **__):
+            stdout.write('https://192.0.2.10:3900/#code=' + 'a' * 32); stdout.flush()
+            return page
+        with patch.dict(MODULE['web_install'].__globals__, WORK=self.directory), patch('subprocess.Popen', popen), \
+                patch('urllib.request.urlopen', side_effect=OSError('refused')), self.assertRaisesRegex(OSError, 'refused'):
+            MODULE['web_install'](self.directory, self.directory, {'version': '0.1.0', 'node_ip': '192.0.2.10'}, 'amd64')
+        self.assertEqual([call[0] for call in page.method_calls if call[0] != 'poll'], ['terminate', 'wait'])
 
 
 if __name__ == '__main__':
