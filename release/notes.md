@@ -1,39 +1,37 @@
-Hakopod 0.1.0-alpha.103 reruns GitHub Actions jobs that a spot interruption stopped, shows what your runner VMs cost, and closes a gap in network isolation after a restart.
+Hakopod 0.1.0-alpha.104 closes the two gaps in network isolation that alpha.103 left open. Security fix; earlier releases are affected.
 
-- **Lost jobs run again.** When the cloud takes a spot VM back, Hakopod finds the job that ran on it and reruns it on a new VM. This no longer needs a webhook. If a job cannot be rerun, you get an alarm that names the repository, the run and the reason. Pool status shows what became of each interruption.
-- **Spending on runner VMs.** An application with runner pools on cloud VMs has a new Spending tab. It shows the estimated compute cost by hour, day or week for a period you choose, with spot and on-demand apart, and by pool, VM type and repository.
-- **Network isolation after a restart.** Security fix; earlier releases are affected. After a reboot or a restart, K3s could take more than 5 minutes to apply the network rules that keep applications, databases and runner jobs apart. A setting now shortens this to about half a minute, and a runner pod starts its job only once its rules are in force.
+- **Isolated from the first moment.** K3s adds the network rules of a pod only after it starts, so an application could reach blocked addresses for up to about a second. Services, jobs and invocations now start only once their rules are in force. Runner pods already waited; their check now also withstands a reload of the cluster DNS.
+- **Control ports of public servers are closed.** If a server has a public address, applications with internet access could connect to its Kubernetes API, kubelet, etcd and Flannel ports. The first three still required credentials. These ports are now blocked on every address of your servers that Hakopod knows.
 
 **After the upgrade:**
 
-- Give the GitHub credential of pools on spot VMs the permission **Actions: read and write**. Without it GitHub refuses the rerun, and you get the alarm instead.
-- For AWS on-demand prices, allow `pricing:GetProducts` for the capacity's role. This is optional.
-- New runner pods are protected as soon as the upgrade is done. The K3s setting takes effect the next time K3s starts, which the upgrade does not force.
-- If you upgrade from the dashboard, or have worker or runner nodes besides the server, add the K3s setting there yourself. "Network rules after a restart" in docs/cockpit.md has the command.
+- Deploy each application once more, so that its pods start with the wait. The control ports are closed for running applications within a minute, without a deployment.
+- Each node downloads a small `busybox` image from Docker Hub once. If a node cannot reach Docker Hub, set up a mirror first. See "Helper image" in docs/cockpit.md.
+- If you have not yet set the K3s report interval from alpha.103 on every machine, do that too. See "Network rules after a restart" in docs/cockpit.md.
 
 **Good to know:**
 
-- Spending is counted from this upgrade on. It is an estimate of compute time, without disks, traffic, taxes or discounts, and has not been compared with a real cloud bill. Prices of Google Cloud VMs are not known yet and are shown that way.
-- A rerun repeats the lost job and the jobs that GitHub cancelled because of it. If a repeated deploy could do harm, put it on a pool with `spot_retries = 0`. See docs/managed-actions.md.
-- An ordinary service can still reach blocked addresses for up to about a second after each start, because K3s adds its rules only then. If the server's own node address is public, pods with internet access can also connect to its Kubernetes API and kubelet ports, which still require credentials. See docs/threat-model.md.
-- We tested the reruns against a simulated GitHub, and prices against simulated clouds plus Azure's public price list. We have not yet seen a real interruption followed by a rerun, nor this alarm in a live email or Slack account.
+- Every start takes about 2 to 3 seconds longer, including cold starts of services that scale to zero. If you gave pods access to the Kubernetes API with a policy of your own, it is about 20 seconds.
+- Sandbox sessions with `egress_proxy` can still reach blocked addresses for about their first second. Pods that run databases and platform helpers do not wait either.
+- A worker's public address is covered only if Kubernetes lists it. Set `node-external-ip` on such a worker. See docs/threat-model.md.
+- Kubernetes patches cannot change the new `wait-for-isolation` container.
 
-This release has two database migrations, which the upgrade runs for you. Hakopod Cloud does not have these changes yet. If you upgrade from alpha.97 or older, deploy each existing model once more, so it gets the memory fix from alpha.98.
+This release has no database migrations. Hakopod Cloud does not have these changes yet. If you upgrade from alpha.97 or older, deploy each existing model once more, so it gets the memory fix from alpha.98.
 
 Install this prerelease:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.103/installer.sh -o installer.sh &&
-sudo sh installer.sh --version 0.1.0-alpha.103
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.104/installer.sh -o installer.sh &&
+sudo sh installer.sh --version 0.1.0-alpha.104
 ```
 
-Upgrade an alpha.101 or alpha.102 installation:
+Upgrade an alpha.102 or alpha.103 installation:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.103/installer.sh -o installer.sh &&
-sudo sh installer.sh --upgrade --version 0.1.0-alpha.103
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.104/installer.sh -o installer.sh &&
+sudo sh installer.sh --upgrade --version 0.1.0-alpha.104
 ```
 
 Older installations need a supported intermediate release. The upgrade backs up PostgreSQL and configuration before it restarts the management API and dashboard. Keep these backups. Replacing binaries does not reverse database migrations.
