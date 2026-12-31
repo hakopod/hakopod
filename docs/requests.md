@@ -55,9 +55,12 @@ installation administration.
 - PostgreSQL retains at most 24 hours and the newest 100,000 records across the
   installation. High traffic can shorten that window. This is a debugging tool,
   not a compliance archive or a billing-grade request counter.
-- Collection runs every five seconds, reads at most eight ingress pods, 20,000
-  retained log lines / 4 MiB per pod, and writes at most 5,000 records per cycle.
-  Work uses a 30-second deadline and one collector lock per database.
+- Collection runs every five seconds and reads at most eight ingress pods, in parts
+  of at most 5,000 records and 4 MiB per pod. When a part ends at such a limit, the
+  next one continues where it stopped, up to six parts at once and then every five
+  seconds. The pod that is furthest behind goes first. More requests than this for
+  a longer time can be lost when Kubernetes rotates the log. Work uses a 30-second
+  deadline and one collector lock per database.
 - Source cursors and records commit together. Reads overlap by two seconds and
   stable IDs suppress duplicates. New sources initially read the last minute;
   there is no historical backfill.
@@ -65,12 +68,11 @@ installation administration.
   they are stored: bytes that are not UTF-8 and control characters are shown
   percent encoded, and a method over 24 bytes, a host over 255 bytes or a path
   over 2,048 bytes is cut and ends with "…". HAProxy itself cuts a record at 8,192
-  bytes. A request with a longer path is still listed, without its TLS version
-  and client network.
+  bytes. A request with a longer path is still listed; its TLS version and client
+  network can be missing.
 - A log line or record that cannot be used is skipped and counted as a gap. The
-  records around it are still stored and collection continues after it. When one
-  read reaches the 4 MiB limit, the next one continues where it stopped; more
-  than 4 MiB within one second loses the rest of that second.
+  records around it are still stored and collection continues after it. More than
+  4 MiB within one second loses the rest of that second.
 - Kubernetes log rotation, pod replacement, controller downtime and bursts above
   these limits can cause gaps. Detected unavailable/malformed/truncated reads are
   reported; gaps are not a count of lost HTTP requests. Not every rotation loss

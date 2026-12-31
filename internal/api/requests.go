@@ -70,6 +70,10 @@ func (s *Server) requestRouting(w http.ResponseWriter, r *http.Request) {
 	}
 	write(w, 200, result)
 }
+
+// requestRounds bounds the work of one collection: 5,000 records each.
+const requestRounds = 6
+
 func (s *Server) RunRequests(ctx context.Context) {
 	if s.Store == nil || s.Cluster == nil {
 		return
@@ -109,35 +113,41 @@ func (s *Server) collectRequests(parent context.Context) {
 		s.Store.SaveRequests(ctx, nil, nil, "unavailable", err.Error(), 0)
 		return
 	}
-	cursors, err := s.Store.RequestCursors(ctx)
-	if err != nil {
-		return
-	}
-	batch, err := s.Cluster.CollectRequests(ctx, cursors)
-	if err != nil {
-		s.Store.SaveRequests(ctx, nil, nil, "unavailable", "Ingress logs could not be read. Check the controller and Kubernetes log permissions.", 0)
-		return
-	}
 	bindings, truncated, err := s.requestBindings(ctx)
 	if err != nil {
 		return
 	}
-	if truncated {
-		batch.Gaps++
-	}
-	for i := range batch.Entries {
-		e := &batch.Entries[i]
-		if b, ok := bindings[e.Backend]; ok {
-			e.ApplicationID, e.Application, e.Project, e.Environment, e.Service = b.ApplicationID, b.Application, b.Project, b.Environment, b.Service
+	// A backlog is read at once, up to a limit, instead of one part per tick.
+	for range requestRounds {
+		cursors, err := s.Store.RequestCursors(ctx)
+		if err != nil {
+			return
 		}
-		e.Host = strings.ToLower(e.Host)
-	}
-	if batch.Gaps > 0 {
-		state = "limited"
-		message = store.RequestsIncomplete
-	}
-	if err = s.Store.SaveRequests(ctx, batch.Entries, batch.Cursors, state, message, batch.Gaps); err != nil {
-		slog.Warn("request collection could not persist batch")
+		batch, err := s.Cluster.CollectRequests(ctx, cursors)
+		if err != nil {
+			s.Store.SaveRequests(ctx, nil, nil, "unavailable", "Ingress logs could not be read. Check the controller and Kubernetes log permissions.", 0)
+			return
+		}
+		if truncated {
+			batch.Gaps++
+		}
+		for i := range batch.Entries {
+			e := &batch.Entries[i]
+			if b, ok := bindings[e.Backend]; ok {
+				e.ApplicationID, e.Application, e.Project, e.Environment, e.Service = b.ApplicationID, b.Application, b.Project, b.Environment, b.Service
+			}
+			e.Host = strings.ToLower(e.Host)
+		}
+		if batch.Gaps > 0 {
+			state, message = "limited", store.RequestsIncomplete
+		}
+		if err = s.Store.SaveRequests(ctx, batch.Entries, batch.Cursors, state, message, batch.Gaps); err != nil {
+			slog.Warn("request collection could not persist batch")
+			return
+		}
+		if !batch.More {
+			return
+		}
 	}
 }
 
