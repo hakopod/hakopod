@@ -27,7 +27,7 @@ export const allowed = [
   /^external-databases(?:\/[a-f0-9]{32}(?:\/(?:connections|trust|connection-plan|connect))?)?$/,
   /^external-database-operations\/[a-f0-9]{32}$/,
   /^databases(?:\/[a-f0-9]{32}(?:\/(?:operations|connections|trust|metrics|failures|query|query-capabilities|credentials|resize-plan|resize-retry-plan|resize-retry|resize|restore-plan|connection-plan|connect|inspect|switchover-plan|switchover|switchover-retry|application-provisioning-plan|application-provision|migration-lock-recovery-plan|migration-lock-recover|public-endpoint-capabilities|public-endpoint-plan|public-endpoints(?:\/[a-f0-9]{32})?))?)?$/,
-  /^models(?:\/(?:catalog|plan|[a-f0-9]{32}(?:\/(?:plan|deploy|retry|connections|connection-plan|connect|keys(?:\/[a-f0-9]{32})?))?))?$/,
+  /^models(?:\/(?:catalog|plan|hugging-face(?:\/token)?|[a-f0-9]{32}(?:\/(?:plan|deploy|retry|connections|connection-plan|connect|keys(?:\/[a-f0-9]{32})?))?))?$/,
   /^model-gateway(?:\/(?:plan|deploy))?$/,
   /^database-operations\/[a-f0-9]{32}$/,
   /^database-(?:application-provisioning|migration-lock-recovery)-operations\/[a-f0-9]{32}$/,
@@ -147,6 +147,9 @@ export function proxyTimeoutMilliseconds(path: string, method: string) {
   if (/^migrations(?:\/projects)?$/.test(path) && method === 'POST') return 90000
   if (/^databases\/[a-f0-9]{32}\/migration-lock-recovery-plan$/.test(path) && method === 'POST')
     return 45000
+  // Reading a model on Hugging Face takes several requests; the API stops after 60 seconds.
+  if (/^models\/(?:plan|hugging-face(?:\/token)?|[a-f0-9]{32}\/retry)$/.test(path)) return 75000
+  if (path === 'models' && method === 'POST') return 75000
   return 30000
 }
 

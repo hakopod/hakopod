@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
 import {
@@ -10,6 +10,7 @@ import {
   fitLabels,
   formatBytes,
   formatTokens,
+  fromHuggingFace,
   gatewayProject,
   modelNamePattern,
   parallelChoice,
@@ -17,8 +18,10 @@ import {
   parallelLabel,
   planBlocker,
   quantFit,
+  useHuggingFaceModel,
   useModelCatalog,
   useReviewedPlan,
+  type HuggingFaceModel,
   type ModelCatalog,
   type ModelCatalogEntry,
   type ModelCatalogQuant,
@@ -28,7 +31,7 @@ import {
 import { useProjects } from '../lib/projects'
 import { useScope } from '../lib/scope'
 import { FormError, FormPage, FormSection } from './form-page'
-import { FitBadge, LicenseLink, ModelPageState } from './model-parts'
+import { FitBadge, LicenseLink, ModelPageState, ModelScopeFields } from './model-parts'
 import { ModelPlanReview } from './model-review'
 import { ReviewNotice } from './operation-review'
 import { ResourceEmpty, ResourceError } from './resource-card'
@@ -42,12 +45,23 @@ export type DeploySearch = {
   environment: string
   model?: string
   quant?: string
+  revision?: string
+  commit?: string
 }
 
 export function ModelDeploy({ initial }: { initial: DeploySearch }) {
   const catalog = useModelCatalog()
   const { identity } = useScope()
-  if (catalog.isPending)
+  const hub = fromHuggingFace(initial.model)
+  const scoped = Boolean(initial.project && initial.environment)
+  const source = useHuggingFaceModel(initial, hub && scoped)
+  const lookup = {
+    project: initial.project,
+    environment: initial.environment,
+    model: initial.model,
+    revision: initial.revision,
+  }
+  if (catalog.isPending || (hub && scoped && source.isPending))
     return (
       <ModelPageState title="Deploy model">
         <Loading />
@@ -73,10 +87,49 @@ export function ModelDeploy({ initial }: { initial: DeploySearch }) {
         />
       </ModelPageState>
     )
-  return <DeployForm catalog={catalog.data} initial={initial} />
+  if (!hub) return <DeployForm catalog={catalog.data} initial={initial} />
+  if (!source.data?.entry)
+    return (
+      <ModelPageState title="Deploy model">
+        {source.error && (
+          <ResourceError
+            error={source.error}
+            retry={() => void source.refetch()}
+            subject="the model on Hugging Face"
+          />
+        )}
+        <ResourceEmpty
+          icon="search"
+          title="Look up the model first"
+          description="The lookup shows what the model offers and what can run here."
+          action={
+            <Button asChild variant="primary">
+              <Link to="/models/hugging-face" search={lookup}>
+                Look up on Hugging Face
+              </Link>
+            </Button>
+          }
+        />
+      </ModelPageState>
+    )
+  return (
+    <DeployForm
+      catalog={{ ...catalog.data, items: [source.data.entry, ...catalog.data.items] }}
+      source={source.data}
+      initial={{ ...initial, model: source.data.entry.id }}
+    />
+  )
 }
 
-function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: DeploySearch }) {
+function DeployForm({
+  catalog,
+  source,
+  initial,
+}: {
+  catalog: ModelCatalog
+  source?: HuggingFaceModel
+  initial: DeploySearch
+}) {
   const { identity } = useScope()
   const projects = useProjects()
   const navigate = useNavigate()
@@ -94,6 +147,7 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
       '',
     context: first?.default_context,
     accelerator: 'auto',
+    ...(source ? { revision: source.revision, commit: source.commit } : {}),
   })
   const flow = useReviewedPlan<ModelRequest, ModelPlan, { id: string }>({
     plan: (body) => unwrap(client.POST('/models/plan', { body })),
@@ -146,6 +200,8 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
       quant: next?.default_quant || '',
       context: next?.default_context,
       parallel_requests: undefined,
+      revision: source && id === source.entry?.id ? source.revision : undefined,
+      commit: source && id === source.entry?.id ? source.commit : undefined,
       name:
         !request.name || request.name === defaultModelName(request.catalog_id)
           ? defaultModelName(id)
@@ -225,7 +281,7 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
                       { value: '', label: 'Choose a model' },
                       ...catalog.items.map((item) => ({
                         value: item.id,
-                        label: `${item.name} · ${item.kind === 'chat' ? 'Chat' : 'Embedding'}`,
+                        label: `${item.name} · ${item.kind === 'chat' ? 'Chat' : 'Embedding'}${fromHuggingFace(item.id) ? ' · Hugging Face' : ''}`,
                       })),
                     ]}
                   />
@@ -274,49 +330,16 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
                   letter.
                 </span>
               </label>
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <label>
-                  Project
-                  <SelectField
-                    label="Project"
-                    required
-                    value={project ? request.project : ''}
-                    disabled={flow.busy}
-                    onValueChange={(value) =>
-                      change({
-                        project: value,
-                        environment:
-                          allowed.find((item) => item.name === value)?.environments[0]?.name || '',
-                        node: undefined,
-                      })
-                    }
-                    options={[
-                      { value: '', label: 'Choose a project' },
-                      ...allowed.map((item) => ({
-                        value: item.name,
-                        label: item.display_name || item.name,
-                      })),
-                    ]}
-                  />
-                </label>
-                <label>
-                  Environment
-                  <SelectField
-                    label="Environment"
-                    required
-                    value={environment ? request.environment : ''}
-                    disabled={flow.busy || !project}
-                    onValueChange={(value) => change({ environment: value, node: undefined })}
-                    options={[
-                      { value: '', label: 'Choose an environment' },
-                      ...(project?.environments || []).map((item) => ({
-                        value: item.name,
-                        label: item.name,
-                      })),
-                    ]}
-                  />
-                </label>
-              </div>
+              <ModelScopeFields
+                projects={allowed}
+                project={request.project}
+                environment={request.environment}
+                disabled={flow.busy}
+                onChange={(next) =>
+                  // Servers are listed for one environment.
+                  change({ ...next, node: undefined })
+                }
+              />
             </FormSection>
             <FormSection title="Runtime">
               <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
@@ -434,13 +457,23 @@ function DeployForm({ catalog, initial }: { catalog: ModelCatalog; initial: Depl
             <Button
               disabled={flow.busy}
               onClick={() =>
-                void navigate({
-                  to: '/models/catalog',
-                  search: { project: initial.project, environment: initial.environment },
-                })
+                void (source
+                  ? navigate({
+                      to: '/models/hugging-face',
+                      search: {
+                        project: initial.project,
+                        environment: initial.environment,
+                        model: source.repository,
+                        revision: initial.revision,
+                      },
+                    })
+                  : navigate({
+                      to: '/models/catalog',
+                      search: { project: initial.project, environment: initial.environment },
+                    }))
               }
             >
-              Cancel
+              {source ? 'Back to versions' : 'Cancel'}
             </Button>
           )}
           <Button

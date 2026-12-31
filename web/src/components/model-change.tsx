@@ -5,6 +5,7 @@ import { client, unwrap } from '../lib/client'
 import {
   canManageModels,
   formatTokens,
+  hubContexts,
   parallelChoice,
   parallelChoices,
   parallelLabel,
@@ -108,9 +109,9 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
     context: suggested.context,
     parallel_requests: suggested.parallel_requests || settings.parallel_requests,
   }
-  const contexts = [...new Set([...(entry?.contexts || []), model.selection.context])].sort(
-    (a, b) => a - b,
-  )
+  const source = model.selection.hugging_face
+  const offered = source ? hubContexts(source.context_length) : entry?.contexts || []
+  const contexts = [...new Set([...offered, model.selection.context])].sort((a, b) => a - b)
   const unchanged =
     !stopped &&
     settings.context === model.selection.context &&
@@ -165,7 +166,7 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
                 <SelectField
                   label="Context length"
                   value={String(settings.context)}
-                  disabled={flow.busy || catalog.isPending}
+                  disabled={flow.busy || (!source && catalog.isPending)}
                   onValueChange={(value) =>
                     setSettings((current) => ({ ...current, context: Number(value) }))
                   }
@@ -204,7 +205,7 @@ function ChangeForm({ model, title }: { model: Model; title: string }) {
                 </span>
               </label>
             )}
-            {catalog.error && !catalog.data && (
+            {!source && catalog.error && !catalog.data && (
               <ResourceError
                 error={catalog.error}
                 retry={() => void catalog.refetch()}

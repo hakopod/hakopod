@@ -25,6 +25,18 @@ test('only database restore planning receives the 90-second proxy budget', () =>
   assert.equal(proxyTimeoutMilliseconds('applications/app/logs', 'GET'), 5 * 60 * 1000)
 })
 
+test('requests that read Hugging Face outlast the 60 seconds the API allows them', () => {
+  for (const [path, method] of [
+    ['models/hugging-face', 'GET'],
+    ['models/hugging-face/token', 'PUT'],
+    ['models/plan', 'POST'],
+    ['models', 'POST'],
+    [`models/${'a'.repeat(32)}/retry`, 'POST'],
+  ])
+    assert.equal(proxyTimeoutMilliseconds(path, method), 75000, path)
+  assert.equal(proxyTimeoutMilliseconds('models', 'GET'), 30000)
+})
+
 test('database restore planning preserves browser request cancellation', async (t) => {
   const path = `databases/${'a'.repeat(32)}/restore-plan`
   const controller = new AbortController()
@@ -989,6 +1001,8 @@ test('model routes are allowed exactly, with ids that cannot escape their path',
     'models',
     'models/catalog',
     'models/plan',
+    'models/hugging-face',
+    'models/hugging-face/token',
     `models/${id}`,
     ...['plan', 'deploy', 'retry', 'connections', 'connection-plan', 'connect', 'keys'].map(
       (action) => `models/${id}/${action}`,
@@ -1003,6 +1017,8 @@ test('model routes are allowed exactly, with ids that cannot escape their path',
     'models/',
     'models/other',
     'models/catalog/extra',
+    'models/hugging-face/tokens',
+    'models/hugging-face/owner/name',
     `models/${id}/keys/not-a-key`,
     `models/${id}/keys/${id}/value`,
     `models/${id}/logs`,

@@ -20,6 +20,8 @@ import {
   downloadPercent,
   filterCatalog,
   formatBytes,
+  hubContexts,
+  hubPage,
   modelNameVariables,
   modelPollInterval,
   planBlocker,
@@ -29,6 +31,7 @@ import {
   type ModelCatalogEntry,
   type ModelConnection,
   type ModelFit,
+  type HuggingFaceModel,
   type ModelPlan,
 } from '../lib/models'
 import { ScopeContext } from '../lib/scope'
@@ -39,6 +42,7 @@ import { ModelConnect } from './model-connect'
 import { DeleteModelFields } from './model-delete'
 import { SelectedFit } from './model-deploy'
 import { ModelAttention, ModelEndpoint } from './model-detail'
+import { HubResult, HuggingFaceToken } from './model-hugging-face'
 import { GatewayExposure } from './model-gateway'
 import { ModelKeyRows, NewModelKey } from './model-keys'
 import { ModelCard } from './model-list'
@@ -577,4 +581,154 @@ test('Personal Agents offer running chat models and disable a short context', ()
       { value: 'large', label: 'large · 32,768 tokens', disabled: false },
     ],
   )
+})
+
+const hubCommit = '4f1c0b7a9d3e2c5f6a8b1d0e7c9f3a2b5d4e6f80'
+const hubFile = 'e'.repeat(64)
+const fromHub = (patch: object = {}) => {
+  const value = plan()
+  value.request = { ...value.request, catalog_id: 'hf.co/maker/Notes-8B-GGUF', commit: hubCommit }
+  value.selection = {
+    ...value.selection,
+    catalog_id: 'hf.co/maker/Notes-8B-GGUF',
+    digest: hubFile,
+    hugging_face: {
+      repository: 'maker/Notes-8B-GGUF',
+      revision: 'main',
+      commit: hubCommit,
+      files: [{ path: 'Notes-8B-Q8_0.gguf', bytes: 8 * gib, sha256: hubFile }],
+      architecture: 'llama',
+      kind: 'chat',
+      parameters: 8e9,
+      context_length: 40960,
+      bytes_per_token: 1000,
+      chat_template: true,
+      license: '',
+      gated: 'manual',
+      ...patch,
+    },
+  } as ModelPlan['selection']
+  return value
+}
+
+test('the review of a Hugging Face model names its publisher, license, access and exact files', () => {
+  const html = review(fromHub())
+  for (const text of [
+    /<dt>Publisher<\/dt><dd>maker/,
+    /<dt>License<\/dt><dd>Not stated/,
+    /<dt>Access<\/dt><dd>Gated\. The publisher approves each request\./,
+    new RegExp(`${hubCommit}<\/code> from main`),
+    /Notes-8B-Q8_0\.gguf[\s\S]*8\.0 GiB/,
+    new RegExp(hubFile),
+    /href="https:\/\/huggingface\.co\/maker\/Notes-8B-GGUF"/,
+  ])
+    assert.match(html, text)
+  assert.equal(review(plan()).includes('Publisher'), false, 'catalog models have no such section')
+})
+
+test('a repository without GGUF offers conversions with their publisher and deploys nothing', () => {
+  const found: HuggingFaceModel = {
+    repository: 'maker/Notes-8B',
+    publisher: 'maker',
+    revision: 'main',
+    commit: hubCommit,
+    license: 'mit',
+    gated: 'no',
+    private: false,
+    token_used: false,
+    token_saved: false,
+    downloads: 10,
+    base_models: [],
+    unlisted_files: 0,
+    inventory_available: true,
+    chat_template: false,
+    problem: { code: 'hugging_face_no_gguf', message: 'maker/Notes-8B has no GGUF file.' },
+    conversions: [
+      { repository: 'other/Notes-8B-GGUF', publisher: 'other', downloads: 1200, gated: true },
+    ],
+  }
+  const result = (value: HuggingFaceModel) =>
+    render(
+      <HubResult
+        model={value}
+        scope={{ project: 'shop', environment: 'staging' }}
+        onLookup={() => {}}
+      />,
+    )
+  const html = result(found)
+  assert.match(html, /has no GGUF file\./)
+  assert.match(html, /Published by other[\s\S]*1,200 downloads[\s\S]*Gated/)
+  assert.match(html, /aria-label="Look up other\/Notes-8B-GGUF"/)
+  assert.equal(/Deploy|base model/.test(html), false)
+  assert.match(result({ ...found, conversions: [] }), /lists no GGUF conversion/)
+
+  const link = result({
+    ...found,
+    problem: undefined,
+    selected_quant: 'Q4_K_M',
+    entry: {
+      id: 'hf.co/maker/Notes-8B',
+      name: 'Notes-8B',
+      kind: 'chat',
+      parameters: '8B',
+      context_length: 40960,
+      quants: [{ name: 'Q4_K_M', download_bytes: 5 * gib, fit: fit() }],
+    } as unknown as ModelCatalogEntry,
+  })
+  assert.match(link, /Suggested/)
+  assert.match(link, new RegExp(`href="[^"]*quant=Q4_K_M[^"]*commit=${hubCommit}`))
+  assert.match(link, /no chat template/)
+})
+
+test('the token field stays closed until it is needed and never shows a value', () => {
+  const token = (needed: boolean) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HuggingFaceToken project="shop" environment="staging" needed={needed} onSaved={() => {}} />
+      </QueryClientProvider>,
+    )
+  assert.equal(/<details[^>]* open/.test(token(false)), false)
+  assert.match(token(true), /<details[^>]* open/)
+  assert.match(token(true), /<input[^>]*type="password"[^>]*value=""/)
+  assert.match(token(false), /\(optional\)/)
+})
+
+test('Hugging Face names become safe model names, links and context choices', () => {
+  assert.equal(defaultModelName('hf.co/maker/Llama_3.2-1B-Instruct-GGUF'), 'llama-3-2-1b-instruct')
+  assert.equal(defaultModelName('hf.co/maker/7-GGUF'), '')
+  for (const typed of [
+    'maker/Tiny',
+    'hf.co/maker/Tiny:Q4',
+    'https://huggingface.co/maker/Tiny/tree/main',
+  ])
+    assert.equal(hubPage(typed), 'https://huggingface.co/maker/Tiny')
+  for (const typed of ['javascript:alert(1)', 'https://example.test/', ''])
+    assert.equal(hubPage(typed), 'https://huggingface.co')
+  assert.match(hubPage('https://example.test/maker/Tiny'), /^https:\/\/huggingface\.co(\/|$)/)
+  assert.deepEqual(hubContexts(10000), [2048, 4096, 8192])
+  assert.deepEqual(hubContexts(512), [512])
+})
+
+test('a suggested catalog model drops the revision and commit of the Hugging Face one', () => {
+  const next = applySuggestion(fromHub().request, { catalog_id: 'qwen3-0.6b', message: '' })
+  assert.equal(next.commit, undefined)
+  assert.equal(next.revision, undefined)
+  assert.equal(applySuggestion(fromHub().request, { quant: 'Q4', message: '' }).commit, hubCommit)
+})
+
+test('a Hugging Face model says what changed and where a missing token goes', () => {
+  const attention = (patch: Partial<Model>) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ModelAttention
+          model={model({ status: 'error', selection: fromHub().selection, ...patch })}
+          canManage
+        />
+      </QueryClientProvider>,
+    )
+  const moved = attention({ error_code: 'upstream_changed', upstream_digest: 'f'.repeat(64) })
+  assert.match(moved, /SHA-256 on Hugging Face now/)
+  assert.match(moved, /do not approve it\./)
+  assert.equal(moved.includes('update Hakopod instead'), false)
+  assert.match(attention({ error_code: 'access_denied' }), /href="[^"]*hugging-face[^"]*token=true/)
 })

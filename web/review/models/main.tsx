@@ -146,6 +146,115 @@ const catalog: Schemas['ModelCatalog'] = {
     }),
   ],
 }
+// Repositories the synthetic Hugging Face knows, by the name typed in the lookup.
+const commit = '4f1c0b7a9d3e2c5f6a8b1d0e7c9f3a2b5d4e6f80'
+const hubVersions = (many = false) => [
+  quant('Q3_K_M', 3.74, fits({ required_memory_bytes: 5.4 * gib })),
+  quant('Q4_K_M', 4.68, fits()),
+  quant('Q5_K_M', 5.45, fits({ required_memory_bytes: 7.9 * gib })),
+  quant('Q8_0', 8.11, unknown()),
+  quant('F16', 15.26, misfit()),
+  ...(many ? [quant('UD-Q4_K_XL', 4.75, fits())] : []),
+]
+const hubModel = (
+  repository: string,
+  patch: Partial<Schemas['HuggingFaceModel']> = {},
+): Schemas['HuggingFaceModel'] => ({
+  repository,
+  publisher: repository.split('/')[0],
+  revision: 'main',
+  commit,
+  license: 'apache-2.0',
+  gated: 'no',
+  private: false,
+  token_used: false,
+  token_saved: hubToken.saved,
+  downloads: 48210,
+  base_models: [],
+  unlisted_files: 0,
+  inventory_available: inventory,
+  selected_quant: 'Q4_K_M',
+  architecture: 'qwen3',
+  chat_template: true,
+  entry: entry({
+    id: `hf.co/${repository}`,
+    name: repository.split('/')[1],
+    description: 'From Hugging Face.',
+    license: patch.license === '' ? 'Not stated' : patch.license || 'apache-2.0',
+    license_url: `https://huggingface.co/${repository}`,
+    contexts: [2048, 4096, 8192, 16384, 32768],
+    default_quant: 'Q4_K_M',
+    quants: hubVersions(),
+  }),
+  conversions: [],
+  ...patch,
+})
+let hubToken: Schemas['HuggingFaceToken'] =
+  scenario === 'token' ? { saved: true, updated_at: ago(86400 * 3) } : { saved: false }
+function hubAnswer(name: string) {
+  switch (name) {
+    case 'example/Notes-8B-GGUF':
+      return { data: hubModel(name, { unlisted_files: 2 }) }
+    case 'example/Notes-8B':
+      return {
+        data: hubModel(name, {
+          entry: undefined,
+          selected_quant: undefined,
+          chat_template: false,
+          problem: {
+            code: 'hugging_face_no_gguf',
+            message:
+              'example/Notes-8B has no GGUF files, and the model engine runs only GGUF. Choose a GGUF conversion of it.',
+          },
+          conversions: [
+            {
+              repository: 'example/Notes-8B-GGUF',
+              publisher: 'example',
+              downloads: 48210,
+              gated: false,
+            },
+            {
+              repository: 'community-conversions/Notes-8B-Instruct-imatrix-GGUF',
+              publisher: 'community-conversions',
+              downloads: 1201,
+              gated: true,
+            },
+          ],
+        }),
+      }
+    case 'example/Speech-1B-GGUF':
+      return {
+        data: hubModel(name, {
+          entry: undefined,
+          selected_quant: undefined,
+          problem: {
+            code: 'hugging_face_unsupported',
+            message:
+              'example/Speech-1B-GGUF Q4_K_M cannot run here: the model engine does not support the architecture whisper.',
+          },
+        }),
+      }
+    case 'example/Gated-8B-GGUF':
+      return hubToken.saved
+        ? {
+            data: hubModel(name, {
+              gated: 'manual',
+              token_used: true,
+              license: 'example-community',
+            }),
+          }
+        : failure(
+            'example/Gated-8B-GGUF is gated. Accept its terms on huggingface.co, then save a token of that account here.',
+            'hugging_face_token_required',
+            409,
+          )
+  }
+  return failure(
+    `Hugging Face shows no public model named ${name}. Check the name. If the model is private, a token that can read it is needed.`,
+    'hugging_face_not_found',
+    404,
+  )
+}
 const selection = (patch: Partial<Schemas['ModelSelection']> = {}): Schemas['ModelSelection'] => ({
   catalog_id: 'qwen3-8b',
   quant: 'Q4',
@@ -231,6 +340,68 @@ const models: Schemas['Model'][] =
           published: false,
         }),
       ]
+const hubSource = (
+  repository: string,
+  file: string,
+  patch: Partial<Schemas['HuggingFaceSource']> = {},
+): Schemas['HuggingFaceSource'] => ({
+  repository,
+  revision: 'main',
+  commit,
+  files: [{ path: file, bytes: 4.68 * gib, sha256: movedDigest }],
+  architecture: 'qwen3',
+  kind: 'chat',
+  parameters: 8_190_000_000,
+  context_length: 40960,
+  bytes_per_token: 147456,
+  chat_template: true,
+  license: 'apache-2.0',
+  ...patch,
+})
+if (scenario === 'hugging-face') {
+  const source = selection({
+    catalog_id: 'hf.co/example/Notes-8B-GGUF',
+    quant: 'Q4_K_M',
+    digest: movedDigest,
+    hugging_face: hubSource('example/Notes-8B-GGUF', 'Notes-8B-Q4_K_M.gguf'),
+  })
+  models.splice(
+    0,
+    models.length,
+    model('a', { name: 'notes-8b', selection: source }),
+    model('b', {
+      name: 'notes-changed',
+      status: 'error',
+      weights_cached: false,
+      published: false,
+      error_code: 'upstream_changed',
+      upstream_digest: digest,
+      message: 'The files on Hugging Face changed after this version was approved.',
+      next_step:
+        'Look at the repository to see what changed, then retry and approve the new version, or delete this model.',
+      selection: source,
+    }),
+    model('c', {
+      name: 'gated-8b',
+      status: 'error',
+      weights_cached: false,
+      published: false,
+      error_code: 'access_denied',
+      progress: { completed_bytes: 1.2 * gib, total_bytes: 4.68 * gib },
+      message: 'Hugging Face does not give access to this model.',
+      next_step:
+        'Check the repository and the Hugging Face token saved for this environment, then retry. Data already downloaded is kept.',
+      selection: selection({
+        ...source,
+        catalog_id: 'hf.co/example/Gated-8B-GGUF',
+        hugging_face: hubSource('example/Gated-8B-GGUF', 'Gated-8B-Q4_K_M.gguf', {
+          gated: 'manual',
+          license: 'example-community',
+        }),
+      }),
+    }),
+  )
+}
 const connections: Schemas['ModelConnection'][] = [
   {
     application_id: id('1'),
@@ -302,7 +473,10 @@ const change = (service: string, field: string, after: unknown, before: unknown 
 })
 let planNumber = 0
 function plan(request: Schemas['ModelRequest'], existing?: Schemas['Model']): Schemas['ModelPlan'] {
-  const item = catalog.items.find((value) => value.id === request.catalog_id)!
+  const hub = request.catalog_id.startsWith('hf.co/')
+  const found = hub ? hubAnswer(request.catalog_id.slice(6)) : undefined
+  const listing = found?.data && 'entry' in found.data ? found.data : undefined
+  const item = listing?.entry || catalog.items.find((value) => value.id === request.catalog_id)!
   const chosen = item.quants.find((value) => value.name === request.quant)!
   const fit = structuredClone(chosen.fit || unknown())
   const chosenSelection = selection({
@@ -312,6 +486,24 @@ function plan(request: Schemas['ModelRequest'], existing?: Schemas['Model']): Sc
     context: request.context || item.default_context,
     accelerator: fit.accelerator,
     node: fit.node,
+    ...(listing && {
+      digest: movedDigest,
+      hugging_face: hubSource(
+        listing.repository,
+        `${listing.repository.split('/')[1].replace('-GGUF', '')}-${chosen.name}.gguf`,
+        {
+          license: listing.license,
+          gated: listing.gated === 'no' ? undefined : listing.gated,
+          files: [
+            {
+              path: `${listing.repository.split('/')[1].replace('-GGUF', '')}-${chosen.name}.gguf`,
+              bytes: chosen.download_bytes,
+              sha256: movedDigest,
+            },
+          ],
+        },
+      ),
+    }),
   })
   return {
     application_id: existing?.application_id || '',
@@ -333,7 +525,19 @@ function plan(request: Schemas['ModelRequest'], existing?: Schemas['Model']): Sc
           change('engine', 'volume', { mount_path: '/models', size_gib: 10 }),
           change('engine', 'resources.memory_limit', '7320Mi'),
         ],
-    warnings: ['The memory is reserved while the model runs, even when nobody uses it.'],
+    warnings: [
+      ...(listing
+        ? [
+            `${listing.publisher} publishes these files on Hugging Face. They are not part of the Hakopod catalog, and nobody at Hakopod has tested them.`,
+            ...(listing.gated === 'no'
+              ? []
+              : [
+                  `This model is gated. The publisher's terms apply to everyone who uses it here: https://huggingface.co/${listing.repository}`,
+                ]),
+          ]
+        : []),
+      'The memory is reserved while the model runs, even when nobody uses it.',
+    ],
     request,
     selection: chosenSelection,
     fit,
@@ -493,6 +697,14 @@ function answer(
         return { data: { items: [], next_cursor: '', pending: 0 } }
       case '/api/models/catalog':
         return { data: catalog }
+      case '/api/models/hugging-face':
+        return hubAnswer(
+          (params.get('model') || '')
+            .replace(/^(https:\/\/)?(huggingface\.co|hf\.co)\//, '')
+            .replace(/:.*$/, ''),
+        )
+      case '/api/models/hugging-face/token':
+        return { data: hubToken }
       case '/api/models':
         return scenario === 'error'
           ? failure('Models are unavailable right now.', 'unavailable', 503)
@@ -521,6 +733,17 @@ function answer(
   if (method === 'GET' && path.startsWith('/api/applications/')) {
     const found = applications.find((value) => path === `/api/applications/${value.id}`)
     return found && { data: found }
+  }
+  if (path === '/api/models/hugging-face/token') {
+    if (method === 'PUT' && body.token.includes('wrong'))
+      return failure(
+        'Hugging Face does not accept this token. Copy the whole token, or create a new one with read access.',
+        'hugging_face_token_refused',
+        409,
+      )
+    hubToken =
+      method === 'PUT' ? { saved: true, updated_at: new Date().toISOString() } : { saved: false }
+    return { data: method === 'PUT' ? hubToken : { deleted: true } }
   }
   if (method === 'POST' && path === '/api/models/plan') return { data: plan(body) }
   if (method === 'POST' && path === '/api/models') {
@@ -665,17 +888,27 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   })
 }
 
-const [{ DashboardShell }, list, catalogPage, create, gatewayPage, detail, connect, context] =
-  await Promise.all([
-    import('../../src/components/shell'),
-    import('../../src/routes/models'),
-    import('../../src/routes/models.catalog'),
-    import('../../src/routes/models.new'),
-    import('../../src/routes/models.gateway'),
-    import('../../src/routes/models.$modelId'),
-    import('../../src/routes/models.$modelId.connect'),
-    import('../../src/routes/models.$modelId.context'),
-  ])
+const [
+  { DashboardShell },
+  list,
+  catalogPage,
+  hubPage,
+  create,
+  gatewayPage,
+  detail,
+  connect,
+  context,
+] = await Promise.all([
+  import('../../src/components/shell'),
+  import('../../src/routes/models'),
+  import('../../src/routes/models.catalog'),
+  import('../../src/routes/models.hugging-face'),
+  import('../../src/routes/models.new'),
+  import('../../src/routes/models.gateway'),
+  import('../../src/routes/models.$modelId'),
+  import('../../src/routes/models.$modelId.connect'),
+  import('../../src/routes/models.$modelId.context'),
+])
 const root = createRootRoute({
   component: () => (
     <DashboardShell>
@@ -696,6 +929,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     listRoute.addChildren([
       attach(catalogPage.Route, '/catalog', listRoute),
+      attach(hubPage.Route, '/hugging-face', listRoute),
       attach(create.Route, '/new', listRoute),
       attach(gatewayPage.Route, '/gateway', listRoute),
       detailRoute.addChildren([

@@ -10,6 +10,7 @@ import {
   engineService,
   formatBytes,
   formatTokens,
+  hubPage,
   keyPlaceholder,
   modelChanging,
   parallelLabel,
@@ -22,7 +23,13 @@ import { useResourceScope, useScope } from '../lib/scope'
 import { Icon } from './icons'
 import { DeleteModel } from './model-delete'
 import { ModelKeys } from './model-keys'
-import { DisconnectLink, ModelPageState, ModelProgress, PrivateAddressNote } from './model-parts'
+import {
+  DisconnectLink,
+  HubLink,
+  ModelPageState,
+  ModelProgress,
+  PrivateAddressNote,
+} from './model-parts'
 import { CopyValue, ReviewNotice } from './operation-review'
 import {
   ResourceEmpty,
@@ -287,6 +294,8 @@ function ModelRecovery({ model, canManage }: { model: Model; canManage: boolean 
   const [approved, setApproved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const hub = Boolean(model.selection.hugging_face)
+  const foundLabel = hub ? 'SHA-256 on Hugging Face now' : 'Digest in the registry now'
   const digest = found || typed.trim().replace(/^sha256:/, '')
   if (!canManage) return null
   return (
@@ -316,19 +325,19 @@ function ModelRecovery({ model, canManage }: { model: Model; canManage: boolean 
         <>
           <dl className="grid gap-1">
             <div>
-              <dt className="text-xs">Approved digest</dt>
+              <dt className="text-xs">{hub ? 'Approved SHA-256' : 'Approved digest'}</dt>
               <dd className="m-0 break-all font-mono text-xs">{model.selection.digest}</dd>
             </div>
             {found && (
               <div>
-                <dt className="text-xs">Digest in the registry now</dt>
+                <dt className="text-xs">{foundLabel}</dt>
                 <dd className="m-0 break-all font-mono text-xs">{found}</dd>
               </div>
             )}
           </dl>
           {!found && (
             <label>
-              Digest in the registry now
+              {foundLabel}
               <Input
                 required
                 value={typed}
@@ -354,7 +363,8 @@ function ModelRecovery({ model, canManage }: { model: Model; canManage: boolean 
               Approve the changed version
               <small>
                 The publisher replaced the files behind this name. Hakopod has not checked the new
-                ones. If you did not expect this change, do not approve it; update Hakopod instead.
+                ones. If you did not expect this change, do not approve it
+                {hub ? '.' : '; update Hakopod instead.'}
               </small>
             </span>
           </label>
@@ -365,6 +375,16 @@ function ModelRecovery({ model, canManage }: { model: Model; canManage: boolean 
         <Button type="submit" size="sm" disabled={busy || (moved && !approved)}>
           {busy ? 'Retrying…' : moved ? 'Approve and retry' : 'Retry'}
         </Button>
+        {model.error_code === 'access_denied' && (
+          <Button asChild size="sm">
+            <Link
+              to="/models/hugging-face"
+              search={{ project: model.project, environment: model.environment, token: true }}
+            >
+              Hugging Face token
+            </Link>
+          </Button>
+        )}
         {model.error_code === 'out_of_memory' && model.selection.kind === 'chat' && (
           <Button asChild size="sm">
             <Link
@@ -452,6 +472,7 @@ export function ModelEndpoint({ model, admin }: { model: Model; admin: boolean }
 
 function ModelFacts({ model }: { model: Model }) {
   const { selection } = model
+  const source = selection.hugging_face
   const facts = [
     ['Model', selection.catalog_id],
     ['Quantization', selection.quant],
@@ -482,6 +503,29 @@ function ModelFacts({ model }: { model: Model }) {
             <dd>{value}</dd>
           </div>
         ))}
+        {source && (
+          <>
+            <div>
+              <dt>Publisher</dt>
+              <dd>
+                <HubLink href={hubPage(source.repository)}>
+                  {source.repository.split('/')[0]}
+                </HubLink>
+              </dd>
+            </div>
+            <div>
+              <dt>License</dt>
+              <dd>{source.license || 'Not stated'}</dd>
+            </div>
+            <div>
+              <dt>Commit</dt>
+              <dd className="flex items-center gap-1">
+                <code title={source.commit}>{source.commit.slice(0, 12)}</code>
+                <CopyValue value={source.commit} what="commit" />
+              </dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Digest</dt>
           <dd className="flex items-center gap-1">

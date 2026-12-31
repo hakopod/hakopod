@@ -19,6 +19,7 @@ export type ModelConnectionPlan = components['schemas']['ModelConnectionPlan']
 export type ModelConnectionRequest = components['schemas']['ModelConnectionRequest']
 export type ModelKey = components['schemas']['ModelKey']
 export type ModelGateway = components['schemas']['ModelGateway']
+export type HuggingFaceModel = components['schemas']['HuggingFaceModel']
 export type ModelGatewayPlan = components['schemas']['ModelGatewayPlan']
 
 // The gateway's own project never holds user models.
@@ -30,6 +31,9 @@ export const modelSearch = (search: Record<string, unknown>) => ({
   project: typeof search.project === 'string' ? search.project : '',
   environment: typeof search.environment === 'string' ? search.environment : '',
 })
+
+export const modelText = (value: unknown, limit: number) =>
+  typeof value === 'string' && value ? value.slice(0, limit) : undefined
 
 const changing = ['deploying', 'downloading', 'loading', 'publishing', 'stopping', 'deleting']
 export const modelChanging = (model: Pick<Model, 'status'>) => changing.includes(model.status)
@@ -97,6 +101,84 @@ export function useModelGateway(enabled = true) {
   })
 }
 
+/** Looks a model up on Hugging Face, with the environment's saved token when it needs one. */
+export function useHuggingFaceModel(
+  lookup: {
+    project: string
+    environment: string
+    model?: string
+    revision?: string
+    commit?: string
+  },
+  enabled: boolean,
+) {
+  const { project, environment, model = '', revision, commit } = lookup
+  return useQuery({
+    queryKey: ['hugging-face', project, environment, model, revision, commit],
+    queryFn: ({ signal }) =>
+      unwrap(
+        client.GET('/models/hugging-face', {
+          signal,
+          params: { query: { project, environment, model, revision, commit } },
+        }),
+      ),
+    enabled: enabled && Boolean(model),
+    // Asking again changes nothing until the user changes the model or the token.
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60000,
+    gcTime: 0,
+  })
+}
+export function useHuggingFaceToken(project: string, environment: string) {
+  return useQuery({
+    queryKey: ['hugging-face-token', project, environment],
+    queryFn: ({ signal }) =>
+      unwrap(
+        client.GET('/models/hugging-face/token', {
+          signal,
+          params: { query: { project, environment } },
+        }),
+      ),
+    gcTime: 0,
+  })
+}
+
+/** Models from Hugging Face are named hf.co/owner/name; catalog IDs never hold a slash. */
+export const fromHuggingFace = (id?: string) => Boolean(id?.includes('/'))
+/** Built from the owner and name only, so a pasted address never becomes a link. */
+export function hubPage(model: string) {
+  const [, owner, name] =
+    /^(?:https?:\/\/)?(?:www\.)?(?:(?:huggingface\.co|hf\.co)\/)?([\w.-]+)\/([\w.-]+)/.exec(
+      model.trim(),
+    ) || []
+  return owner && name
+    ? `https://huggingface.co/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
+    : 'https://huggingface.co'
+}
+export const hubAccess = (model: { gated?: string; private?: boolean }) =>
+  model.private
+    ? 'Private'
+    : model.gated === 'manual'
+      ? 'Gated. The publisher approves each request.'
+      : model.gated === 'auto'
+        ? "Gated. The publisher's terms must be accepted."
+        : 'Public'
+/** The answers of Hugging Face that a saved, replaced or better token can change. */
+export const hubTokenHelps = (code: string) =>
+  [
+    'hugging_face_token_required',
+    'hugging_face_token_refused',
+    'hugging_face_terms_required',
+    'hugging_face_not_found',
+  ].includes(code)
+
+/** The context lengths a model from Hugging Face offers, as its catalog entry lists them. */
+export function hubContexts(length: number) {
+  const sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072].filter((size) => size <= length)
+  return sizes.length ? sizes : [length]
+}
+
 export function formatBytes(bytes: number) {
   // The API sends -1 for a value it could not measure or may not show.
   if (bytes < 0) return 'unknown'
@@ -160,9 +242,10 @@ export function estimatedSpeed({ performance }: ModelFit) {
 
 // Catalog IDs may hold characters a route name cannot.
 export function defaultModelName(id: string) {
-  return id
+  return (fromHuggingFace(id) ? id.split('/').pop()! : id)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-gguf$/, '')
     .replace(/^[^a-z]+/, '')
     .slice(0, 40)
     .replace(/-+$/, '')
@@ -173,8 +256,10 @@ export function applySuggestion(
   suggestion: NonNullable<ModelFit['suggestion']>,
 ): ModelRequest {
   const id = suggestion.catalog_id || request.catalog_id
+  // Another model has its own files, so the reviewed revision and commit stay behind.
+  const { revision: _revision, commit: _commit, ...unpinned } = request
   return {
-    ...request,
+    ...(id === request.catalog_id ? request : unpinned),
     catalog_id: id,
     quant: suggestion.quant || request.quant,
     // A context chosen for another model may not exist in the suggested one.
