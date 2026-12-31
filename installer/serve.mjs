@@ -22,11 +22,22 @@ const forwardedHeaders = ['X-Forwarded-For', 'X-Real-IP', 'CF-Connecting-IP']
 const peerContext = new AsyncLocalStorage()
 const decisions = new Map()
 
+// A proxy adds the address it saw at the end of X-Forwarded-For, after whatever
+// the client sent. A long list therefore loses its start and any address that the
+// cut went through. No other long value is an address, so the API refuses it.
+function forwardedValue(name, value) {
+  if (value.length <= 2048) return value
+  const end = value.slice(-2048)
+  const comma = end.indexOf(',')
+  return name === 'X-Forwarded-For' && comma >= 0 ? end.slice(comma + 1).trim() || 'invalid' : 'invalid'
+}
+
+// Node joins repeated headers with commas, in the order they arrived.
 function peerHeaders(request) {
   const headers = { 'X-Hakopod-Peer-IP': request.ip || '' }
   for (const name of forwardedHeaders) {
     const value = request.headers.get(name)
-    if (value) headers['X-Hakopod-Peer-' + name] = value.slice(0, 2048)
+    if (value) headers['X-Hakopod-Peer-' + name] = forwardedValue(name, value)
   }
   return headers
 }

@@ -28,7 +28,14 @@ Choose **Header from a trusted proxy or load balancer**, list the proxy's
 addresses and pick the header it sets (`X-Forwarded-For`, `X-Real-IP` or
 `CF-Connecting-IP`). The header is read only when the connection comes from a
 listed proxy. `X-Forwarded-For` is read from the right, skipping trusted hops,
-so a client cannot add its own address in front.
+so a client cannot add its own address in front. Repeated `X-Forwarded-For` lines
+count as one list, in the order they arrived. From a list over 2,048 characters only
+the end is read. A longer `X-Real-IP` or `CF-Connecting-IP`, or one that is sent
+twice, is refused. Hakopod does not read the `Forwarded` header.
+
+List only the proxies themselves, not the network they share with other machines.
+A client whose own address is on the list counts as a proxy and could name another
+address.
 
 ## Saving without locking yourself out
 

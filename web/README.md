@@ -53,8 +53,10 @@ The production command loads `.env.local` if present, serves `dist/client` throu
 srvx, and forwards dynamic requests to the built TanStack Start fetch handler.
 `scripts/serve.mjs` resolves the static directory from its own location and uses
 no per-request logger, so OAuth callback query credentials are not access-logged.
-Set `HOST=0.0.0.0` only when access is intentionally provided through the
-installation's firewall and TLS reverse proxy. Keep the dashboard origin separate
+Both commands are for local work. They do not apply the network access policy, and the
+API sees every visitor as a process on the server, with one shared request limit. Keep
+them on `127.0.0.1`. A release starts `installer/serve.mjs`, which applies the policy and
+passes on each visitor's address. Keep the dashboard origin separate
 from deployed applications.
 
 On first run, choose an owner name, email and password, and supply the installer

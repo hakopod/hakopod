@@ -192,7 +192,8 @@ func contains(cidrs []string, address netip.Addr) bool {
 // ClientIP returns the address a request came from. With trusted_proxy, the
 // header is read only when the peer is a trusted proxy. X-Forwarded-For is
 // read from the right, skipping trusted hops, so a client cannot prepend a
-// forged address. ok is false when the header is present but unusable.
+// forged address. ok is false when the header is present but unusable. A
+// request with several X-Forwarded-For lines passes them joined, in order.
 func (p Policy) ClientIP(peer netip.Addr, header func(string) string) (netip.Addr, bool) {
 	peer = peer.Unmap()
 	if p.ClientIPSource != SourceTrustedProxy || !contains(p.TrustedProxyCIDRs, peer) {
