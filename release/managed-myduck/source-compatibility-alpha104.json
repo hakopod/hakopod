@@ -1,0 +1,172 @@
+{
+  "bootstrap": {
+    "commit": "ffd381f6464d4c53fa5c520d09cb5733d09f170b",
+    "reviewed_release": "v0.1.0-alpha.104",
+    "tag": "v0.1.0-alpha.103",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "ffd381f6464d4c53fa5c520d09cb5733d09f170b",
+  "delta": {
+    "baseline_sha256": "ed252eb47a374b4b2fd272ebca70ccb8c9580e095df3d6d2506459b7b2c02d8f",
+    "changes": [
+      {
+        "after": "3cc7f58afa46ebbecbc79022f476e5ca0f94c863d173ddd0ce6c157172803990",
+        "before": "c3d4d5d75d9cddb24ae8486acb3d6c7c3b789c39099ed3c4e755778d3669e252",
+        "path": "internal/api/kubernetes_patches_test.go",
+        "reason": "Test code only: the manifest preview also reads the node list; ships nothing."
+      },
+      {
+        "after": "2fbc263117773aae77bf696378793bbbca74028685958d33f188a21183d2dce4",
+        "before": "8341cb9b6320ecfb1582c231fec537d22702b4db7621b95a2b88d1713bc576ef",
+        "path": "internal/cluster/actions-isolation.sh",
+        "reason": "Application and runner pods only: the wait until network rules are in force also checks the Kubernetes API. Not used by this runtime."
+      },
+      {
+        "after": "173ea332e1e6c0901094e860da8f151dfa38df54e9ef394158c63e3442a94b20",
+        "before": "0944eaed4dd8755d1f8ee90b508517ba453c699f0d90fbf3104f445bfd6f8b3e",
+        "path": "internal/cluster/actions_bitbucket.go",
+        "reason": "Runner pods only: the policy check follows the node addresses. Not used by this runtime."
+      },
+      {
+        "after": "1f2d5385b587aaedf8f1873b9509b9c2fdc2ba80a3a8d4ea8ed37feb4ff0ceb6",
+        "before": "89d61a97a1eb912720352a7ba2d40214cdf7f2aed5866dacf827232b66971885",
+        "path": "internal/cluster/actions_gitlab.go",
+        "reason": "Runner pods only: the policy check follows the node addresses. Not used by this runtime."
+      },
+      {
+        "after": "c0fd42f9be456f6c742929b727b3a9afa6d02f7e0677bd748ac7a9c5dfd8d630",
+        "before": "a0241dfadded0eec6df0b131040ad16242ac5c30bf8397a166775bb0962225d9",
+        "path": "internal/cluster/actions_gitlab_network.go",
+        "reason": "Runner pods only: the slot policy leaves out the control ports of nodes. Not used by this runtime."
+      },
+      {
+        "after": "59d9da5525ecb0190469afcbf56fe667538fdee4de8eb1981b1c014a4aa1d9cc",
+        "before": "70f57d37d88ddc687855c521a5c3f7fe0d2c765adac361c814d11c4c6034236f",
+        "path": "internal/cluster/actions_isolation_test.go",
+        "reason": "Test code only: covers the isolation wait; ships nothing."
+      },
+      {
+        "after": "117f28e59177db3fd8edaec1bbb3cbedf5fa8937c97f399cf642842585899fba",
+        "before": "47ee499304b7a20b79d965d7b95e427cb7169ccf45ddcb77bdcbc3018189477c",
+        "path": "internal/cluster/deploy.go",
+        "reason": "Application pods only: they start with the isolation wait. Database pods are built elsewhere and are unchanged. Not used by this runtime."
+      },
+      {
+        "after": "611aa6d6c3e6695ab7c8728eef2f0edfaeb665936888f840acab4179d0c76acc",
+        "before": "82f1d79ecc707ba1abeccf7a7dc011e66040c6e0cbd03af4f14b7708a2e850c3",
+        "path": "internal/cluster/external_database_policy.go",
+        "reason": "Application policies only: reads the node addresses and retries a write that collided. Not used by this runtime."
+      },
+      {
+        "after": "36f6af46dc864ed27079f6521f9b5bdf84e10ee3170916fec77fda42acd23130",
+        "before": "726bd4c13bdc6f846fde1d2f5d3fa933a0c4fe5e5c98ffa4df14e8b6a98f7763",
+        "path": "internal/cluster/invocations.go",
+        "reason": "Application jobs only: invocation pods start with the isolation wait. Not used by this runtime."
+      },
+      {
+        "after": "6d579e5cb3ed3533af9a677ed9ad714663a9f3cd213bf835c571692eef750280",
+        "before": "8668c82a89bb5bbf2b3a092ffdfe6d0773001001c0998e0c126f4b1152684c40",
+        "path": "internal/cluster/kubernetes_patches.go",
+        "reason": "Control plane: a Kubernetes patch cannot change the isolation wait. Not used by this runtime."
+      },
+      {
+        "after": "6c206d26c9cbd1b232c66131eb7d7b9f6c88967b518301ece3a1b9a0989d017e",
+        "before": "d58d56c047d32301160037dce1e724d5a243c83f22b1079677ba27eadacd2375",
+        "path": "internal/cluster/kubernetes_patches_test.go",
+        "reason": "Test code only: covers that refusal; ships nothing."
+      },
+      {
+        "after": "d2ed135fa41dd24ed6b316e0f7e6fe277972d890ea467177de4bcf9a0a522cd9",
+        "before": null,
+        "path": "internal/cluster/live_isolation_test.go",
+        "reason": "Test code only: live check of isolation on a disposable K3s; ships nothing."
+      },
+      {
+        "after": "de62298c7d88e02e9ef40ceeccd9a8e133540095beced15b4d087ea7a5f4edc0",
+        "before": null,
+        "path": "internal/cluster/node_network.go",
+        "reason": "Application pods only: the isolation wait, and the control ports of nodes in application policies. Not used by this runtime."
+      },
+      {
+        "after": "08e5831308c66fda8f74393ed1da9d8c9804d7749ab9f7aee147f5171b3b41f4",
+        "before": null,
+        "path": "internal/cluster/node_network_test.go",
+        "reason": "Test code only: covers the isolation wait and the node addresses; ships nothing."
+      },
+      {
+        "after": "02527a2db3c7e2ab3b75a9859af08aaccbbdb41717c6c1c2514f5c1c7faffe45",
+        "before": "0e696ca1e6737de1541ea4d0334453be0c74623f1456d4db9a74cd521960c2f6",
+        "path": "internal/cluster/observe.go",
+        "reason": "Control plane: status text for an application that waits for isolation. Not used by this runtime."
+      },
+      {
+        "after": "e0bba6b92ade939f7d308b71073daa83ef0ed88b3433a3e0b2b3aa60d884ac9f",
+        "before": "473a2622f3bcd5d080894f3df144375b149bca6eb0f7a3deecab59b96b269b54",
+        "path": "internal/cluster/policies.go",
+        "reason": "Application policies only: leave out the control ports of nodes and retry a write that collided. Not used by this runtime."
+      },
+      {
+        "after": "ca5a9b669a8c85bf8df75077baf10c3d1debbb0bc521e4c2f794a721f529bce2",
+        "before": "9519a2ed0653e1ece57e54a102a07b32ba990ce04701d4ce71acfcbf98fde2e2",
+        "path": "internal/cluster/types.go",
+        "reason": "Control plane: a deployment target carries the node addresses. Not used by this runtime."
+      },
+      {
+        "after": "a001368ad1f840576922a1d191ac696ba314929acbfcbaa8451b7e8b72a46e04",
+        "before": "ee944c410f5656b739502af71bff888c30ed9c44486113e6c8d733c31afc6481",
+        "path": "internal/spec/sidecars.go",
+        "reason": "Control plane: reserves the name of the isolation wait. Not used by this runtime."
+      },
+      {
+        "after": "ffa7d388744b7817c096c75b9071c50122758a597a36cfdffcda1ce2d5d9903f",
+        "before": "7b0579e0e3b9b41ef245e0cf190ac624197c0595e27ab8792b9f16289428b3b1",
+        "path": "internal/worker/models_test.go",
+        "reason": "Test code only: covers the refresh of application policies; ships nothing."
+      },
+      {
+        "after": "ea2e893978d826a3b056ba37d8cbf0f663ee4c8db308076cd44326c37e69d8da",
+        "before": "df1f9cbbef77f4cd2b561fbe36b66e2dcbb63a850a835308825246011545c2f6",
+        "path": "internal/worker/worker.go",
+        "reason": "Control plane: keeps application policies up to date with the node addresses. Not used by this runtime."
+      },
+      {
+        "after": "ab2197b59047bab78c525faee6556c3f383e2c12706773f0ac69cb54a030c4fa",
+        "before": "ccc12870e283b1cd9bc50e8f4e305c325b935efceae045042064d06549565dab",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.104 review on the published alpha.103 reviews (source-compatibility-alpha103.json)."
+      }
+    ],
+    "current_sha256": "d7f47841b65aab29aa44c54a9a5d460473bc528347c40d280a829e4625b827c6"
+  },
+  "predecessor": {
+    "commit": "ffd381f6464d4c53fa5c520d09cb5733d09f170b",
+    "review_sha256": "19026a68bdafc7f6f3028591e5a3e9c6ac83898f87eafc0e24508e56f5c922c9",
+    "tag": "v0.1.0-alpha.103"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "eb0b3414879f3b49b175b96eed80b3caf406231b0747576d20394f0d61455736",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestActionsIsolationGate",
+      "TestActionsPodsWaitForIsolation",
+      "TestWorkloadsWaitForIsolation",
+      "TestInvocationsWaitForIsolation",
+      "TestDeployAppliesIsolationAndSurvivesTheRefresh",
+      "TestExternalEgressLeavesOutClusterPortsOfNodes",
+      "TestRefreshNodeEgressUpdatesRunningServices",
+      "TestNodeAddressesIncludeTheServersOwnInterfaces",
+      "TestKubernetesDeploymentPatchProtectedFields",
+      "TestWorkerKeepsNodeEgressUpToDate"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52994453783"
+  },
+  "reviewed_release": "v0.1.0-alpha.104",
+  "runtime": "myduck",
+  "schema_version": 2
+}
