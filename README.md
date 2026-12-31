@@ -52,8 +52,9 @@ and limits, so check it before relying on one.
   short-lived machine keys. CI and agents never need Kubernetes credentials.
 - **Private by default.** Services share a private network; only the ones you
   mark public get an address.
-- **Run open models yourself.** Pick one from a catalog, see whether it fits your
-  server before you deploy, and call it through an OpenAI-compatible endpoint.
+- **Run open models yourself.** Pick one from a catalog or from Hugging Face, see
+  whether it fits your server before you deploy, and call it through an
+  OpenAI-compatible endpoint.
   Without a GPU it is slow, and GPU support is not verified on hardware yet. See
   [models](docs/models.md).
 
