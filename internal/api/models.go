@@ -25,6 +25,7 @@ import (
 type modelRuntime interface {
 	ModelNodes(ctx context.Context, excludeApplicationID string, reserved []models.Reservation) ([]models.Node, error)
 	ModelDial(applicationID, service string, port int) models.Dial
+	ModelExec(applicationID, service string) models.Exec
 	ModelPod(ctx context.Context, applicationID, service string) (cluster.ModelPod, error)
 	ModelNodeDiskFree(ctx context.Context, node string) (int64, error)
 	ValidateDeliveryWithReport(ctx context.Context, t cluster.Target) (cluster.PreflightReport, error)
@@ -112,6 +113,10 @@ func (s *Server) resolveModelRuntime(ctx context.Context, applicationID string, 
 
 func (s *Server) registerModelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/models/catalog", s.modelCatalog)
+	mux.HandleFunc("GET /api/v1/models/hugging-face", s.huggingFaceModel)
+	mux.HandleFunc("GET /api/v1/models/hugging-face/token", s.huggingFaceToken)
+	mux.HandleFunc("PUT /api/v1/models/hugging-face/token", s.saveHuggingFaceToken)
+	mux.HandleFunc("DELETE /api/v1/models/hugging-face/token", s.deleteHuggingFaceToken)
 	mux.HandleFunc("GET /api/v1/models", s.models)
 	mux.HandleFunc("POST /api/v1/models", s.deployModel)
 	mux.HandleFunc("POST /api/v1/models/plan", s.planModel)
@@ -140,6 +145,7 @@ type modelProblem struct {
 func (e modelProblem) Error() string { return e.message }
 
 func modelFailure(w http.ResponseWriter, err error) {
+	err = hubProblem(err)
 	var refused modelProblem
 	if errors.As(err, &refused) {
 		problem(w, refused.status, refused.code, refused.message)
@@ -262,25 +268,33 @@ func (s *Server) modelCatalog(w http.ResponseWriter, r *http.Request) {
 		nodes, _, err = s.modelInventory(r.Context(), rt, "")
 		available = err == nil
 	}
+	if !available {
+		nodes = nil
+	}
 	items := make([]modelCatalogEntry, 0, len(catalog.Items))
 	for _, entry := range catalog.Items {
-		item := modelCatalogEntry{Entry: entry, Quants: make([]modelCatalogQuant, 0, len(entry.Quants))}
-		for _, quant := range entry.Quants {
-			q := modelCatalogQuant{Quant: quant}
-			if available {
-				request := models.Request{Project: "catalog", Environment: "production", Name: "catalog", CatalogID: entry.ID, Quant: quant.Name, ParallelRequests: 1}
-				if _, fit, err := catalog.Resolve(request, nodes, nil); err == nil {
-					if !who(r).IsAdmin() {
-						fit = summarizedFit(fit)
-					}
-					q.Fit = &fit
-				}
-			}
-			item.Quants = append(item.Quants, q)
-		}
-		items = append(items, item)
+		items = append(items, catalogView(catalog, entry, nodes, available, who(r)))
 	}
 	write(w, 200, map[string]any{"version": catalog.Version, "items": items, "gateway_status": gateway.Status, "inventory_available": available})
+}
+
+// catalogView is one model with the fit of each version, when it is known.
+func catalogView(catalog *models.Catalog, entry models.Entry, nodes []models.Node, available bool, p store.Principal) modelCatalogEntry {
+	item := modelCatalogEntry{Entry: entry, Quants: make([]modelCatalogQuant, 0, len(entry.Quants))}
+	for _, quant := range entry.Quants {
+		q := modelCatalogQuant{Quant: quant}
+		if available {
+			request := models.Request{Project: "catalog", Environment: "production", Name: "catalog", CatalogID: entry.ID, Quant: quant.Name, ParallelRequests: 1}
+			if _, fit, err := catalog.Resolve(request, nodes, nil); err == nil {
+				if !p.IsAdmin() {
+					fit = summarizedFit(fit)
+				}
+				q.Fit = &fit
+			}
+		}
+		item.Quants = append(item.Quants, q)
+	}
+	return item
 }
 
 // summarizedFit is a catalog result for people who cannot read the
@@ -379,6 +393,21 @@ func (s *Server) buildModelPlan(ctx context.Context, p store.Principal, in model
 
 	exclude := ""
 	var selected *models.Current
+	catalog := models.Default()
+	var source *models.HuggingFace
+	if current != nil {
+		catalog, source = catalog.ForModel(current.Selection), current.Selection.HuggingFace
+	} else if strings.Contains(in.CatalogID, "/") { // a catalog id has none
+		found, version, err := s.huggingFaceSource(ctx, in)
+		if err != nil {
+			return plan, err
+		}
+		// Say which files were found, so that deploying them asks for the same ones.
+		in.CatalogID, in.Quant, in.Revision, in.Commit = models.HuggingFacePrefix+found.Repository, version.Name, found.Revision, found.Commit
+		plan.request, source, catalog = in, &found, catalog.With(found.Entry([]models.HubVersion{version}))
+	} else if in.Revision != "" || in.Commit != "" {
+		return plan, modelProblem{400, "invalid_model", "revision and commit belong to a model from Hugging Face. Leave them out for a catalog model."}
+	}
 	if current == nil {
 		if err := s.modelNameFree(ctx, in); err != nil {
 			return plan, err
@@ -404,18 +433,24 @@ func (s *Server) buildModelPlan(ctx context.Context, p store.Principal, in model
 		return plan, errModelCapacity
 	}
 	plan.reserved = reserved
-	if plan.selection, plan.fit, err = models.Default().Resolve(in, nodes, selected); err != nil {
+	if plan.selection, plan.fit, err = catalog.Resolve(in, nodes, selected); err != nil {
 		return plan, modelProblem{400, "invalid_model", err.Error()}
 	}
+	plan.selection.HuggingFace = source
 	// Leaving out a default and naming it are the same request.
 	plan.request.Context, plan.request.ParallelRequests = plan.selection.Context, plan.selection.ParallelRequests
 	if plan.request.Accelerator == "" {
 		plan.request.Accelerator = models.AcceleratorAuto
 	}
 
-	plan.spec, err = spec.Normalize(spec.Application{SchemaVersion: 1, Name: plan.application, Services: map[string]spec.Service{
+	application := spec.Application{SchemaVersion: 1, Name: plan.application, Services: map[string]spec.Service{
 		models.EngineService: s.modelEngine().Service(plan.selection),
-	}})
+	}}
+	if source != nil {
+		// Hakopod copies the files in, so the engine needs no internet access.
+		application.Networks = map[string]spec.Network{"default": {Internal: true}}
+	}
+	plan.spec, err = spec.Normalize(application)
 	if err != nil {
 		return plan, modelProblem{400, "invalid_spec", err.Error()}
 	}
@@ -560,7 +595,9 @@ var openModelLicense = regexp.MustCompile(`(?i)^(apache|mit|bsd|isc)\b`)
 
 func modelWarnings(selection models.Selection, fit models.FitResult) []string {
 	var out []string
-	if entry, _, ok := models.Default().Find(selection.CatalogID, selection.Quant); ok && !openModelLicense.MatchString(entry.License) {
+	if source := selection.HuggingFace; source != nil {
+		out = append(out, huggingFaceWarnings(*source)...)
+	} else if entry, _, ok := models.Default().Find(selection.CatalogID, selection.Quant); ok && !openModelLicense.MatchString(entry.License) {
 		out = append(out, fmt.Sprintf("%s uses the %s license, which is not an open-source license. Read its terms before you use the model: %s", entry.Name, entry.License, entry.LicenseURL))
 	}
 	if selection.Kind == "embedding" {
@@ -783,6 +820,9 @@ func (s *Server) sameModel(r *http.Request, in models.Request) (models.Model, bo
 	}
 	m, err := s.Store.Model(r.Context(), who(r), id)
 	sel := m.Selection
+	if source := sel.HuggingFace; source != nil && in.Commit != "" && in.Commit != source.Commit {
+		return m, false, err
+	}
 	return m, err == nil && sel.CatalogID == in.CatalogID && sel.Quant == in.Quant && (in.Context == 0 || in.Context == sel.Context) && (in.ParallelRequests == 0 || in.ParallelRequests == sel.Parallel()) && (in.Node == "" || in.Node == sel.Node) &&
 		(in.Accelerator == "" || in.Accelerator == models.AcceleratorAuto || in.Accelerator == sel.Accelerator), err
 }
@@ -882,7 +922,8 @@ func (s *Server) checkModelRetry(ctx context.Context, principal store.Principal,
 	if digest != "" && m.ErrorCode != models.ErrUpstreamChanged {
 		return retry, nil // RetryModel refuses it with the reason
 	}
-	if _, _, listed := models.Default().Find(m.Selection.CatalogID, m.Selection.Quant); !listed && digest == "" {
+	catalog := models.Default().ForModel(m.Selection)
+	if _, _, listed := catalog.Find(m.Selection.CatalogID, m.Selection.Quant); !listed && digest == "" {
 		return retry, nil // an update removed it from the catalog, so its needs are unknown
 	}
 	rt := s.modelRuntime()
@@ -890,7 +931,15 @@ func (s *Server) checkModelRetry(ctx context.Context, principal store.Principal,
 		return retry, errModelCapacity
 	}
 	current := currentModel(m)
-	if digest != "" {
+	if digest != "" && m.Selection.HuggingFace != nil {
+		source, err := s.changedHuggingFaceSource(ctx, m, digest)
+		if err != nil {
+			return retry, err
+		}
+		current.Digest, current.DownloadBytes, current.WeightsCached, current.DownloadedBytes = digest, source.Bytes(), false, 0
+		current.HuggingFace, retry.HuggingFace = &source, &source
+		catalog = models.Default().ForModel(current.Selection)
+	} else if digest != "" {
 		found, size, err := s.modelEngine().Upstream(ctx, m.Selection)
 		if err != nil {
 			return retry, modelProblem{503, "registry_unavailable", "The size of the new version could not be read. " + sentence(err) + " Try again later."}
@@ -904,7 +953,7 @@ func (s *Server) checkModelRetry(ctx context.Context, principal store.Principal,
 	if err != nil {
 		return retry, errModelCapacity
 	}
-	selection, fit, err := models.Default().Resolve(modelRequestOf(m, 0, 0), nodes, current)
+	selection, fit, err := catalog.Resolve(modelRequestOf(m, 0, 0), nodes, current)
 	if err != nil {
 		return retry, modelProblem{400, "invalid_model", err.Error()}
 	}

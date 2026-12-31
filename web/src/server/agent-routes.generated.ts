@@ -1352,6 +1352,27 @@ export const agentRoutes = [
     "boundary": "project"
   },
   {
+    "id": "getHuggingFaceModel",
+    "method": "GET",
+    "path": "/models/hugging-face",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "getHuggingFaceToken",
+    "method": "GET",
+    "path": "/models/hugging-face/token",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "deleteHuggingFaceToken",
+    "method": "DELETE",
+    "path": "/models/hugging-face/token",
+    "category": "write",
+    "boundary": "project"
+  },
+  {
     "id": "listModels",
     "method": "GET",
     "path": "/models",

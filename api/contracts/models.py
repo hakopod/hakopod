@@ -1,4 +1,4 @@
-"""Hakopod Models: catalog models served by Ollama behind one model gateway."""
+"""Hakopod Models: catalog and Hugging Face models served by Ollama behind one model gateway."""
 
 I64 = {'type': 'integer', 'format': 'int64'}
 def enum(*values): return {'type': 'string', 'enum': list(values)}
@@ -41,11 +41,22 @@ schemas['ModelCatalog'] = obj({
     'gateway_status': enum('absent', 'deploying', 'ready', 'error'),
     'inventory_available': {**B, 'description': 'False when Kubernetes could not be read; entries then carry no fit.'},
 }, ['version', 'items', 'gateway_status', 'inventory_available'])
+schemas['HuggingFaceFile'] = obj({'path': S, 'bytes': I64, 'sha256': S}, ['path', 'bytes', 'sha256'])
+schemas['HuggingFaceSource'] = obj({
+    'repository': S, 'revision': {**S, 'description': 'The branch or tag the files were chosen from.'},
+    'commit': {**S, 'description': 'The approved commit. Later changes to the branch are not downloaded.'},
+    'files': array(ref('HuggingFaceFile')), 'architecture': S, 'kind': enum('chat', 'embedding'), 'parameters': I64,
+    'context_length': I64, 'bytes_per_token': I64, 'active_percent': I64, 'chat_template': B,
+    'license': {**S, 'description': 'As the publisher states it. Empty when they state none.'},
+    'gated': {**enum('auto', 'manual'), 'description': 'Set when the publisher requires accepting terms.'},
+    'private': B, 'token_used': {**B, 'description': 'The files need the token saved for the environment.'},
+}, ['repository', 'revision', 'commit', 'files', 'architecture', 'kind', 'parameters', 'context_length', 'bytes_per_token', 'chat_template', 'license'])
 schemas['ModelSelection'] = obj({
     'catalog_id': S, 'quant': S, 'reference': S, 'digest': S, 'kind': enum('chat', 'embedding'), 'context': I64,
     'parallel_requests': parallel('Requests the model answers at once. Missing means one.'),
     'accelerator': enum('cpu', 'gpu'), 'node': S, 'volume_gib': I64, 'memory_mib': I64, 'cpu_request': S, 'cpu_limit': S,
     'download_bytes': {**I64, 'description': 'Size of the approved download.'},
+    'hugging_face': ref('HuggingFaceSource'),
 }, ['catalog_id', 'quant', 'reference', 'digest', 'kind', 'context', 'accelerator', 'node', 'volume_gib', 'memory_mib', 'cpu_request', 'cpu_limit'])
 schemas['ModelProgress'] = obj({'completed_bytes': I64, 'total_bytes': I64}, ['completed_bytes', 'total_bytes'])
 schemas['Model'] = obj({
@@ -53,7 +64,7 @@ schemas['Model'] = obj({
     'selection': ref('ModelSelection'), 'desired': enum('running', 'stopped', 'deleted'), 'revision': I64,
     'status': enum('deploying', 'downloading', 'loading', 'publishing', 'ready', 'error', 'stopping', 'stopped', 'deleting', 'deleted'),
     'error_code': S, 'message': S, 'next_step': S,
-    'upstream_digest': {**S, 'description': 'The manifest digest the registry has now. Set only while error_code is upstream_changed.'},
+    'upstream_digest': {**S, 'description': 'The digest that the registry or Hugging Face has now. Set only while error_code is upstream_changed.'},
     'progress': ref('ModelProgress'),
     'weights_cached': B, 'published': B, 'attempts': I, 'next_attempt_at': T, 'observed_at': T, 'created_at': T, 'updated_at': T,
     'internal_url': {**S, 'description': 'OpenAI-compatible base URL for applications in this installation.'},
@@ -61,8 +72,26 @@ schemas['Model'] = obj({
 }, ['id', 'project', 'environment', 'name', 'application_id', 'application', 'engine', 'selection', 'desired', 'revision', 'status', 'progress', 'weights_cached', 'published', 'attempts', 'created_at', 'updated_at'])
 schemas['ModelRequest'] = obj({
     'project': S, 'environment': S, 'name': {'type': 'string', 'pattern': '^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$'},
-    'catalog_id': S, 'quant': S, 'context': I64, 'parallel_requests': parallel(REQUESTS_AT_ONCE), 'accelerator': enum('auto', 'cpu', 'gpu'), 'node': S,
+    'catalog_id': {**S, 'description': 'A catalog id, or hf.co/owner/name for a model from Hugging Face.'},
+    'quant': {**S, 'description': 'A listed version. May be empty for a model from Hugging Face; the plan then chooses one and names it.'},
+    'revision': {**S, 'description': 'Hugging Face only: a branch, tag or commit. The default is main.'},
+    'commit': {**S, 'description': 'Hugging Face only: the commit that a plan returned. Send it back to deploy exactly that.'},
+    'context': I64, 'parallel_requests': parallel(REQUESTS_AT_ONCE), 'accelerator': enum('auto', 'cpu', 'gpu'), 'node': S,
 }, ['project', 'environment', 'name', 'catalog_id', 'quant'])
+schemas['HuggingFaceModel'] = obj({
+    'repository': S, 'publisher': S, 'revision': S, 'commit': S, 'license': S, 'gated': enum('no', 'auto', 'manual'), 'private': B,
+    'token_used': {**B, 'description': 'Reading it needed the token saved for the environment.'},
+    'token_saved': {**B, 'description': 'The environment has a saved token.'},
+    'downloads': I64, 'base_models': array(S),
+    'unlisted_files': {**I, 'description': 'GGUF files that are not complete models or that Hakopod cannot use.'},
+    'inventory_available': {**B, 'description': 'False when Kubernetes could not be read; versions then carry no fit.'},
+    'selected_quant': S, 'architecture': S, 'chat_template': B,
+    'entry': ref('ModelCatalogEntry'),
+    'problem': obj({'code': S, 'message': S}, ['code', 'message']),
+    'conversions': {**array(obj({'repository': S, 'publisher': S, 'downloads': I64, 'gated': B}, ['repository', 'publisher', 'downloads', 'gated'])),
+                    'description': 'GGUF conversions by any publisher, when the repository has no GGUF files itself.'},
+}, ['repository', 'publisher', 'revision', 'commit', 'license', 'gated', 'private', 'token_used', 'token_saved', 'downloads', 'base_models', 'unlisted_files', 'inventory_available', 'chat_template', 'conversions'])
+schemas['HuggingFaceToken'] = obj({'saved': B, 'updated_at': T}, ['saved'])
 schemas['ModelEffect'] = obj({
     'kind': enum('workload', 'volume', 'gateway', 'route', 'domain', 'key', 'environment'),
     'action': enum('create', 'update', 'keep', 'delete'), 'name': S, 'detail': S,
@@ -98,6 +127,16 @@ schemas['ModelGatewayPlan'] = obj({
 }, [*schemas['Plan']['required'], 'public', 'effects', 'plan_digest'])
 
 route('/models/catalog', 'get', 'listModelCatalog', ref('ModelCatalog'))
+route('/models/hugging-face', 'get', 'getHuggingFaceModel', ref('HuggingFaceModel'), scope=True)
+paths['/models/hugging-face']['get']['parameters'] += [
+    {'name': 'model', 'in': 'query', 'required': True, 'schema': S, 'description': 'owner/name, hf.co/owner/name with an optional :version, or a huggingface.co address.'},
+    {'name': 'revision', 'in': 'query', 'schema': S}, {'name': 'commit', 'in': 'query', 'schema': S},
+]
+route('/models/hugging-face/token', 'get', 'getHuggingFaceToken', ref('HuggingFaceToken'), scope=True)
+route('/models/hugging-face/token', 'put', 'saveHuggingFaceToken', ref('HuggingFaceToken'), obj({
+    'token': {**S, 'writeOnly': True, 'description': 'Never returned.'},
+}, ['token']), scope=True)
+route('/models/hugging-face/token', 'delete', 'deleteHuggingFaceToken', obj({'deleted': B}, ['deleted']), scope=True)
 route('/models', 'get', 'listModels', items('Model'), scope=True)
 route('/models', 'post', 'deployModel', ref('Model'), obj({
     'request': ref('ModelRequest'), 'plan_digest': S, 'acknowledge_unknown_fit': B,
@@ -112,7 +151,7 @@ route('/models/{id}/deploy', 'post', 'deployModelChange', ref('Model'), obj({
     'context': I64, 'parallel_requests': parallel(REQUESTS_AT_ONCE), 'plan_digest': S, 'acknowledge_unknown_fit': B,
 }, ['plan_digest']), '202', idem=True)
 route('/models/{id}/retry', 'post', 'retryModel', ref('Model'), obj({
-    'accept_digest': {**S, 'description': 'Approve this changed upstream manifest digest before retrying.'},
+    'accept_digest': {**S, 'description': 'Approve this changed upstream digest before retrying.'},
 }), '202')
 route('/models/{id}/connections', 'get', 'listModelConnections', items('ModelConnection'))
 route('/models/{id}/connection-plan', 'post', 'planModelConnection', ref('ModelConnectionPlan'), ref('ModelConnectionRequest'))

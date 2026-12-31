@@ -540,6 +540,13 @@ export const policyOperations = [
     "summary": "Delete the Git connection."
   },
   {
+    "id": "deleteHuggingFaceToken",
+    "method": "DELETE",
+    "path": "/models/hugging-face/token",
+    "category": "write",
+    "summary": "Remove an environment's Hugging Face token."
+  },
+  {
     "id": "deleteManagedDatabase",
     "method": "DELETE",
     "path": "/databases/{id}",
@@ -656,7 +663,7 @@ export const policyOperations = [
     "method": "POST",
     "path": "/models",
     "category": "deploy",
-    "summary": "Deploy a reviewed catalog model."
+    "summary": "Deploy a reviewed model."
   },
   {
     "id": "deployModelChange",
@@ -1028,6 +1035,20 @@ export const policyOperations = [
     "path": "/host-access",
     "category": "admin",
     "summary": "Read host access grants."
+  },
+  {
+    "id": "getHuggingFaceModel",
+    "method": "GET",
+    "path": "/models/hugging-face",
+    "category": "read",
+    "summary": "Look up a Hugging Face model with a fit check for this installation."
+  },
+  {
+    "id": "getHuggingFaceToken",
+    "method": "GET",
+    "path": "/models/hugging-face/token",
+    "category": "read",
+    "summary": "Show whether an environment has a Hugging Face token."
   },
   {
     "id": "getIdempotentDeployment",

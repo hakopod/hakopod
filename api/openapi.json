@@ -18159,6 +18159,285 @@
         "summary": "List catalog models with a fit check for this installation."
       }
     },
+    "/models/hugging-face": {
+      "get": {
+        "operationId": "getHuggingFaceModel",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "owner/name, hf.co/owner/name with an optional :version, or a huggingface.co address."
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HuggingFaceModel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Look up a Hugging Face model with a fit check for this installation."
+      }
+    },
+    "/models/hugging-face/token": {
+      "get": {
+        "operationId": "getHuggingFaceToken",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HuggingFaceToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "read",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Show whether an environment has a Hugging Face token."
+      },
+      "put": {
+        "operationId": "saveHuggingFaceToken",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HuggingFaceToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "description": "Never returned."
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "human",
+          "exposure": "prerequisite",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "A person saves the token in the dashboard or with hakopod model token set. An agent never receives it.",
+          "review": "canonical",
+          "sensitive_fields": [
+            "body"
+          ]
+        },
+        "summary": "Save or replace an environment's Hugging Face token."
+      },
+      "delete": {
+        "operationId": "deleteHuggingFaceToken",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "project",
+          "category": "write",
+          "exposure": "generic",
+          "permissions": [
+            "deployments:write"
+          ],
+          "prerequisite": "",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Remove an environment's Hugging Face token."
+      }
+    },
     "/models": {
       "get": {
         "operationId": "listModels",
@@ -18300,7 +18579,7 @@
           "review": "canonical",
           "sensitive_fields": []
         },
-        "summary": "Deploy a reviewed catalog model."
+        "summary": "Deploy a reviewed model."
       }
     },
     "/models/plan": {
@@ -18710,7 +18989,7 @@
                 "properties": {
                   "accept_digest": {
                     "type": "string",
-                    "description": "Approve this changed upstream manifest digest before retrying."
+                    "description": "Approve this changed upstream digest before retrying."
                   }
                 },
                 "required": [],
@@ -45550,6 +45829,111 @@
         ],
         "additionalProperties": false
       },
+      "HuggingFaceFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "bytes",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "HuggingFaceSource": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string",
+            "description": "The branch or tag the files were chosen from."
+          },
+          "commit": {
+            "type": "string",
+            "description": "The approved commit. Later changes to the branch are not downloaded."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HuggingFaceFile"
+            }
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "embedding"
+            ]
+          },
+          "parameters": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "context_length": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes_per_token": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "active_percent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "chat_template": {
+            "type": "boolean"
+          },
+          "license": {
+            "type": "string",
+            "description": "As the publisher states it. Empty when they state none."
+          },
+          "gated": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "manual"
+            ],
+            "description": "Set when the publisher requires accepting terms."
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "token_used": {
+            "type": "boolean",
+            "description": "The files need the token saved for the environment."
+          }
+        },
+        "required": [
+          "repository",
+          "revision",
+          "commit",
+          "files",
+          "architecture",
+          "kind",
+          "parameters",
+          "context_length",
+          "bytes_per_token",
+          "chat_template",
+          "license"
+        ],
+        "additionalProperties": false
+      },
       "ModelSelection": {
         "type": "object",
         "properties": {
@@ -45614,6 +45998,9 @@
             "type": "integer",
             "format": "int64",
             "description": "Size of the approved download."
+          },
+          "hugging_face": {
+            "$ref": "#/components/schemas/HuggingFaceSource"
           }
         },
         "required": [
@@ -45715,7 +46102,7 @@
           },
           "upstream_digest": {
             "type": "string",
-            "description": "The manifest digest the registry has now. Set only while error_code is upstream_changed."
+            "description": "The digest that the registry or Hugging Face has now. Set only while error_code is upstream_changed."
           },
           "progress": {
             "$ref": "#/components/schemas/ModelProgress"
@@ -45789,10 +46176,20 @@
             "pattern": "^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$"
           },
           "catalog_id": {
-            "type": "string"
+            "type": "string",
+            "description": "A catalog id, or hf.co/owner/name for a model from Hugging Face."
           },
           "quant": {
-            "type": "string"
+            "type": "string",
+            "description": "A listed version. May be empty for a model from Hugging Face; the plan then chooses one and names it."
+          },
+          "revision": {
+            "type": "string",
+            "description": "Hugging Face only: a branch, tag or commit. The default is main."
+          },
+          "commit": {
+            "type": "string",
+            "description": "Hugging Face only: the commit that a plan returned. Send it back to deploy exactly that."
           },
           "context": {
             "type": "integer",
@@ -45826,6 +46223,154 @@
           "name",
           "catalog_id",
           "quant"
+        ],
+        "additionalProperties": false
+      },
+      "HuggingFaceModel": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "gated": {
+            "type": "string",
+            "enum": [
+              "no",
+              "auto",
+              "manual"
+            ]
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "token_used": {
+            "type": "boolean",
+            "description": "Reading it needed the token saved for the environment."
+          },
+          "token_saved": {
+            "type": "boolean",
+            "description": "The environment has a saved token."
+          },
+          "downloads": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "base_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unlisted_files": {
+            "type": "integer",
+            "description": "GGUF files that are not complete models or that Hakopod cannot use."
+          },
+          "inventory_available": {
+            "type": "boolean",
+            "description": "False when Kubernetes could not be read; versions then carry no fit."
+          },
+          "selected_quant": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "chat_template": {
+            "type": "boolean"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/ModelCatalogEntry"
+          },
+          "problem": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "conversions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "publisher": {
+                  "type": "string"
+                },
+                "downloads": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "gated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "repository",
+                "publisher",
+                "downloads",
+                "gated"
+              ],
+              "additionalProperties": false
+            },
+            "description": "GGUF conversions by any publisher, when the repository has no GGUF files itself."
+          }
+        },
+        "required": [
+          "repository",
+          "publisher",
+          "revision",
+          "commit",
+          "license",
+          "gated",
+          "private",
+          "token_used",
+          "token_saved",
+          "downloads",
+          "base_models",
+          "unlisted_files",
+          "inventory_available",
+          "chat_template",
+          "conversions"
+        ],
+        "additionalProperties": false
+      },
+      "HuggingFaceToken": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "saved"
         ],
         "additionalProperties": false
       },

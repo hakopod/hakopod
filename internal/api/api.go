@@ -95,6 +95,8 @@ type Server struct {
 	migrationTestRuntime           migrationRuntime
 	modelTestRuntime               modelRuntime
 	modelTestEngine                modelEngine
+	modelTestHub                   modelHub
+	hub                            sharedHub
 	// modelDomain is the installation's application domain; see ConfigureModels.
 	modelDomain string
 	// migrationSourceURLs points the Railway and Vercel readers at fakes.

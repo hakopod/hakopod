@@ -4165,6 +4165,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/models/hugging-face": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Look up a Hugging Face model with a fit check for this installation. */
+        get: operations["getHuggingFaceModel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/hugging-face/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show whether an environment has a Hugging Face token. */
+        get: operations["getHuggingFaceToken"];
+        /** Save or replace an environment's Hugging Face token. */
+        put: operations["saveHuggingFaceToken"];
+        post?: never;
+        /** Remove an environment's Hugging Face token. */
+        delete: operations["deleteHuggingFaceToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -4175,7 +4211,7 @@ export interface paths {
         /** List model deployments. */
         get: operations["listModels"];
         put?: never;
-        /** Deploy a reviewed catalog model. */
+        /** Deploy a reviewed model. */
         post: operations["deployModel"];
         delete?: never;
         options?: never;
@@ -10693,6 +10729,42 @@ export interface components {
             /** @description False when Kubernetes could not be read; entries then carry no fit. */
             inventory_available: boolean;
         };
+        HuggingFaceFile: {
+            path: string;
+            /** Format: int64 */
+            bytes: number;
+            sha256: string;
+        };
+        HuggingFaceSource: {
+            repository: string;
+            /** @description The branch or tag the files were chosen from. */
+            revision: string;
+            /** @description The approved commit. Later changes to the branch are not downloaded. */
+            commit: string;
+            files: components["schemas"]["HuggingFaceFile"][];
+            architecture: string;
+            /** @enum {string} */
+            kind: "chat" | "embedding";
+            /** Format: int64 */
+            parameters: number;
+            /** Format: int64 */
+            context_length: number;
+            /** Format: int64 */
+            bytes_per_token: number;
+            /** Format: int64 */
+            active_percent?: number;
+            chat_template: boolean;
+            /** @description As the publisher states it. Empty when they state none. */
+            license: string;
+            /**
+             * @description Set when the publisher requires accepting terms.
+             * @enum {string}
+             */
+            gated?: "auto" | "manual";
+            private?: boolean;
+            /** @description The files need the token saved for the environment. */
+            token_used?: boolean;
+        };
         ModelSelection: {
             catalog_id: string;
             quant: string;
@@ -10722,6 +10794,7 @@ export interface components {
              * @description Size of the approved download.
              */
             download_bytes?: number;
+            hugging_face?: components["schemas"]["HuggingFaceSource"];
         };
         ModelProgress: {
             /** Format: int64 */
@@ -10747,7 +10820,7 @@ export interface components {
             error_code?: string;
             message?: string;
             next_step?: string;
-            /** @description The manifest digest the registry has now. Set only while error_code is upstream_changed. */
+            /** @description The digest that the registry or Hugging Face has now. Set only while error_code is upstream_changed. */
             upstream_digest?: string;
             progress: components["schemas"]["ModelProgress"];
             weights_cached: boolean;
@@ -10770,8 +10843,14 @@ export interface components {
             project: string;
             environment: string;
             name: string;
+            /** @description A catalog id, or hf.co/owner/name for a model from Hugging Face. */
             catalog_id: string;
+            /** @description A listed version. May be empty for a model from Hugging Face; the plan then chooses one and names it. */
             quant: string;
+            /** @description Hugging Face only: a branch, tag or commit. The default is main. */
+            revision?: string;
+            /** @description Hugging Face only: the commit that a plan returned. Send it back to deploy exactly that. */
+            commit?: string;
             /** Format: int64 */
             context?: number;
             /**
@@ -10783,6 +10862,48 @@ export interface components {
             /** @enum {string} */
             accelerator?: "auto" | "cpu" | "gpu";
             node?: string;
+        };
+        HuggingFaceModel: {
+            repository: string;
+            publisher: string;
+            revision: string;
+            commit: string;
+            license: string;
+            /** @enum {string} */
+            gated: "no" | "auto" | "manual";
+            private: boolean;
+            /** @description Reading it needed the token saved for the environment. */
+            token_used: boolean;
+            /** @description The environment has a saved token. */
+            token_saved: boolean;
+            /** Format: int64 */
+            downloads: number;
+            base_models: string[];
+            /** @description GGUF files that are not complete models or that Hakopod cannot use. */
+            unlisted_files: number;
+            /** @description False when Kubernetes could not be read; versions then carry no fit. */
+            inventory_available: boolean;
+            selected_quant?: string;
+            architecture?: string;
+            chat_template: boolean;
+            entry?: components["schemas"]["ModelCatalogEntry"];
+            problem?: {
+                code: string;
+                message: string;
+            };
+            /** @description GGUF conversions by any publisher, when the repository has no GGUF files itself. */
+            conversions: {
+                repository: string;
+                publisher: string;
+                /** Format: int64 */
+                downloads: number;
+                gated: boolean;
+            }[];
+        };
+        HuggingFaceToken: {
+            saved: boolean;
+            /** Format: date-time */
+            updated_at?: string;
         };
         ModelEffect: {
             /** @enum {string} */
@@ -22588,6 +22709,147 @@ export interface operations {
             };
         };
     };
+    getHuggingFaceModel: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+                /** @description owner/name, hf.co/owner/name with an optional :version, or a huggingface.co address. */
+                model: string;
+                revision?: string;
+                commit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HuggingFaceModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getHuggingFaceToken: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HuggingFaceToken"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveHuggingFaceToken: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Never returned. */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HuggingFaceToken"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteHuggingFaceToken: {
+        parameters: {
+            query: {
+                project: string;
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listModels: {
         parameters: {
             query: {
@@ -22870,7 +23132,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Approve this changed upstream manifest digest before retrying. */
+                    /** @description Approve this changed upstream digest before retrying. */
                     accept_digest?: string;
                 };
             };
