@@ -1,16 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import {
   canManageModels,
-  catalogFitLabel,
   filterCatalog,
-  formatBytes,
   formatTokens,
-  quantFit,
   useModelCatalog,
   type ModelCatalogEntry,
 } from '../lib/models'
 import { useScope } from '../lib/scope'
-import { FitBadge, LicenseLink } from './model-parts'
+import { LicenseLink, ModelQuants } from './model-parts'
 import { ReviewNotice } from './operation-review'
 import { ResourceEmpty, ResourceError, StaleNotice } from './resource-card'
 import { Loading, PageHeader } from './shared'
@@ -43,6 +40,18 @@ export function ModelCatalogPage({
       <PageHeader
         title="Model catalog"
         description="Open models that run on your own servers. Choosing one opens its settings; nothing is downloaded until you review and deploy it."
+        action={
+          canDeploy && (
+            <Button asChild>
+              <Link
+                to="/models/hugging-face"
+                search={{ project: search.project, environment: search.environment }}
+              >
+                Deploy from Hugging Face
+              </Link>
+            </Button>
+          )
+        }
       />
       {catalog.isPending ? (
         <Loading rows={4} />
@@ -156,41 +165,7 @@ export function CatalogEntry({
           License: <LicenseLink license={entry.license} url={entry.license_url} />
         </p>
       </div>
-      <ul className="model-quants" aria-label={`Versions of ${entry.name}`}>
-        {entry.quants.map((quant) => {
-          const { verdict, reason } = quantFit(quant)
-          return (
-            <li key={quant.name}>
-              <div className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
-                  <code>{quant.name}</code>
-                  <span>{formatBytes(quant.download_bytes)} download</span>
-                  <FitBadge verdict={verdict} label={catalogFitLabel(quant)} />
-                </span>
-                {verdict !== 'fits' && reason && (
-                  <span className="block text-xs text-muted-foreground">{reason}</span>
-                )}
-              </div>
-              {canDeploy && (
-                <Button asChild size="sm">
-                  <Link
-                    to="/models/new"
-                    search={{
-                      project: search.project,
-                      environment: search.environment,
-                      model: entry.id,
-                      quant: quant.name,
-                    }}
-                    aria-label={`Deploy ${entry.name} ${quant.name}, ${catalogFitLabel(quant)}`}
-                  >
-                    Deploy
-                  </Link>
-                </Button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+      <ModelQuants entry={entry} search={search} canDeploy={canDeploy} />
     </li>
   )
 }

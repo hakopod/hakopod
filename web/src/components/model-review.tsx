@@ -4,6 +4,8 @@ import {
   fitLabels,
   formatBytes,
   formatTokens,
+  hubAccess,
+  hubPage,
   parallelLabel,
   suggestionApplies,
   type ModelEffect,
@@ -12,7 +14,7 @@ import {
 } from '../lib/models'
 import { DiffTable } from './deploy-dialog'
 import { FormSection } from './form-page'
-import { FitBadge } from './model-parts'
+import { FitBadge, HubLink } from './model-parts'
 import { ReviewFacts, ReviewNotice } from './operation-review'
 import { Button } from './ui/button'
 
@@ -258,6 +260,50 @@ export function FitReview({
   )
 }
 
+/** Where a Hugging Face model comes from and which exact files will run. */
+export function HubSource({ selection }: { selection: ModelPlan['selection'] }) {
+  const source = selection.hugging_face
+  if (!source) return null
+  return (
+    <FormSection title="Source">
+      <ReviewFacts
+        label="Hugging Face"
+        facts={[
+          ['Publisher', source.repository.split('/')[0]],
+          [
+            'Model',
+            <HubLink key="model" href={hubPage(source.repository)}>
+              {source.repository}
+            </HubLink>,
+          ],
+          ['License', source.license || 'Not stated'],
+          ['Access', hubAccess(source)],
+          [
+            'Commit',
+            <>
+              <code className="[overflow-wrap:anywhere]">{source.commit}</code>
+              {source.revision !== source.commit && ` from ${source.revision}`}
+            </>,
+          ],
+          ...source.files.map(
+            (file, index) =>
+              [
+                source.files.length > 1 ? `File ${index + 1}` : 'File',
+                <>
+                  <code className="[overflow-wrap:anywhere]">{file.path}</code>
+                  <small className="block text-muted-foreground">
+                    {formatBytes(file.bytes)} · SHA-256{' '}
+                    <code className="[overflow-wrap:anywhere]">{file.sha256}</code>
+                  </small>
+                </>,
+              ] as const,
+          ),
+        ]}
+      />
+    </FormSection>
+  )
+}
+
 export function ModelPlanReview({
   plan,
   changed,
@@ -289,6 +335,7 @@ export function ModelPlanReview({
         onSuggestion={onSuggestion}
         disabled={disabled}
       />
+      <HubSource selection={selection} />
       <ModelEffects effects={plan.effects}>
         <ReviewFacts
           label="Model"

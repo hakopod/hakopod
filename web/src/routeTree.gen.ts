@@ -54,6 +54,7 @@ import { Route as LoginVerifyRouteImport } from './routes/login.verify'
 import { Route as ModelsModelIdRouteImport } from './routes/models.$modelId'
 import { Route as ModelsCatalogRouteImport } from './routes/models.catalog'
 import { Route as ModelsGatewayRouteImport } from './routes/models.gateway'
+import { Route as ModelsHuggingFaceRouteImport } from './routes/models.hugging-face'
 import { Route as ModelsNewRouteImport } from './routes/models.new'
 import { Route as NetworksNetworkNameRouteImport } from './routes/networks.$networkName'
 import { Route as NetworksNewRouteImport } from './routes/networks.new'
@@ -358,6 +359,11 @@ const ModelsCatalogRoute = ModelsCatalogRouteImport.update({
 const ModelsGatewayRoute = ModelsGatewayRouteImport.update({
   id: '/gateway',
   path: '/gateway',
+  getParentRoute: () => ModelsRoute,
+} as any)
+const ModelsHuggingFaceRoute = ModelsHuggingFaceRouteImport.update({
+  id: '/hugging-face',
+  path: '/hugging-face',
   getParentRoute: () => ModelsRoute,
 } as any)
 const ModelsNewRoute = ModelsNewRouteImport.update({
@@ -847,6 +853,7 @@ export interface FileRoutesByFullPath {
   '/models/$modelId': typeof ModelsModelIdRouteWithChildren
   '/models/catalog': typeof ModelsCatalogRoute
   '/models/gateway': typeof ModelsGatewayRoute
+  '/models/hugging-face': typeof ModelsHuggingFaceRoute
   '/models/new': typeof ModelsNewRoute
   '/networks/$networkName': typeof NetworksNetworkNameRouteWithChildren
   '/networks/new': typeof NetworksNewRoute
@@ -973,6 +980,7 @@ export interface FileRoutesByTo {
   '/models/$modelId': typeof ModelsModelIdRouteWithChildren
   '/models/catalog': typeof ModelsCatalogRoute
   '/models/gateway': typeof ModelsGatewayRoute
+  '/models/hugging-face': typeof ModelsHuggingFaceRoute
   '/models/new': typeof ModelsNewRoute
   '/networks/$networkName': typeof NetworksNetworkNameRouteWithChildren
   '/networks/new': typeof NetworksNewRoute
@@ -1100,6 +1108,7 @@ export interface FileRoutesById {
   '/models/$modelId': typeof ModelsModelIdRouteWithChildren
   '/models/catalog': typeof ModelsCatalogRoute
   '/models/gateway': typeof ModelsGatewayRoute
+  '/models/hugging-face': typeof ModelsHuggingFaceRoute
   '/models/new': typeof ModelsNewRoute
   '/networks/$networkName': typeof NetworksNetworkNameRouteWithChildren
   '/networks/new': typeof NetworksNewRoute
@@ -1228,6 +1237,7 @@ export interface FileRouteTypes {
     | '/models/$modelId'
     | '/models/catalog'
     | '/models/gateway'
+    | '/models/hugging-face'
     | '/models/new'
     | '/networks/$networkName'
     | '/networks/new'
@@ -1354,6 +1364,7 @@ export interface FileRouteTypes {
     | '/models/$modelId'
     | '/models/catalog'
     | '/models/gateway'
+    | '/models/hugging-face'
     | '/models/new'
     | '/networks/$networkName'
     | '/networks/new'
@@ -1480,6 +1491,7 @@ export interface FileRouteTypes {
     | '/models/$modelId'
     | '/models/catalog'
     | '/models/gateway'
+    | '/models/hugging-face'
     | '/models/new'
     | '/networks/$networkName'
     | '/networks/new'
@@ -1913,6 +1925,13 @@ declare module '@tanstack/react-router' {
       path: '/gateway'
       fullPath: '/models/gateway'
       preLoaderRoute: typeof ModelsGatewayRouteImport
+      parentRoute: typeof ModelsRoute
+    }
+    '/models/hugging-face': {
+      id: '/models/hugging-face'
+      path: '/hugging-face'
+      fullPath: '/models/hugging-face'
+      preLoaderRoute: typeof ModelsHuggingFaceRouteImport
       parentRoute: typeof ModelsRoute
     }
     '/models/new': {
@@ -2668,6 +2687,7 @@ interface ModelsRouteChildren {
   ModelsModelIdRoute: typeof ModelsModelIdRouteWithChildren
   ModelsCatalogRoute: typeof ModelsCatalogRoute
   ModelsGatewayRoute: typeof ModelsGatewayRoute
+  ModelsHuggingFaceRoute: typeof ModelsHuggingFaceRoute
   ModelsNewRoute: typeof ModelsNewRoute
 }
 
@@ -2675,6 +2695,7 @@ const ModelsRouteChildren: ModelsRouteChildren = {
   ModelsModelIdRoute: ModelsModelIdRouteWithChildren,
   ModelsCatalogRoute: ModelsCatalogRoute,
   ModelsGatewayRoute: ModelsGatewayRoute,
+  ModelsHuggingFaceRoute: ModelsHuggingFaceRoute,
   ModelsNewRoute: ModelsNewRoute,
 }
 
@@ -2948,12 +2969,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

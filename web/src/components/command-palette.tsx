@@ -84,6 +84,7 @@ export default function CommandPalette({
       ? [
           { id: '/models', to: '/models', label: 'Models' },
           { id: '/models/catalog', to: '/models/catalog', label: 'Model catalog' },
+          { id: '/models/hugging-face', to: '/models/hugging-face', label: 'Deploy from Hugging Face' },
         ].map(({ id, to, label }) => ({
           id,
           label,

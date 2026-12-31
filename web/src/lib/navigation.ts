@@ -85,7 +85,7 @@ export function parentNavigation(
       ? { project: scope.project, environment: scope.environment }
       : {}
     if (parts[2]) return { to: `/models/${parts[1]}`, label: 'Back to model', search: modelScope }
-    return parts[1] === 'new'
+    return parts[1] === 'new' || parts[1] === 'hugging-face'
       ? { to: '/models/catalog', label: 'Back to model catalog', search: modelScope }
       : { to: '/models', label: 'Back to models', search: modelScope }
   }
