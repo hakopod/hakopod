@@ -130,7 +130,8 @@
               <input id="public_tcp_ports" name="public_tcp_ports" type="text" inputmode="numeric" data-type="ports" autocomplete="off" placeholder="587, 5432" aria-describedby="ports-help">
               <p class="help" id="ports-help">For services other than websites.</p></div>
             <div class="field"><label for="node_name">Name of this server</label>
-              <input id="node_name" name="node_name" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+              <input id="node_name" name="node_name" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="node_name-help" required>
+              <p class="help" id="node_name-help">Lower-case letters, digits and hyphens.</p></div>
             <div class="field"><label for="supervisor_host">Address for more servers <i>optional</i></label>
               <input id="supervisor_host" name="supervisor_host" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="supervisor-help">
               <p class="help" id="supervisor-help">How servers you add later reach this one. Empty means the address above.</p></div>
@@ -154,10 +155,11 @@
     </section>
 
     <section data-screen="review" hidden>
-      <h1 tabindex="-1">Review the plan</h1>
+      <h1 tabindex="-1" id="review-title">Review the plan</h1>
       <div id="problems" role="alert"></div>
-      <p id="ready" class="notice success" hidden>This server is ready. Nothing has been installed yet.</p>
+      <div id="ready" role="status"></div>
       <div id="notes"></div>
+      <p class="help">This page closes after 30 minutes without use, and your answers are then lost. If you need more time, reload it now and then.</p>
       <h2>DNS records to create</h2>
       <p class="help">Create these where you manage the domain. Certificates need them before the installation starts.</p>
       <div class="table card"><table><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Value</th></tr></thead><tbody id="dns"></tbody></table></div>

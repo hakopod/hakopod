@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import select
+import signal
 import subprocess
 import sys
 import tarfile
@@ -169,7 +170,7 @@ sys.exit(int(os.environ.get('FIXTURE_CHECK', 0)) if '--check' in sys.argv else 0
         (assets / 'releases.json').write_text(json.dumps([self.release(version)]))
         # Redirect the real bootstrap's network only inside its test subprocess.
         hook = directory / 'sitecustomize.py'
-        hook.write_text('''import io, os, platform, urllib.request
+        hook.write_text('''import io, os, platform, time, urllib.request
 from pathlib import Path
 platform.system = lambda: 'Linux'
 platform.machine = lambda: os.environ['FIXTURE_ARCH']
@@ -178,14 +179,17 @@ class Response(io.BytesIO):
     headers = {}
 class Opener:
     def open(self, request, timeout):
+        if 'FIXTURE_STALL' in os.environ and request.full_url.endswith('_dashboard.tar.gz'):
+            print('STALLED', flush=True); time.sleep(30)
         name = 'releases.json' if request.full_url.startswith('https://api.github.com/') else request.full_url.rsplit('/', 1)[-1]
         return Response((Path(os.environ['FIXTURE_ASSETS']) / name).read_bytes())
 urllib.request.build_opener = lambda *args: Opener()
 ''')
         # Ensure the script chooses this interpreter even on machines with several Pythons.
         bin_dir = directory / 'bin'; bin_dir.mkdir()
+        (directory / 'tmp').mkdir()
         (bin_dir / 'python3').symlink_to(sys.executable)
-        env = dict(os.environ, PYTHONPATH=str(directory), FIXTURE_ASSETS=str(assets), FIXTURE_ARCH='x86_64' if arch == 'amd64' else 'aarch64',
+        env = dict(os.environ, PYTHONPATH=str(directory), TMPDIR=str(directory / 'tmp'), FIXTURE_ASSETS=str(assets), FIXTURE_ARCH='x86_64' if arch == 'amd64' else 'aarch64',
                    BOOTSTRAP=str(SCRIPT), PATH=str(bin_dir) + os.pathsep + os.environ['PATH'])
         return assets, env
 
@@ -252,6 +256,29 @@ urllib.request.build_opener = lambda *args: Opener()
             next(assets.glob('*_dashboard.tar.gz')).unlink()  # not needed yet
             result = self.piped(dict(env, FIXTURE_CHECK='7'))
             self.assertEqual((result.returncode, result.stdout.count('FIXTURE SETUP PAGE')), (7, 1))
+
+    def test_setup_page_takes_over_the_downloads(self):
+        # The page may outlive its terminal, so only the page can know when to remove them.
+        with tempfile.TemporaryDirectory() as temporary:
+            _, env = self.fixtures(Path(temporary))
+            pages = [line for line in self.piped(env).stdout.splitlines() if 'FIXTURE SETUP PAGE' in line]
+            self.assertEqual(['<--own-artifacts>' in line for line in pages], [False, True])
+            directory, = (Path(temporary) / 'tmp').iterdir()
+            self.assertIn(f'<--artifact-dir> <{directory}>', pages[1])
+            self.assertTrue((directory / 'SHA256SUMS').is_file())
+
+    def test_stopping_the_download_leaves_nothing_behind(self):
+        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            with self.subTest(number=number), tempfile.TemporaryDirectory() as temporary:
+                _, env = self.fixtures(Path(temporary))
+                process = subprocess.Popen(['sh', '-c', 'cat "$BOOTSTRAP" | sh'], env=dict(env, FIXTURE_STALL='yes'), start_new_session=True,
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                while 'STALLED' not in (line := process.stdout.readline()): self.assertTrue(line)
+                self.assertTrue(list((Path(temporary) / 'tmp').iterdir()))
+                os.killpg(process.pid, number)
+                _, errors = process.communicate(timeout=10)  # until every process has ended
+                self.assertNotIn('Traceback', errors)
+                self.assertEqual(list((Path(temporary) / 'tmp').iterdir()), [])
 
     def test_setup_page_still_requires_verified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:

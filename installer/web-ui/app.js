@@ -4,6 +4,8 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const settings = $('#settings');
 const providers = { google: 'Google', github: 'GitHub', gitlab: 'GitLab' };
 let state = null, screen = '', nextLine = 0, timer = 0, touched = 0, portEdited = false, startedAt = 0;
+// What the form holds stays there: whether it was filled, is being changed, and which review it led to.
+let filled = false, editing = false, reviewed = '';
 
 // textContent only: nothing the server returns is ever treated as HTML.
 function element(tag, text = '', attributes = {}) {
@@ -117,6 +119,7 @@ function refresh() {
   if (!portEdited && state) $('#dashboard_port').value = state.ports[https ? 'https' : 'ssh'];
   $('[data-port]').textContent = $('#dashboard_port').value;
   const origin = https ? `https://${$('#dashboard_host').value.trim() || 'hakopod.example.com'}:${$('#dashboard_port').value}` : `http://localhost:${$('#dashboard_port').value}`;
+  for (const input of all('[data-secret]')) input.placeholder = state?.saved?.includes(input.dataset.secret) ? 'Saved. Leave empty to keep it.' : '';
   for (const node of all('[data-callback]')) node.textContent = `${origin}/api/v1/auth/oauth/${node.dataset.callback}/callback`;
 }
 
@@ -142,8 +145,13 @@ function fill() {
     else input.value = Array.isArray(value) ? value.join(', ') : value;
   }
   for (const name of Object.keys(providers)) $(`#${name}_id`).value = state.answers.oauth?.[name]?.client_id || '';
-  for (const input of all('[data-secret]')) input.placeholder = state.saved.includes(input.dataset.secret) ? 'Saved. Leave empty to keep it.' : '';
+  filled = true;
   refresh();
+}
+
+function edit() {
+  if (filled) refresh(); else fill();
+  show('form');
 }
 
 function answers() {
@@ -170,9 +178,14 @@ async function review(button) {
     try {
       const result = await call('/api/review', answers());
       for (const input of all('[data-secret]')) input.value = '';
+      editing = false;
+      reviewed = result.review.id;
       render(result);
+      $('#review-title').focus();
     } catch (problem) {
       show('form', false);
+      if (problem.status === 409) await poll();
+      if (started()) return;
       if (problem.field && fieldError(problem.field, problem.error)) {
         const input = document.getElementById(problem.field);
         input.focus();
@@ -200,7 +213,7 @@ function row(...cells) {
 function renderReview() {
   const { problems, notes, dns, ports, plan } = state.review;
   $('#problems').replaceChildren(...problems.map((problem) => notice('error', problem.message, problem.fix)));
-  $('#ready').hidden = problems.length > 0;
+  $('#ready').replaceChildren(...problems.length ? [] : [element('p', 'This server is ready. Nothing has been installed yet.', { class: 'notice success' })]);
   $('#notes').replaceChildren(...notes.map((text) => element('p', text, { class: 'notice warning' })));
   $('#dns').replaceChildren(...dns.map((record) => row(record.name, record.type, record.value)));
   $('#ports').replaceChildren(...ports.map((port) => row(port.port, port.source, port.use)));
@@ -256,7 +269,7 @@ function renderInstall() {
   if (follow) box.scrollTop = box.scrollHeight;
 
   const title = { installing: 'Installing Hakopod', failed: 'The installation stopped', done: 'Hakopod is running' }[phase];
-  if ($('#install-title').textContent !== title) { $('#install-title').textContent = title; if (phase !== 'installing') { scrollTo(0, 0); $('#install-title').focus(); } }
+  if ($('#install-title').textContent !== title) { $('#install-title').textContent = title; scrollTo(0, 0); $('#install-title').focus(); }
   $('#install-note').hidden = phase !== 'installing';
   $('#failure').hidden = $('#failure-actions').hidden = phase !== 'failed';
   if (phase === 'failed') {
@@ -273,10 +286,14 @@ function renderInstall() {
 
 function render(value) {
   state = value;
-  $('#connection').hidden = true;
+  for (const id of ['#connection', '#resume-error', '#retry-error']) $(id).hidden = true;
   $('[data-web-port]').textContent = state.port;
-  if (state.phase === 'form') { if (screen !== 'form') fill(); show('form'); }
-  else if (state.phase === 'review') { if (!screen || screen === 'unlock') fill(); renderReview(); show('review'); }
+  if (state.phase === 'form') edit();
+  else if (state.phase === 'review') {
+    if (state.review.id !== reviewed) { fill(); editing = false; reviewed = state.review.id; }  // reviewed in another tab
+    renderReview();
+    if (editing) edit(); else show('review');
+  }
   else if (state.phase === 'resume') {
     const facts = { 'Application domain': state.resume.domain, Dashboard: state.resume.dashboard, 'Hakopod version': state.resume.version };
     $('#resume-facts').replaceChildren(...Object.entries(facts).flatMap(([name, text]) => [element('dt', name), element('dd', text)]));
@@ -289,22 +306,29 @@ function render(value) {
   }
 }
 
-async function poll() {
+async function poll(code = '') {
   clearTimeout(timer);
   try {
     render(await call('/api/state?after=' + nextLine));
   } catch (problem) {
+    if (problem.status === 401 && code) return unlock(code);
     if (problem.status === 401) return locked(screen ? 'This page is no longer signed in. Enter the newest setup code from your terminal.' : '');
     $('#connection').hidden = false;
-    timer = setTimeout(poll, 3000);
+    timer = setTimeout(() => poll(code), 3000);
   }
 }
+
+const started = () => ['installing', 'done'].includes(state?.phase);
 
 async function start(button, errors) {
   $(errors).hidden = true;
   nextLine = -1; // a new attempt starts a new log
   await busy(button, async () => {
-    try { render(await call('/api/install', { review: state.review?.id })); } catch (problem) { report(errors, problem); }
+    try { render(await call('/api/install', { review: state.review?.id })); } catch (problem) {
+      // Another tab may have started it, or only the answer was lost: show what is really going on.
+      if (problem.status === 409 || problem.offline) await poll();
+      if (!problem.offline && !started()) report(errors, problem);
+    }
   });
 }
 
@@ -336,7 +360,7 @@ settings.addEventListener('input', (event) => {
 });
 settings.addEventListener('submit', (event) => { event.preventDefault(); review(event.submitter || settings.querySelector('[type=submit]')); });
 $('#recheck').addEventListener('click', (event) => review(event.currentTarget));
-for (const id of ['#edit', '#edit-failed']) $(id).addEventListener('click', () => { fill(); show('form'); });
+for (const id of ['#edit', '#edit-failed']) $(id).addEventListener('click', () => { editing = true; edit(); });
 $('#install').addEventListener('click', (event) => start(event.currentTarget, '#install-error'));
 $('#resume').addEventListener('click', (event) => start(event.currentTarget, '#resume-error'));
 $('#retry').addEventListener('click', (event) => start(event.currentTarget, '#retry-error'));
@@ -365,6 +389,11 @@ $('#unlock-form').addEventListener('submit', (event) => {
 setInterval(() => { if (state?.phase === 'installing') $('#elapsed').textContent = clock((Date.now() - startedAt) / 1000); }, 1000);
 
 // The code arrives in the fragment, which browsers never send. Remove it from the address and history.
-const fragment = new URLSearchParams(location.hash.slice(1)).get('code');
-if (location.hash) history.replaceState(null, '', location.pathname);
-if (fragment) unlock(fragment); else poll();
+// A browser that is already signed in does not need it, so an old link still opens the page.
+function arrive() {
+  const code = new URLSearchParams(location.hash.slice(1)).get('code') || '';
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  if (code || !state) poll(code);
+}
+addEventListener('hashchange', arrive);
+arrive();

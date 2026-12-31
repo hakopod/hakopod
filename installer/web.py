@@ -3,6 +3,7 @@
 runs scripts/install.sh from the same verified kit. Python standard library only."""
 import argparse
 from collections import deque
+import contextlib
 import hashlib
 import hmac
 import importlib.util
@@ -12,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -40,6 +42,7 @@ oauth, database = host.oauth, host.database
 
 ETC = Path('/etc/hakopod')
 TERMINAL = 'curl -fsSL https://hakopod.com/scripts/installer.sh | sudo sh -s -- --terminal'
+STOP = "sudo pkill -f 'installer/web[.]py'"  # the brackets keep sudo itself from matching
 UPGRADE = 'curl -fsSL https://hakopod.com/scripts/installer.sh | sudo sh -s -- --upgrade'
 FILES = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
          '/app.css': ('app.css', 'text/css; charset=utf-8'), '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
@@ -53,10 +56,12 @@ IDLE = 30 * 60           # seconds without a signed-in request before the instal
 FAILED_IDLE = 60 * 60    # time to repair DNS or a firewall after a failure
 AFTER_SUCCESS = 15 * 60
 MAX_BODY = 64 * 1024
-MAX_CONNECTIONS, MAX_PER_ADDRESS = 32, 12
+MAX_CONNECTIONS, MAX_PER_ADDRESS, LOCAL_PLACES = 32, 12, 8  # the last places are for SSH tunnels
 REQUEST_SECONDS = 15
 WRONG_CODES, LOCK_SECONDS = 5, 5 * 60
 LOG_LINES = 2000
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+NO_ADDRESS = 'This server has no IPv4 address. Hakopod needs one'
 
 # The identifiers match the `step` lines of scripts/install.sh.
 STEPS = (('check', 'Check the server and add missing packages'), ('download', 'Download and verify components'),
@@ -73,6 +78,7 @@ FIELD_HELP = (
     (r'origin|dashboard DNS hostname', 'dashboard_host', 'Enter only a host name, such as hakopod.example.com.'),
     (r'acme_email', 'acme_email', "Enter an email address. Let's Encrypt asks for one."),
     (r'node_ip', 'node_ip', ''),
+    (r'node_name', 'node_name', 'Use at most 63 lower-case letters, digits and hyphens, such as hakopod-server.'),
     (r'public_tcp_ports', 'public_tcp_ports', 'Enter each port once, separated by commas. Ports that Hakopod or the server uses, such as 22, 80, 443 and 8443, are not possible.'),
     (r'database_ca_file|[Dd]atabase CA|[Dd]atabase input', 'database_ca_file', ''),
     (r'[Dd]atabase|PostgreSQL', 'database_url', ''),
@@ -100,6 +106,20 @@ def say(text=''):
     """Print without failing after the terminal or SSH session has gone."""
     try: os.write(1, (text + '\n').encode())
     except OSError: pass
+
+
+def public(address):
+    try: return ipaddress.ip_address(address).is_global
+    except ValueError: return False
+
+
+def client(address):
+    """Who counts as one client: an IPv6 network, an IPv4 address, or this server itself."""
+    try: parsed = ipaddress.ip_address(address.split('%')[0])
+    except ValueError: return address
+    parsed = getattr(parsed, 'ipv4_mapped', None) or parsed
+    if parsed.is_loopback: return 'local'
+    return str(parsed if parsed.version == 4 else ipaddress.ip_network((int(parsed), 64), strict=False))
 
 
 class Problem(ValueError):
@@ -158,8 +178,7 @@ def addresses():
 
 def network(config, web_port):
     """The DNS records and firewall ports this configuration needs."""
-    public = ipaddress.ip_address(config['node_ip']).is_global
-    target = config['node_ip'] if public else "This server's public IP address"
+    target = config['node_ip'] if public(config['node_ip']) else "This server's public IP address"
     dns = [{'name': '*.' + config['app_domain'], 'type': 'A', 'value': target}]
     ports = [{'port': '80, 443', 'source': 'Everyone', 'use': 'Applications and certificates'}]
     if config['dashboard_mode'] == 'https':
@@ -185,6 +204,10 @@ class Setup:
         self.log, self.log_start, self.step, self.closing = deque(maxlen=LOG_LINES), 0, '', []
         self.started = self.ended = 0.0; self.touched = time.monotonic()
         self.steps, self.failure, self.interrupted, self.resuming = [], None, False, None
+        self.thread, self.held = None, ()
+        self.origin = f'https://{server_addresses[0]}:{port}'
+        # Words that the installer prints anyway. Hiding one of them would only damage its text.
+        self.vocabulary = ''.join(path.read_text() for path in (HERE.parent / 'scripts/install.sh', *(HERE / (name + '.py') for name in ('web', 'host', 'prerequisites'))))
         self.phase = 'form'
         if self.marker():
             self.resuming = host.config(ETC / 'config.json')
@@ -200,29 +223,27 @@ class Setup:
     def new_code(self):
         self.code = secrets.token_hex(16)
 
-    def unlock(self, code, address):
+    def unlock(self, code, address, name=''):
         """Exchange the one-time code for a session. A new code replaces the used one."""
-        try:
-            parsed = ipaddress.ip_address(address.split('%')[0])
-            address = str(parsed.ipv4_mapped or ipaddress.ip_network((int(parsed), 64), strict=False).network_address) if parsed.version == 6 else address
-        except ValueError: pass
+        key = client(address)
         code = re.sub(r'[\s-]', '', code).lower() if isinstance(code, str) and len(code) < 200 else ''
         with self.lock:
             now = time.monotonic()
-            count, locked = self.failures.get(address, (0, 0))
+            count, locked = self.failures.get(key, (0, 0))
             if locked > now:
                 raise Problem('Too many wrong codes. Wait ' + str(int((locked - now) // 60) + 1) + ' minutes, then try again.',
                               'code', HTTPStatus.TOO_MANY_REQUESTS, int(locked - now) + 1)
             if not hmac.compare_digest(code.encode(), self.code.encode()):
                 count += 1
                 if len(self.failures) >= 1000: self.failures.pop(next(iter(self.failures)))
-                self.failures[address] = (0, now + LOCK_SECONDS) if count >= WRONG_CODES else (count, 0)
+                self.failures[key] = (0, now + LOCK_SECONDS) if count >= WRONG_CODES else (count, 0)
                 raise Problem('This code is not correct. Copy the newest code from the terminal.', 'code', HTTPStatus.FORBIDDEN)
-            self.failures.pop(address, None)
+            self.failures.pop(key, None)
             self.session, self.touched = secrets.token_urlsafe(32), now
             self.new_code()
             say('\nThe setup page was opened from ' + address + '.')
-            say('To open it in another browser instead, use this new code: ' + self.code)
+            if name: self.origin = 'https://' + name  # an address that is known to work
+            say('To open it in another browser instead, use this new link:\n  ' + self.origin + '/#code=' + self.code)
             return self.session
 
     def signed_in(self, token):
@@ -248,6 +269,8 @@ class Setup:
         """Turn the form into the installer's JSON configuration, checked by host.config."""
         if not isinstance(answers, dict): raise Problem('Expected a JSON object')
         answers = dict(answers)
+        for key in ('app_domain', 'dashboard_host'):
+            if isinstance(answers.get(key), str): answers[key] = answers[key].lower()
         plain = set(host.DEFAULTS) - {'schema_version', 'version', 'deployment_mode', 'dashboard_origin', 'database_url_file', 'oauth'}
         unknown = set(answers) - plain - {'dashboard_host', 'database_url', 'oauth'}
         if unknown: raise Problem('Unknown settings: ' + ', '.join(sorted(map(str, unknown)))[:200])
@@ -262,8 +285,6 @@ class Setup:
         if config.get('database_mode', 'managed') != 'managed':
             if not url and 'database-url' not in self.saved: raise Problem('Enter the PostgreSQL URL.', 'database_url')
             config['database_url_file'] = self.secret('database-url', url)
-            password = re.search(r'://[^/@]*?:([^@]*)@', url)
-            if password: self.values.update((password[1], database.unquote(password[1])))
         config['oauth'] = {}
         for provider, entry in (providers if isinstance(providers, dict) else {}).items():
             if provider not in oauth.PROVIDERS or not isinstance(entry, dict): raise Problem('Unknown login provider')
@@ -343,33 +364,42 @@ class Setup:
             self.started = time.monotonic()
         command = ['bash', str(HERE.parent / 'scripts/install.sh'), '--artifact-dir', self.artifacts, '--arch', self.arch,
                    '--version', self.version, '--config', str(path), '--yes', *(['--resume'] if unfinished else [])]
-        threading.Thread(target=self.run, args=(command,)).start()
+        self.thread = threading.Thread(target=self.run, args=(command,)); self.thread.start()
 
     def run(self, command):
-        code = 1
+        code, path = 1, self.work / 'install.log'
         try:
-            # Its own session: closing the terminal or pressing Ctrl+C there does not reach it.
-            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       text=True, errors='replace', start_new_session=True, env=dict(os.environ, HAKOPOD_INSTALL_STEPS='yes'))
-            def read():
-                with process.stdout:
-                    for line in iter(lambda: process.stdout.readline(65536), ''): self.record(line)
-            reader = threading.Thread(target=read, daemon=True); reader.start()
-            code = process.wait()
-            reader.join(5)  # a service started by a package may keep the pipe open
+            path.unlink(missing_ok=True)
+            # A file instead of a pipe, and its own session: the installation needs neither this page nor the terminal.
+            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as output:
+                process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+                                           pass_fds=self.held, env=dict(os.environ, HAKOPOD_INSTALL_STEPS='yes'))
+            self.follow(path, process)
+            code = process.returncode
         except Exception as error:
             self.record('Installer: could not run the installer (' + type(error).__name__ + ')')
         with self.lock:
             self.ended = self.touched = time.monotonic()
             if code == 0:
                 self.phase = 'done'
-                for name in ('config.json', *self.saved): (self.work / name).unlink(missing_ok=True)
+                for name in ('config.json', path.name, *self.saved): (self.work / name).unlink(missing_ok=True)
             else:
                 message = reason(list(self.log), code)
                 self.failure = dict(message=message, fix=advice(message, self.step), can_edit=self.marker() is None)
                 self.phase = 'failed'
-        if code == 0: say('\n' + '\n'.join(self.closing) + '\nThe setup page closes in ' + str(AFTER_SUCCESS // 60) + ' minutes. Then close port ' + str(self.port) + ' in your firewall.')
+        if code == 0: say('\nHakopod is running.\n' + '\n'.join(self.closing) + '\nThe setup page closes in ' + str(AFTER_SUCCESS // 60) + ' minutes. Then close port ' + str(self.port) + ' in your firewall.')
         else: say('\nThe installation stopped: ' + self.failure['message'] + '\nThe setup page shows what to do and can retry.')
+
+    def follow(self, path, process):
+        with path.open('rb') as source:
+            line, ended = b'', False
+            while not ended:
+                ended = process.poll() is not None  # asked first, so that the last lines are read below
+                for part in iter(lambda: source.readline(65536), b''):
+                    line += part
+                    if line.endswith(b'\n') or len(line) >= 65536: self.record(line.decode(errors='replace')); line = b''
+                if not ended: time.sleep(0.2)
+            if line: self.record(line.decode(errors='replace'))
 
     def record(self, line):
         line = line.rstrip('\r\n').rsplit('\r', 1)[-1]
@@ -389,12 +419,22 @@ class Setup:
 
     def redact(self, text):
         """Remove every secret this installation knows, wherever a tool printed it."""
-        known = set(self.values) | {self.code, self.session}
+        known = self.values | {self.code, self.session}
         directory = ETC / 'secrets'
         try: known.update(path.read_text(errors='replace').strip() for path in directory.iterdir() if path.is_file() and path.stat().st_size <= 65536)
         except OSError: pass
-        for value in sorted((value for value in known if len(value) >= 4), key=len, reverse=True): text = text.replace(value, '[hidden]')
-        return re.sub(r'(postgres(?:ql)?://)\S+', r'\1[hidden]', text)
+        urls = {value for value in known if '://' in value}
+        passwords = {match[1] for match in (re.search(r'://[^/@]*?:([^@]*)@', url) for url in urls) if match}
+        passwords |= {database.unquote(value) for value in passwords}
+        for url in urls: text = text.replace(url, '[hidden]')
+        for value in passwords: text = text.replace(':' + value + '@', ':[hidden]@')
+        text = re.sub(r'(postgres(?:ql)?://)\S+', r'\1[hidden]', text)
+        text = re.sub(r'(?i)(password\s*[=:]\s*)\S+', r'\1[hidden]', text)
+        # A password such as "hakopod" is also an ordinary word here; alone it tells nobody that it is the password.
+        ordinary = self.vocabulary + json.dumps([self.answers, self.resuming])
+        for value in sorted((known - urls | passwords) - {''}, key=len, reverse=True):
+            if value not in ordinary: text = text.replace(value, '[hidden]')
+        return text
 
     # What the page shows
 
@@ -427,7 +467,7 @@ class Setup:
             if self.phase == 'installing':
                 if self.interrupted:
                     self.interrupted = False
-                    say(f'\nThe installation continues in the background. Watch it at https://{self.addresses[0]}:{self.port}. You can close this terminal.')
+                    say(f'\nThe installation continues in the background. Watch it at {self.origin}. You can close this terminal.')
                 return False
             if self.phase == 'closed': return True
             if self.phase == 'done': return self.interrupted or time.monotonic() - self.ended > AFTER_SUCCESS
@@ -462,10 +502,12 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = '', self.server_address[1]
 
     def process_request(self, request, address):
+        key = client(address[0])
         with self.open_lock:
-            if len(self.open) >= MAX_CONNECTIONS or sum(entry[1] == address[0] for entry in self.open.values()) >= MAX_PER_ADDRESS:
+            if (len(self.open) >= MAX_CONNECTIONS - (0 if key == 'local' else LOCAL_PLACES)
+                    or sum(entry[1] == key for entry in self.open.values()) >= MAX_PER_ADDRESS):
                 return self.shutdown_request(request)
-            self.open[id(request)] = [request, address[0], time.monotonic() + REQUEST_SECONDS]
+            self.open[id(request)] = [request, key, time.monotonic() + REQUEST_SECONDS]
         super().process_request(request, address)
 
     def finish_request(self, request, address):
@@ -576,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
         self.server.received(self.key)
         try:
             if path == '/api/unlock':
-                token = setup.unlock(body.get('code'), self.address)
+                token = setup.unlock(body.get('code'), self.address, self.headers['Host'])
                 return self.answer(HTTPStatus.OK, {}, Set_Cookie=f'{COOKIE}={token}; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict')
             if path == '/api/review': setup.review(body)
             elif path == '/api/install': setup.start(body.get('review'))
@@ -629,12 +671,15 @@ def check(port, version):
 
 
 def busy(port):
-    return (f'Port {port} is already in use, so the setup page cannot open. Add --web-port with a free port, such as {port + 1}, '
+    return (f'Port {port} is already in use, so the setup page cannot open.\n'
+            f'- It may be an earlier setup page. Continue there, or stop it with: {STOP}\n'
+            '  This never stops an installation that is running.\n'
+            f'- If another program uses the port, add --web-port with a free port, such as {port + 1}, '
             'or answer the questions in this terminal with --terminal.')
 
 
 def instructions(server_addresses, port, code, fingerprint):
-    first = server_addresses[0]
+    first = server_addresses[0] if public(server_addresses[0]) else '<server-public-ip>'
     lines = ['', 'Hakopod setup is ready. Open this link in your browser:', '',
              *(f'  https://{address}:{port}/#code={code}' for address in server_addresses), '',
              'Setup code, if the page asks for it: ' + code, '',
@@ -658,41 +703,68 @@ def main(argv=None):
     parser.add_argument('--version', required=True)
     parser.add_argument('--web-port', type=int, default=3000)
     parser.add_argument('--check', action='store_true', help='Only report whether the setup page can open')
+    parser.add_argument('--own-artifacts', action='store_true', help='Remove the artifact directory when the page ends')
     args = parser.parse_args(argv)
-    signal.signal(signal.SIGINT, signal.default_int_handler)
+    for number in STOPS: signal.signal(number, signal.default_int_handler)
     os.umask(0o077)
-    if os.geteuid() != 0: raise ValueError('Run the installer as root')
-    check(args.web_port, args.version)
-    if args.check: return 0
-    if not shutil.which('openssl') or not shutil.which('ip'):
-        say('Adding missing system packages: ' + ', '.join(prerequisites.missing({})))
-        prerequisites.install({})
-    server_addresses = addresses()
-    if not server_addresses: raise ValueError('This server has no IPv4 address. Hakopod needs one')
-    work = Path(tempfile.mkdtemp(prefix='hakopod-web-'))
-    child = None
+    # Exactly one process removes these directories: this one, and after the fork the page itself.
+    owned, child = [args.artifact_dir] if args.own_artifacts else [], None
     try:
+        if os.geteuid() != 0: raise ValueError('Run the installer as root')
+        check(args.web_port, args.version)
+        if shutil.which('ip') and not addresses(): raise ValueError(NO_ADDRESS)
+        if args.check: return 0
+        if not shutil.which('openssl') or not shutil.which('ip'):
+            say('Adding missing system packages: ' + ', '.join(prerequisites.missing({})))
+            prerequisites.install({})
+        server_addresses = addresses()
+        if not server_addresses: raise ValueError(NO_ADDRESS)
+        work = Path(tempfile.mkdtemp(prefix='hakopod-web-')); owned.append(work)
         tls, fingerprint = certificate(work, server_addresses)
         setup = Setup(args.artifact_dir.resolve(), args.arch, args.version, args.web_port, work, server_addresses)
         try: server = Server(args.web_port, setup, tls)
         except OSError: raise ValueError(busy(args.web_port)) from None
+        alive, held = os.pipe()  # the page and its installation hold one end, so the other shows when both have ended
         instructions(server_addresses, args.web_port, setup.code, fingerprint)
-        parent, child = os.getpid(), os.fork()
-        if child: server.server_close()
-        else:
+        signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)  # no signal may arrive before each side has its handlers
+        child = os.fork()
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        if not child:
             # Away from the terminal's session, so that closing SSH does not end the installation.
             os.setsid()
-            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            os.close(alive); setup.held = (held,)
             for number in (signal.SIGINT, signal.SIGTERM): signal.signal(number, lambda *_: setattr(setup, 'interrupted', True))
-            server.serve()
-            # When the bootstrap was killed with its terminal, nobody else removes its downloads.
-            if os.getppid() != parent and args.artifact_dir.name.startswith('hakopod-bootstrap-'): shutil.rmtree(args.artifact_dir, ignore_errors=True)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
+            try: server.serve()
+            finally:
+                if setup.thread: setup.thread.join()  # the installation still needs its files
             return 0 if setup.phase in ('done', 'closed') else 1
+        os.close(held); server.server_close()
+        def forward(number, _):
+            with contextlib.suppress(ProcessLookupError): os.kill(child, number)
+        for number in (signal.SIGINT, signal.SIGTERM): signal.signal(number, forward)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
+        code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+        if code >= 0: return code
+        child = None  # it was killed and removed nothing
+        for number in (signal.SIGINT, signal.SIGTERM): signal.signal(number, signal.SIG_IGN)
+        abandoned(alive, work)
+        return 128 - code
     finally:
-        if not child: shutil.rmtree(work, ignore_errors=True)
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    for number in (signal.SIGINT, signal.SIGTERM): signal.signal(number, lambda received, _: os.kill(child, received))
-    return max(0, os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]))
+        if not child:
+            for path in owned: shutil.rmtree(path, ignore_errors=True)
+
+
+def abandoned(alive, work):
+    """The page was killed. Wait for an installation that is still running, and say how it ended."""
+    say('\nThe setup page stopped unexpectedly.')
+    if not select.select([alive], [], [], 0)[0]:
+        say('The installation continues without it. You can close this terminal.')
+        os.read(alive, 1)
+    marker = Setup.marker()
+    if marker and marker.get('completed'):
+        say('\nHakopod is running.\n' + (work / 'install.log').read_text(errors='replace').partition('@step finish\n')[2])
+    else: say('Run the same command again to continue.')
 
 
 if __name__ == '__main__':

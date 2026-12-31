@@ -267,7 +267,10 @@ def web_install(kit, artifacts, config, arch):
         request('/api/close', {})
         if page.wait(timeout=30): raise RuntimeError('Setup page did not close cleanly')
     finally:
-        if page.poll() is None: page.kill()
+        if page.poll() is None:
+            page.terminate()  # lets the page remove its files; it never stops a running installation
+            try: page.wait(timeout=60)
+            except subprocess.TimeoutExpired: print('The setup page still runs its installation', file=sys.stderr)
         log.close()
 
 
