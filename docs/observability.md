@@ -49,7 +49,10 @@ The REST endpoint is `POST /api/v1/applications/{id}/logs/query`:
 ```
 
 It requires `logs:read` for that application. Queries are limited to 4,096 bytes,
-128 tokens, and 12 nesting levels. Reads are sequential, with a 25-second deadline,
+128 tokens, and 12 nesting levels. The time to compare a line follows its length,
+whatever the `LIKE` pattern is. A search of live or stored logs ends when the
+client disconnects, or after 25 seconds with the error `log_query_timeout`.
+Reads are sequential, with
 a maximum 24-hour requested window, 2,000 tail lines and 1 MiB per pod, 64 KiB per
 line, 1,000 returned entries, and a 2 MiB retained-entry budget that conservatively
 counts messages and parsed metadata. JSON metadata is limited to eight nesting
