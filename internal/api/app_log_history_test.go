@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/hakopod/hakopod/internal/applogs"
+	"github.com/hakopod/hakopod/internal/cluster"
+	"github.com/hakopod/hakopod/internal/logquery"
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/hakopod/hakopod/internal/store"
 )
@@ -362,5 +365,36 @@ func TestAppLogSettingsAreAdminOnlyAndConflictSafe(t *testing.T) {
 	_, out = f.call(t, "GET", "/settings/app-logs", f.admin, nil)
 	if out["retention_days"] != float64(14) || out["revision"] != float64(2) {
 		t.Fatalf("saved settings: %v", out)
+	}
+}
+
+// The search itself must stop when the reader leaves or the time is up, not
+// only the reads around it.
+func TestAppLogHistorySearchStopsWithItsRequest(t *testing.T) {
+	f := newAppLogFixture(t)
+	now := time.Now().UTC()
+	f.seed(t, now)
+	a, err := f.db.FindApplication(context.Background(), "demo", "development", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	compared := 0
+	match := func(logquery.Entry) bool { compared++; leave(); return true }
+	out := historyResult{History: historyInfo{RetentionDays: 7}}
+	req := logQueryRequest{LogQueryOptions: cluster.LogQueryOptions{Service: "web"}}
+	err = (&Server{Store: f.db, appLogs: f.reader}).fillHistory(ctx, &out, a, req, match, now.Add(-time.Hour), now, 500, now)
+	if !errors.Is(err, context.Canceled) || compared != 1 {
+		t.Fatalf("compared %d lines after the reader left: %v", compared, err)
+	}
+	expired, done := context.WithTimeout(context.Background(), 0)
+	defer done()
+	w := httptest.NewRecorder()
+	if !logQueryTimedOut(expired, w) || w.Code != 503 || !strings.Contains(w.Body.String(), "log_query_timeout") {
+		t.Fatalf("time limit answer: %d %s", w.Code, w.Body)
+	}
+	if w = httptest.NewRecorder(); logQueryTimedOut(ctx, w) || w.Body.Len() != 0 {
+		t.Fatal("a reader who left is not a timeout")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -66,15 +67,30 @@ func (s *Server) queryLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-s.streams }()
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), logQueryTime)
 	defer cancel()
 	go s.guardStream(ctx, cancel, who(r).KeyID, a, "logs:read")
 	result, err := s.Cluster.QueryLogs(ctx, cluster.Target{ApplicationID: a.ID, Project: a.Project, Environment: a.Environment, Spec: a.Spec, Revision: a.Revision}, options, match)
 	if err != nil {
+		if logQueryTimedOut(ctx, w) {
+			return
+		}
 		problem(w, 503, "logs_unavailable", "No readable logs for the selected pods and containers; inspect runtime events or narrow the selection")
 		return
 	}
 	s.writeLogResult(ctx, w, r, a, result)
+}
+
+// logQueryTime bounds one search, including the reads it needs.
+const logQueryTime = 25 * time.Second
+
+// logQueryTimedOut answers a search that used all its time.
+func logQueryTimedOut(ctx context.Context, w http.ResponseWriter) bool {
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return false
+	}
+	problem(w, 503, "log_query_timeout", "The search took too long. Choose a shorter time range or a simpler query.")
+	return true
 }
 
 // writeLogResult sends a buffered result only if the reader still has authority.
@@ -251,7 +267,7 @@ func (s *Server) queryHistory(w http.ResponseWriter, r *http.Request, a store.Ap
 		return
 	}
 	defer func() { <-s.streams }()
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), logQueryTime)
 	defer cancel()
 	go s.guardStream(ctx, cancel, who(r).KeyID, a, "logs:read")
 	settings, available, message, err := s.historyStatus(ctx)
@@ -269,6 +285,9 @@ func (s *Server) queryHistory(w http.ResponseWriter, r *http.Request, a store.Ap
 		History: historyInfo{Available: available, Message: message, Gaps: []historyGap{}, RetentionDays: settings.RetentionDays}}
 	if available {
 		if err = s.fillHistory(ctx, &out, a, req, match, from, to, limit, now); err != nil {
+			if logQueryTimedOut(ctx, w) {
+				return
+			}
 			problem(w, 503, "logs_unavailable", "Stored logs could not be read; retry shortly")
 			return
 		}
@@ -306,6 +325,9 @@ func (s *Server) fillHistory(ctx context.Context, out *historyResult, a store.Ap
 	}
 	pods := map[string]bool{}
 	for _, e := range res.Entries {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
 		out.Scanned++
 		// Container is a post-filter, so a page can hold fewer than limit entries.
 		if req.Container != "" && e.Instance.Container != req.Container {

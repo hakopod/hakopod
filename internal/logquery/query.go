@@ -247,32 +247,13 @@ func (p *parser) atom() (Predicate, error) {
 		return nil, err
 	}
 	if op == "LIKE" || op == "ILIKE" {
-		var b strings.Builder
-		b.WriteString("(?s)^")
-		if op == "ILIKE" {
-			b.WriteString("(?i)")
-		}
-		for _, c := range v.value {
-			switch c {
-			case '%':
-				b.WriteString(".*")
-			case '_':
-				b.WriteString(".")
-			default:
-				b.WriteString(regexp.QuoteMeta(string(c)))
-			}
-		}
-		b.WriteByte('$')
-		re, err := regexp.Compile(b.String())
-		if err != nil {
-			return nil, fmt.Errorf("invalid LIKE pattern")
-		}
+		pattern := newLike(v.value, op == "ILIKE")
 		return func(e Entry) bool {
 			x := fieldValue(e, field)
 			if x == nil {
 				return false
 			}
-			return re.MatchString(fmt.Sprint(x)) != negate
+			return pattern.match(fmt.Sprint(x)) != negate
 		}, nil
 	}
 	return func(e Entry) bool {
