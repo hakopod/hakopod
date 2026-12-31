@@ -57,6 +57,45 @@ func ValidRedirectURI(raw string) bool {
 	return false
 }
 
+// oauthClientLimit bounds the clients that wait for a user, and separately the
+// clients that a user approved.
+const oauthClientLimit = 1000
+
+// A user is deciding about this client, or its code is about to be redeemed.
+const oauthClientIdle = "NOT EXISTS(SELECT 1 FROM device_codes d WHERE d.oauth_client_id=oauth_clients.id AND d.consumed_at IS NULL AND d.expires_at>now())"
+const oauthClientEnded = "COALESCE(grant_expires_at<now(),true) AND " + oauthClientIdle
+
+// approveOAuthClient turns a registration into a lasting client. When too many
+// exist, the one that is unused for longest and has no valid session makes room.
+func approveOAuthClient(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(793044219)"); err != nil {
+		return err
+	}
+	var approved bool
+	err := tx.QueryRow(ctx, "SELECT approved_at IS NOT NULL FROM oauth_clients WHERE id=$1", id).Scan(&approved)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrUnknownOAuthClient
+	}
+	if err != nil || approved {
+		return err
+	}
+	var count int
+	if err = tx.QueryRow(ctx, "SELECT count(*) FROM oauth_clients WHERE approved_at IS NOT NULL").Scan(&count); err != nil {
+		return err
+	}
+	if count >= oauthClientLimit {
+		tag, err := tx.Exec(ctx, "DELETE FROM oauth_clients WHERE id=(SELECT id FROM oauth_clients WHERE approved_at IS NOT NULL AND "+oauthClientEnded+" ORDER BY last_used_at,id LIMIT 1)")
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrBusy
+		}
+	}
+	_, err = tx.Exec(ctx, "UPDATE oauth_clients SET approved_at=now(),creator='' WHERE id=$1", id)
+	return err
+}
+
 func (s *Store) RegisterOAuthClient(ctx context.Context, name string, redirectURIs []string) (OAuthClient, error) {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > 100 || len(redirectURIs) == 0 || len(redirectURIs) > 10 {
@@ -78,18 +117,18 @@ func (s *Store) RegisterOAuthClient(ctx context.Context, name string, redirectUR
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(793044219)"); err != nil {
 		return OAuthClient{}, err
 	}
-	if _, err = tx.Exec(ctx, "DELETE FROM oauth_clients WHERE last_used_at<now()-interval '30 days'"); err != nil {
+	// Registration needs no sign-in, so a client that no user approved within an
+	// hour goes. An approved one goes after 30 days without use and without a
+	// valid session.
+	if _, err = tx.Exec(ctx, `DELETE FROM oauth_clients WHERE (approved_at IS NULL AND last_used_at<now()-interval '1 hour' AND `+oauthClientIdle+`)
+		OR (last_used_at<now()-interval '30 days' AND `+oauthClientEnded+`)`); err != nil {
 		return OAuthClient{}, err
 	}
-	var count int
-	if err = tx.QueryRow(ctx, "SELECT count(*) FROM oauth_clients").Scan(&count); err != nil {
+	if err = makeRoom(ctx, tx, "oauth_clients", "approved_at IS NULL AND "+oauthClientIdle, oauthClientLimit); err != nil {
 		return OAuthClient{}, err
-	}
-	if count >= 1000 {
-		return OAuthClient{}, ErrBusy
 	}
 	client := OAuthClient{ID: NewID(), Name: name, RedirectURIs: redirectURIs}
-	if err = tx.QueryRow(ctx, "INSERT INTO oauth_clients(id,client_name,redirect_uris) VALUES($1,$2,$3) RETURNING created_at", client.ID, client.Name, client.RedirectURIs).Scan(&client.CreatedAt); err != nil {
+	if err = tx.QueryRow(ctx, "INSERT INTO oauth_clients(id,client_name,redirect_uris,creator) VALUES($1,$2,$3,$4) RETURNING created_at", client.ID, client.Name, client.RedirectURIs, creatorOf(ctx)).Scan(&client.CreatedAt); err != nil {
 		return OAuthClient{}, err
 	}
 	return client, tx.Commit(ctx)

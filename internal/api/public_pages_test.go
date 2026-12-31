@@ -21,6 +21,16 @@ func TestVisitorLimitStaysBoundedAndOpen(t *testing.T) {
 			t.Fatalf("visitor %d: %d entries", i, len(l.buckets))
 		}
 	}
+	// Filling the table must not give a visitor at the limit a new burst.
+	for range 3 {
+		l.allow("noisy again")
+	}
+	for i := range 1000 {
+		l.allow(fmt.Sprint("crowd", i))
+		if l.allow("noisy again") {
+			t.Fatalf("a new burst after %d other visitors", i)
+		}
+	}
 	l.buckets["back"] = bucket{at: time.Now().Add(-time.Second)}
 	if !l.allow("back") || l.allow("back") {
 		t.Fatal("waiting a second must give one request back")

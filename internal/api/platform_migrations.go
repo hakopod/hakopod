@@ -111,7 +111,7 @@ func (s *Server) migrationSourceProjects(w http.ResponseWriter, r *http.Request)
 		failure(w, store.ErrForbidden)
 		return
 	}
-	if !s.rate("migration:" + who(r).ID) {
+	if !s.migrationCalls.allow(who(r).ID) {
 		w.Header().Set("Retry-After", "2")
 		problem(w, 429, "rate_limit", "request rate exceeded")
 		return
@@ -170,7 +170,7 @@ func (s *Server) createPlatformMigration(w http.ResponseWriter, r *http.Request)
 		problem(w, 503, "unavailable", "Configure the persistent authentication encryption key before migrating a project.")
 		return
 	}
-	if !s.rate("migration:" + p.ID) {
+	if !s.migrationCalls.allow(p.ID) {
 		w.Header().Set("Retry-After", "2")
 		problem(w, 429, "rate_limit", "request rate exceeded")
 		return

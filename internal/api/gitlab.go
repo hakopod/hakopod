@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -121,6 +120,7 @@ func (s *Server) configureGitLab(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	s.forgetWebhookSecret("gitlab")
 	_, err = s.Store.Pool.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'gitlab.configure','installation')", who(r).ID, who(r).KeyID)
 	if err != nil {
 		failure(w, err)
@@ -207,20 +207,30 @@ func (s *Server) gitlabSourceSpec(ctx context.Context, b sourceBinding, commit s
 	return application, commit, err
 }
 func (s *Server) gitlabWebhook(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if !s.rate("webhook:" + ip) {
-		w.Header().Set("Retry-After", "5")
-		problem(w, 429, "rate_limit", "Too many webhook deliveries; retry with backoff")
+	token := r.Header.Get("X-Gitlab-Token")
+	if len(token) < 32 {
+		s.refuseWebhook(w, r, 401, "invalid_signature", "GitLab webhook token is invalid")
+		return
+	}
+	done, ok := s.checkWebhook(w, r)
+	if !ok {
 		return
 	}
 	connectionID := selectedGitConnection("gitlab", r.PathValue("connection"))
 	credentials, err := s.gitWebhookCredentials(r.Context(), "gitlab", connectionID)
-	if err != nil || len(credentials["webhook-secret"]) < 32 {
-		problem(w, 503, "gitlab_not_configured", "GitLab webhook authentication is not configured")
+	configured := err == nil && len(credentials["webhook-secret"]) >= 32
+	valid := configured && subtle.ConstantTimeCompare([]byte(token), credentials["webhook-secret"]) == 1
+	done()
+	if !configured {
+		s.refuseWebhook(w, r, 503, "gitlab_not_configured", "GitLab webhook authentication is not configured")
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), credentials["webhook-secret"]) != 1 {
-		problem(w, 401, "invalid_signature", "GitLab webhook token is invalid")
+	if !valid {
+		s.refuseWebhook(w, r, 401, "invalid_signature", "GitLab webhook token is invalid")
+		return
+	}
+	if !s.webhooks.signed.allow(connectionID) {
+		webhookLimited(w)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)

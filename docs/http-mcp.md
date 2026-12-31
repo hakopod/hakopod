@@ -52,6 +52,10 @@ to grant that access yourself. The session lasts 12 hours, then the client asks
 you to sign in again. It appears with your other sessions and can be revoked
 there.
 
+A client that registers but that nobody approves within an hour is forgotten, and
+one that is unused for 30 days as well. Connect it again if it reports an unknown
+client.
+
 Sign-in requires the installation's public URL to be configured. Any other
 connection option, such as `allow_exec`, `allow_sql`, `allow_terminal`,
 `installation` or `host_only`, still needs an API key.

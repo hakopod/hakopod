@@ -95,3 +95,53 @@ func TestOAuthCodeRequiresPKCEAndIsSingleUse(t *testing.T) {
 		t.Fatal("code reused", err)
 	}
 }
+
+func TestApprovedOAuthClientsKeepAValidSession(t *testing.T) {
+	s := isolatedDatabase(t)
+	ctx := context.Background()
+	// The oldest approved client still has a valid session, the next has none.
+	if _, err := s.Pool.Exec(ctx, `INSERT INTO oauth_clients(id,client_name,redirect_uris,created_at,last_used_at,approved_at,grant_expires_at)
+		SELECT 'approved-'||n,'Client',ARRAY['https://client.example.test/cb'],now()-interval '40 days',now()-interval '20 days'+n*interval '1 minute',now()-interval '40 days',CASE WHEN n=1 THEN now()+interval '1 hour' ELSE now()-interval '1 hour' END
+		FROM generate_series(1,1000) n`); err != nil {
+		t.Fatal(err)
+	}
+	approve := func() error {
+		t.Helper()
+		client, err := s.RegisterOAuthClient(ctx, "New", []string{"https://client.example.test/cb"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := s.Pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if err = approveOAuthClient(ctx, tx, client.ID); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	if err := approve(); err != nil {
+		t.Fatal(err)
+	}
+	count := func(where string) (n int) {
+		t.Helper()
+		if err := s.Pool.QueryRow(ctx, "SELECT count(*) FROM oauth_clients WHERE "+where).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if count("approved_at IS NOT NULL") != 1000 || count("id='approved-1'") != 1 || count("id='approved-2'") != 0 {
+		t.Fatal("the wrong client made room")
+	}
+	// When every client has a valid session, a new approval waits.
+	if _, err := s.Pool.Exec(ctx, "UPDATE oauth_clients SET grant_expires_at=now()+interval '1 hour',last_used_at=now()-interval '60 days' WHERE approved_at IS NOT NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := approve(); !errors.Is(err, ErrBusy) {
+		t.Fatal("a client with a valid session was removed", err)
+	}
+	if count("approved_at IS NOT NULL") != 1000 {
+		t.Fatal("cleanup removed a client with a valid session")
+	}
+}

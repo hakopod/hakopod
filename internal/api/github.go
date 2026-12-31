@@ -2,16 +2,13 @@ package api
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -130,6 +127,7 @@ func (s *Server) configureGitHub(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	s.forgetWebhookSecret("github")
 	_, err = s.Store.Pool.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'github.configure','installation')", who(r).ID, who(r).KeyID)
 	if err != nil {
 		failure(w, err)
@@ -423,29 +421,36 @@ func (s *Server) deploySource(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) githubWebhook(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if !s.rate("webhook:" + ip) {
-		w.Header().Set("Retry-After", "5")
-		problem(w, 429, "rate_limit", "too many webhook deliveries; retry with backoff")
-		return
-	}
-	connectionID := selectedGitConnection("github", r.PathValue("connection"))
-	data, err := s.gitWebhookCredentials(r.Context(), "github", connectionID)
-	if err != nil || len(data["webhook-secret"]) < 32 {
-		problem(w, 503, "github_not_configured", "GitHub webhook authentication is not configured")
+	signature, ok := githubSignatureOf(r)
+	if !ok {
+		s.refuseWebhook(w, r, 401, "invalid_signature", "GitHub webhook signature is invalid")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		problem(w, 413, "body_limit", "webhook body exceeds 512 KiB")
+		s.refuseWebhook(w, r, 413, "body_limit", "webhook body exceeds 512 KiB")
 		return
 	}
-	provided, err := hex.DecodeString(strings.TrimPrefix(r.Header.Get("X-Hub-Signature-256"), "sha256="))
-	mac := hmac.New(sha256.New, data["webhook-secret"])
-	mac.Write(body)
-	if err != nil || !strings.HasPrefix(r.Header.Get("X-Hub-Signature-256"), "sha256=") || !hmac.Equal(provided, mac.Sum(nil)) {
-		problem(w, 401, "invalid_signature", "GitHub webhook signature is invalid")
+	done, ok := s.checkWebhook(w, r)
+	if !ok {
+		return
+	}
+	connectionID := selectedGitConnection("github", r.PathValue("connection"))
+	data, err := s.gitWebhookCredentials(r.Context(), "github", connectionID)
+	configured := err == nil && len(data["webhook-secret"]) >= 32
+	valid := configured && validGitHubSignature(data["webhook-secret"], body, signature)
+	done()
+	if !configured {
+		s.refuseWebhook(w, r, 503, "github_not_configured", "GitHub webhook authentication is not configured")
+		return
+	}
+	if !valid {
+		s.refuseWebhook(w, r, 401, "invalid_signature", "GitHub webhook signature is invalid")
+		return
+	}
+	if !s.webhooks.signed.allow(connectionID) {
+		webhookLimited(w)
 		return
 	}
 	// App-level pings have no installation ID. The connection must already be

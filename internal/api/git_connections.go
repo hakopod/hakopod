@@ -588,9 +588,14 @@ func (s *Server) validateGitConnection(ctx context.Context, provider, id string)
 	return nil
 }
 func (s *Server) namedGitWebhook(w http.ResponseWriter, r *http.Request) {
+	done, ok := s.checkWebhook(w, r)
+	if !ok {
+		return
+	}
 	c, e := s.readGitConnection(r.Context(), r.PathValue("connection"))
+	done()
 	if e != nil || !c.Enabled {
-		problem(w, 404, "git_connection_unavailable", "Git connection is unavailable")
+		s.refuseWebhook(w, r, 404, "git_connection_unavailable", "Git connection is unavailable")
 		return
 	}
 	if c.Provider == "gitlab" {
@@ -764,13 +769,13 @@ func (s *Server) verifyWebhookConnection(w http.ResponseWriter, r *http.Request,
 func (s *Server) gitHubAppWebhook(w http.ResponseWriter, r *http.Request) {
 	app, err := strconv.ParseInt(r.PathValue("app"), 10, 64)
 	if err != nil || app < 1 {
-		problem(w, 404, "app_unavailable", "GitHub App is unavailable")
+		s.refuseWebhook(w, r, 404, "app_unavailable", "GitHub App is unavailable")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		problem(w, 413, "body_limit", "Webhook body exceeds 512 KiB")
+		s.refuseWebhook(w, r, 413, "body_limit", "Webhook body exceeds 512 KiB")
 		return
 	}
 	var payload struct {
@@ -779,13 +784,18 @@ func (s *Server) gitHubAppWebhook(w http.ResponseWriter, r *http.Request) {
 		} `json:"installation"`
 	}
 	if json.Unmarshal(body, &payload) != nil || payload.Installation.ID < 1 {
-		problem(w, 400, "installation_required", "GitHub installation is required")
+		s.refuseWebhook(w, r, 400, "installation_required", "GitHub installation is required")
+		return
+	}
+	done, ok := s.checkWebhook(w, r)
+	if !ok {
 		return
 	}
 	var id string
 	err = s.Store.Pool.QueryRow(r.Context(), "SELECT id FROM git_connections WHERE github_app_id=$1 AND installation_id=$2 AND enabled", app, payload.Installation.ID).Scan(&id)
+	done()
 	if err != nil {
-		problem(w, 404, "installation_unavailable", "GitHub installation is unavailable")
+		s.refuseWebhook(w, r, 404, "installation_unavailable", "GitHub installation is unavailable")
 		return
 	}
 	r.Body = io.NopCloser(strings.NewReader(string(body)))
@@ -817,10 +827,7 @@ func decodeGitInput(w http.ResponseWriter, r *http.Request, out any) bool {
 func (s *Server) gitWebhookCredentials(ctx context.Context, provider, id string) (map[string][]byte, error) {
 	id = selectedGitConnection(provider, id)
 	if id == defaultGitConnection(provider) {
-		if p, ok := ctx.Value(principalKey{}).(store.Principal); ok && scopedGitCredentials(p) {
-			return nil, store.ErrForbidden
-		}
-		return s.sourceCredentials(ctx, provider)
+		return s.defaultWebhookSecret(ctx, provider)
 	}
 	c, err := s.readGitConnection(ctx, id)
 	if err != nil {

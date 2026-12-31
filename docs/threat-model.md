@@ -63,6 +63,32 @@ and is trusted like an owner in this respect. An administrator who
 can supply a client secret still chooses which issuer the installation trusts, and
 that issuer can sign in as any account whose verified email address it asserts.
 
+## Requests without a sign-in
+
+Request limits count per client address: the one the
+[network access policy](management-network-access.md) resolves, so the client behind a
+trusted proxy and not the proxy itself. The addresses of one IPv6 `/64` count together.
+A client may send 60 requests at once and then 3 a second, separately for sign-in and for
+the API. Each limit remembers 4,096 clients. When it is full, it forgets the client with
+the most requests left, so other addresses can neither lock out a new visitor nor give a
+client at its limit a fresh start. Someone who controls many networks still gets one limit
+for each of them. If your proxy hides its clients and you did not declare it as a trusted
+proxy, everyone behind it shares one limit.
+
+Git webhooks have no sign-in, only a signature. Hakopod checks it first. Only deliveries
+that fail count against their address, at the same 60 and 3 a second. An address at that
+limit still has its deliveries checked, two at a time, so a provider that shares an
+address with a stranger gets through. Signed deliveries are limited per connection, to 600
+at once and then 30 a second.
+
+Device codes, sign-in challenges and MCP client registrations are created before anyone
+signs in, and at most 1,000 of each wait at a time. When the table is full, the sender with
+the most entries loses its oldest one. Hakopod stores a keyed hash of the address for this,
+and the key never leaves memory. A registered MCP client that nobody approves goes after an
+hour. An approved one stays until it is unused for 30 days, and never while its session is
+valid. Someone with several hundred networks can still push out waiting sign-ins of
+others, who then have to start again.
+
 ## Workload boundaries
 
 Containers run without service-account token mounts, privilege escalation,

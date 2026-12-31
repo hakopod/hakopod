@@ -100,17 +100,21 @@ func (s *Store) startDevice(ctx context.Context, project, environment string, pe
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(793044218)"); err != nil {
 		return DeviceAuthorization{}, err
 	}
-	if _, err = tx.Exec(ctx, "DELETE FROM device_codes WHERE expires_at<now()"); err != nil {
+	if _, err = tx.Exec(ctx, "DELETE FROM device_codes WHERE expires_at<now() OR consumed_at IS NOT NULL"); err != nil {
+		return DeviceAuthorization{}, err
+	}
+	// A code that a user already decided is about to be redeemed and stays.
+	if err = makeRoom(ctx, tx, "device_codes", "approved IS NULL", 1000); err != nil {
 		return DeviceAuthorization{}, err
 	}
 	var count int
 	if err = tx.QueryRow(ctx, "SELECT count(*) FROM device_codes").Scan(&count); err != nil {
 		return DeviceAuthorization{}, err
 	}
-	if count >= 1000 {
+	if count >= 2000 {
 		return DeviceAuthorization{}, ErrBusy
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO device_codes(id,digest,user_code,project,environment,permissions,expires_at,identity_id,oauth_client_id,oauth_redirect_uri,oauth_code_challenge) VALUES($1,$2,$3,$4,$5,$6,now()+interval '10 minutes',NULLIF($7,''),$8,$9,$10)", NewID(), sum[:], userCode, project, environment, permissions, grant.identity, grant.client, grant.redirectURI, grant.challenge); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO device_codes(id,digest,user_code,project,environment,permissions,expires_at,identity_id,oauth_client_id,oauth_redirect_uri,oauth_code_challenge,creator) VALUES($1,$2,$3,$4,$5,$6,now()+interval '10 minutes',NULLIF($7,''),$8,$9,$10,$11)", NewID(), sum[:], userCode, project, environment, permissions, grant.identity, grant.client, grant.redirectURI, grant.challenge, creatorOf(ctx)); err != nil {
 		return DeviceAuthorization{}, err
 	}
 	return DeviceAuthorization{token, userCode, 600, 5}, tx.Commit(ctx)
@@ -186,12 +190,24 @@ func (s *Store) ApproveDevice(ctx context.Context, p Principal, code string, app
 			}
 		}
 	}
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
 	// Only the person who started an OAuth authorization may decide it.
-	result, err := s.Pool.Exec(ctx, "UPDATE device_codes SET identity_id=$2,approved=$3,mfa_verified=$4,project=$5,environment=$6,scope_id=$7 WHERE user_code=$1 AND approved IS NULL AND consumed_at IS NULL AND expires_at>now() AND (oauth_client_id='' OR identity_id=$2)", v.UserCode, p.ID, approve, p.MFAVerified, v.Project, v.Environment, v.ScopeID)
-	if err == nil && result.RowsAffected() != 1 {
+	var client string
+	err = tx.QueryRow(ctx, "UPDATE device_codes SET identity_id=$2,approved=$3,mfa_verified=$4,project=$5,environment=$6,scope_id=$7 WHERE user_code=$1 AND approved IS NULL AND consumed_at IS NULL AND expires_at>now() AND (oauth_client_id='' OR identity_id=$2) RETURNING oauth_client_id", v.UserCode, p.ID, approve, p.MFAVerified, v.Project, v.Environment, v.ScopeID).Scan(&client)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrConflict
 	}
-	return err
+	if err == nil && approve && client != "" {
+		err = approveOAuthClient(ctx, tx, client)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 func (s *Store) PollDevice(ctx context.Context, token string) (Session, error) {
 	return s.pollDevice(ctx, token, nil)
@@ -234,7 +250,16 @@ func (s *Store) pollDevice(ctx context.Context, token string, exchange *OAuthExc
 		if !*approved {
 			return Session{}, ErrDenied
 		}
-		return s.issueDeviceSession(ctx, identity, project, environment, scopeID, permissions, verified)
+		session, err := s.issueDeviceSession(ctx, identity, project, environment, scopeID, permissions, verified)
+		if err == nil {
+			// The client keeps its registration while this session is valid.
+			_, err = s.Pool.Exec(ctx, "UPDATE oauth_clients SET last_used_at=now(),grant_expires_at=GREATEST(grant_expires_at,$2) WHERE id=$1", client, session.ExpiresAt)
+			if err != nil {
+				_ = s.RevokeSession(ctx, session.User, session.User.KeyID)
+				return Session{}, err
+			}
+		}
+		return session, err
 	}
 	if polled != nil && time.Since(*polled) < 5*time.Second {
 		return Session{}, ErrSlowDown

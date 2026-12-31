@@ -87,13 +87,13 @@ func (s *Server) oauthPublic(next http.HandlerFunc) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		if !s.rate("auth:" + requestIP(r)) {
+		if !s.signIns.allow(s.visitorKey(r)) {
 			w.Header().Set("Retry-After", "5")
 			oauthError(w, 429, "slow_down", "too many authentication attempts")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		next(w, r)
+		next(w, r.WithContext(store.WithCreator(r.Context(), s.creator("address:"+s.visitorKey(r)))))
 	}
 }
 
