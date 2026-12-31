@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,13 +58,12 @@ func (l *visitorLimit) refilled(b bucket, now time.Time) float64 {
 	return b.tokens + now.Sub(b.at).Seconds()*l.perSec
 }
 
-// visitorKey names who a request counts against: the visitor behind the
-// trusted proxy of the access policy, or the peer. One network usually owns a
-// whole IPv6 /64, so its addresses count together.
-func (s *Server) visitorKey(r *http.Request) string {
+// visitorAddress is the visitor behind the trusted proxy of the access policy,
+// or the peer.
+func (s *Server) visitorAddress(r *http.Request) (netip.Addr, bool) {
 	client, err := netip.ParseAddr(requestIP(r))
 	if err != nil {
-		return ""
+		return client, false
 	}
 	if s.Store != nil && s.Auth.DeploymentMode != cluster.DeploymentManagedCloud {
 		if policy, _, _, err := s.accessPolicy(r.Context()); err == nil {
@@ -72,10 +72,39 @@ func (s *Server) visitorKey(r *http.Request) string {
 			}
 		}
 	}
-	if client = client.Unmap().WithZone(""); client.Is6() {
+	return client.Unmap().WithZone(""), true
+}
+
+// visitorKey names who a request counts against. One network usually owns a
+// whole IPv6 /64, so its addresses count together.
+func (s *Server) visitorKey(r *http.Request) string {
+	client, ok := s.visitorAddress(r)
+	if !ok {
+		return ""
+	}
+	if client.Is6() {
 		return netip.PrefixFrom(client, 64).Masked().String()
 	}
 	return client.String()
+}
+
+// visitorCreator names a visitor in the shared tables by its networks, from a
+// whole provider down to one address or IPv6 /64. One IPv6 customer often gets
+// a /48, and a provider a /32, so the smallest network alone is no limit.
+func (s *Server) visitorCreator(r *http.Request) string {
+	client, ok := s.visitorAddress(r)
+	if !ok {
+		return s.creator("address:")
+	}
+	sizes := []int{16, 24, 32}
+	if client.Is6() {
+		sizes = []int{32, 48, 64}
+	}
+	names := make([]string, len(sizes))
+	for i, bits := range sizes {
+		names[i] = s.creator("address:" + netip.PrefixFrom(client, bits).Masked().String())
+	}
+	return strings.Join(names, ".")
 }
 
 // evict samples a few entries, because a full scan for every new visitor would

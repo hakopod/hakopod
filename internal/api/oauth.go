@@ -93,7 +93,7 @@ func (s *Server) oauthPublic(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		next(w, r.WithContext(store.WithCreator(r.Context(), s.creator("address:"+s.visitorKey(r)))))
+		next(w, r.WithContext(store.WithCreator(r.Context(), s.visitorCreator(r))))
 	}
 }
 

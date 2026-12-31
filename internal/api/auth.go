@@ -85,7 +85,7 @@ func (s *Server) authPublic(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
-		next(w, r.WithContext(store.WithCreator(r.Context(), s.creator("address:"+s.visitorKey(r)))))
+		next(w, r.WithContext(store.WithCreator(r.Context(), s.visitorCreator(r))))
 	}
 }
 

@@ -114,12 +114,21 @@ address with a stranger gets through. Signed deliveries are limited per connecti
 at once and then 30 a second.
 
 Device codes, sign-in challenges and MCP client registrations are created before anyone
-signs in, and at most 1,000 of each wait at a time. When the table is full, the sender with
-the most entries loses its oldest one. Hakopod stores a keyed hash of the address for this,
-and the key never leaves memory. A registered MCP client that nobody approves goes after an
-hour. An approved one stays until it is unused for 30 days, and never while its session is
-valid. Someone with several hundred networks can still push out waiting sign-ins of
-others, who then have to start again.
+signs in, and at most 1,000 of each wait at a time. When the table is full, Hakopod counts
+the entries of each large network (an IPv6 `/32` or an IPv4 `/16`). The largest one loses
+an entry: inside it the largest `/48` or `/24`, then the largest `/64` or address, then the
+oldest entry. Someone with a whole `/48`, a whole `/32` or a few hundred rented addresses
+pushes out their own entries and not those of others. Hakopod stores keyed hashes of the
+networks for this, and the key never leaves memory. A registered MCP client that nobody
+approves goes after an hour. An approved one stays until it is unused for 30 days, and
+never while its session is valid.
+
+This does not stop a sender with addresses in about a thousand unrelated networks, such as
+a botnet. Everyone then has one entry, and the oldest goes first. For as long as the attack
+lasts, waiting sign-ins of others can disappear before they are finished, and those people
+have to start again. With fewer networks, people who share a large network with many other
+waiting sign-ins are affected first. People who are signed in are not affected. If this
+happens, limit who can reach the dashboard with the network access policy.
 
 ## Workload boundaries
 
