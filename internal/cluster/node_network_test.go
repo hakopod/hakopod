@@ -210,7 +210,8 @@ func TestWorkloadsWaitForIsolation(t *testing.T) {
 	web := target.Spec.Services["web"]
 	web.Sidecars = []spec.Sidecar{{Name: "side", Image: hostTerminalImage, CPU: "10m", Memory: "16Mi"}}
 	target.Spec.Services["web"] = web
-	c := &Client{kube: fake.NewClientset(node, dns)}
+	api := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "kubernetes", Namespace: "default"}, Spec: corev1.ServiceSpec{ClusterIP: "10.43.0.1"}}
+	c := &Client{kube: fake.NewClientset(node, dns, api)}
 	if err := c.resolveNodeNetwork(t.Context(), &target); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +227,7 @@ func TestWorkloadsWaitForIsolation(t *testing.T) {
 		t.Fatalf("%+v", pod.InitContainers)
 	}
 	gate := pod.InitContainers[0]
-	if gate.Name != isolationGateName || gate.RestartPolicy != nil || !reflect.DeepEqual(gate.Command, []string{"/bin/sh", "-ec", actionsIsolation, isolationGateName, "10.43.0.10"}) || len(gate.Env) != 0 || len(gate.VolumeMounts) != 0 || !*gate.SecurityContext.RunAsNonRoot {
+	if gate.Name != isolationGateName || gate.RestartPolicy != nil || !reflect.DeepEqual(gate.Command, []string{"/bin/sh", "-ec", actionsIsolation, isolationGateName, "10.43.0.10", "10.43.0.1"}) || len(gate.Env) != 0 || len(gate.VolumeMounts) != 0 || !*gate.SecurityContext.RunAsNonRoot {
 		t.Fatalf("%+v", gate)
 	}
 	for name, change := range map[string]func(*Target){

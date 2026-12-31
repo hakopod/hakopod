@@ -139,9 +139,10 @@ type Target struct {
 	// gpuRuntimeClass is "nvidia" for a model engine when that RuntimeClass is installed.
 	gpuRuntimeClass      string
 	serverlessGatewayIPs []string
-	// nodeAddresses and clusterDNS come from resolveNodeNetwork.
+	// nodeAddresses, clusterDNS and clusterAPI come from resolveNodeNetwork.
 	nodeAddresses     []string
 	clusterDNS        string
+	clusterAPI        string
 	sharedVolumeNodes map[string][]string
 
 	privateEgress                                    map[string][]PrivateEgressBinding

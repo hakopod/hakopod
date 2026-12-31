@@ -67,7 +67,7 @@ func routedAddresses(table string) []string {
 // pod's network rules are in force. A shared workload runtime brings its own
 // denied networks and is left alone.
 func (c *Client) resolveNodeNetwork(ctx context.Context, t *Target) error {
-	t.nodeAddresses, t.clusterDNS = nil, ""
+	t.nodeAddresses, t.clusterDNS, t.clusterAPI = nil, "", ""
 	if t.policy != nil {
 		return nil
 	}
@@ -91,6 +91,14 @@ func (c *Client) resolveNodeNetwork(ctx context.Context, t *Target) error {
 	// Without the metrics port there is nothing that the rules visibly block.
 	if address, err := netip.ParseAddr(dns.Spec.ClusterIP); err == nil && address.Is4() && ports[53] && ports[9153] {
 		t.clusterDNS = address.String()
+	}
+	// A pod's own environment may name another service of this name.
+	api, err := c.kube.CoreV1().Services("default").Get(ctx, "kubernetes", metav1.GetOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("read the Kubernetes API service: %w", err)
+	}
+	if err == nil {
+		t.clusterAPI = api.Spec.ClusterIP
 	}
 	return nil
 }
@@ -250,7 +258,7 @@ func configureIsolationGate(t Target, template *corev1.PodTemplateSpec) {
 	pod := &template.Spec
 	pod.InitContainers = append([]corev1.Container{{
 		Name: isolationGateName, Image: hostTerminalImage, ImagePullPolicy: corev1.PullIfNotPresent,
-		Command: []string{"/bin/sh", "-ec", actionsIsolation, isolationGateName, t.clusterDNS},
+		Command: []string{"/bin/sh", "-ec", actionsIsolation, isolationGateName, t.clusterDNS, t.clusterAPI},
 		Resources: corev1.ResourceRequirements{
 			Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("16Mi"), corev1.ResourceEphemeralStorage: resource.MustParse("1Mi")},
 			Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("32Mi"), corev1.ResourceEphemeralStorage: resource.MustParse("16Mi")},
