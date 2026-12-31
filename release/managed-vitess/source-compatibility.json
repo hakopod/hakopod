@@ -1,19 +1,19 @@
 {
   "bootstrap": {
-    "commit": "3da2547925876f2d9e5558ddb41119cceb587163",
-    "reviewed_release": "v0.1.0-alpha.103",
-    "tag": "v0.1.0-alpha.102",
+    "commit": "ffd381f6464d4c53fa5c520d09cb5733d09f170b",
+    "reviewed_release": "v0.1.0-alpha.104",
+    "tag": "v0.1.0-alpha.103",
     "trust_anchor": "authenticated-git-review",
     "trust_paths": [
       "release/runtime-source-compatibility.py",
       "release/verify-vitess-runtime.py"
     ]
   },
-  "control_plane_commit": "3da2547925876f2d9e5558ddb41119cceb587163",
+  "control_plane_commit": "ffd381f6464d4c53fa5c520d09cb5733d09f170b",
   "predecessor": {
-    "commit": "3da2547925876f2d9e5558ddb41119cceb587163",
-    "review_sha256": "9bfeb257b5fe10c5f155a49b9f9aba5c32347aea45b3110d8fe93c2166c5801d",
-    "tag": "v0.1.0-alpha.102"
+    "commit": "ffd381f6464d4c53fa5c520d09cb5733d09f170b",
+    "review_sha256": "97dae901d831841062c28fd4c25370757599d4adfaf11a9936e9c62370370e81",
+    "tag": "v0.1.0-alpha.103"
   },
   "qualified_release": {
     "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
@@ -24,20 +24,20 @@
   },
   "regression_evidence": {
     "tests": [
-      "TestSpotRerunAlarmDuringLostAnswer",
-      "TestActionsRerunClaimExcludesAnother",
-      "TestNewerWorkflowRun",
-      "TestActionsVMUsageFollowsAJob",
-      "TestActionsVMUsageEndings",
-      "TestActionsVMPrices",
-      "TestActionsSpendingAddsUp",
-      "TestActionsSpendingAPI",
       "TestActionsIsolationGate",
-      "TestActionsPodsWaitForIsolation"
+      "TestActionsPodsWaitForIsolation",
+      "TestWorkloadsWaitForIsolation",
+      "TestInvocationsWaitForIsolation",
+      "TestDeployAppliesIsolationAndSurvivesTheRefresh",
+      "TestExternalEgressLeavesOutClusterPortsOfNodes",
+      "TestRefreshNodeEgressUpdatesRunningServices",
+      "TestNodeAddressesIncludeTheServersOwnInterfaces",
+      "TestKubernetesDeploymentPatchProtectedFields",
+      "TestWorkerKeepsNodeEgressUpToDate"
     ],
-    "url": "https://github.com/hakopod/hakopod/actions/runs/52728560031"
+    "url": "https://github.com/hakopod/hakopod/actions/runs/52994453783"
   },
-  "reviewed_release": "v0.1.0-alpha.103",
+  "reviewed_release": "v0.1.0-alpha.104",
   "runtime": "vitess",
   "schema_version": 3,
   "scopes": {
@@ -47,304 +47,142 @@
       "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
     },
     "runtime": {
-      "baseline_sha256": "dfa8a5c2663a1c16c9c0ac94338b4bbea1bf40f5a42d447dd778031db49ef0eb",
+      "baseline_sha256": "678491013616e3d9353ace447cc6019b3d8973530cd8c5d53040f7c2893eddf3",
       "changes": [
         {
-          "after": "06ebffd39e67b046f1d0e4611086cedeabc58984989632030c0b1a9d8cbea45f",
-          "before": "1fc8232e1e8d2bfbf62b5fbd788f1d1885d91484b2a5b411810e9a2a72c1bb1d",
-          "path": "internal/actions/budget.go",
-          "reason": "Control plane: the GitHub client tells a rate limit from a refusal. Not used by this runtime."
+          "after": "3cc7f58afa46ebbecbc79022f476e5ca0f94c863d173ddd0ce6c157172803990",
+          "before": "c3d4d5d75d9cddb24ae8486acb3d6c7c3b789c39099ed3c4e755778d3669e252",
+          "path": "internal/api/kubernetes_patches_test.go",
+          "reason": "Test code only: the manifest preview also reads the node list; ships nothing."
         },
         {
-          "after": "f481623f30f167d06307355e65aeb7c56360809dc4cae58b5ad15b2237afa46b",
-          "before": "6d41af58579476ddf9b2aa594c9050d5c82480519497626b0f96eddda584ed23",
-          "path": "internal/actions/github.go",
-          "reason": "Control plane: one name for the repository or organization of a runner pool. Not used by this runtime."
-        },
-        {
-          "after": "07f019e65da3d8f692a164bd486350a453d7d59698a979998da82ac79d0da8b1",
-          "before": null,
-          "path": "internal/actions/reruns.go",
-          "reason": "Control plane: reads workflow runs and asks GitHub to rerun a lost job. Not used by this runtime."
-        },
-        {
-          "after": "46f77cf4c2be457f1aadb942a71e3cb98adb555b16fe6cb3eebb9d42628a26a6",
-          "before": null,
-          "path": "internal/actions/reruns_test.go",
-          "reason": "Test code only: covers the rerun requests; ships nothing."
-        },
-        {
-          "after": "ef148f7a6e39a95a8b3dec422ac4cf0753f50d7adc66711ffd7483e9b6cc2119",
-          "before": "d826ca0f303fa7d826a1c811a47caf250f24d46608178f4433bc4bad48f7a6aa",
-          "path": "internal/actions/vm/aws/aws.go",
-          "reason": "Control plane: AWS runner VMs report what their price depends on. Not used by this runtime."
-        },
-        {
-          "after": "ba56ae314e3c04a924891e21378d9b1cf43fb595ddcfe5b4adc605bfaa85563a",
-          "before": null,
-          "path": "internal/actions/vm/aws/price.go",
-          "reason": "Control plane: reads AWS prices of runner VMs. Not used by this runtime."
-        },
-        {
-          "after": "5522ba68d94b1d096cb57df4c19c54b59e38ade6af77a29c54b36be93d7e7118",
-          "before": null,
-          "path": "internal/actions/vm/aws/price_test.go",
-          "reason": "Test code only: covers AWS prices; ships nothing."
-        },
-        {
-          "after": "5b627dcc495eab23929e9dedf67c46ecbe68046b194a181147bcde47c4a2f307",
-          "before": "a46dd66d29ac8c2aadaba7cb4a4848d3e44066428f89a4173a50b2829a940ac9",
-          "path": "internal/actions/vm/azure/azure.go",
-          "reason": "Control plane: Azure runner VMs report what their price depends on. Not used by this runtime."
-        },
-        {
-          "after": "ef7eeefd36b84f1b9acb711288bc5725cc0d1da3ad07e5c253a808bed0296e5b",
-          "before": null,
-          "path": "internal/actions/vm/azure/price.go",
-          "reason": "Control plane: reads Azure prices of runner VMs. Not used by this runtime."
-        },
-        {
-          "after": "5108f2c19a30313fa0b25f7559a50ebec849a46842bf0163ffe4345895619a6c",
-          "before": null,
-          "path": "internal/actions/vm/azure/price_test.go",
-          "reason": "Test code only: covers Azure prices; ships nothing."
-        },
-        {
-          "after": "40523d7996c9d8a138a24d67cc645e67f06b53a7de347825b461b549db422497",
-          "before": "646ecab1838af250a8a06e94b0641aac75d2417058b5a419f6969cae90d44f76",
-          "path": "internal/actions/vm/gcp/gcp.go",
-          "reason": "Control plane: Google Cloud runner VMs report what the usage ledger records. Not used by this runtime."
-        },
-        {
-          "after": "d4182c6c7fd4266b6995c1690ebc6b8a8b6035f50dd0e292717e5dd385e8284b",
-          "before": null,
-          "path": "internal/actions/vm/gcp/usage_test.go",
-          "reason": "Test code only: covers what Google Cloud VMs report; ships nothing."
-        },
-        {
-          "after": "ae5084d38623b04ba32ceb662c6be005750898f1aadea401e92c138362ca2c27",
-          "before": null,
-          "path": "internal/actions/vm/price.go",
-          "reason": "Control plane: common rules for prices of runner VMs. Not used by this runtime."
-        },
-        {
-          "after": "c3d2d518e7aa5558b73ffc2c4b53a819fc0614654eaf98e6f1d2fde777bad32c",
-          "before": null,
-          "path": "internal/actions/vm/price_test.go",
-          "reason": "Test code only: covers the common price rules; ships nothing."
-        },
-        {
-          "after": "08e4ccda50bce6327317ac040db25fd95c0a605733646c333f4332fa8ebdf4c6",
-          "before": "f29e6969343b22c5ffb333ed628e66e3ec35c880775f897969be63870b046d36",
-          "path": "internal/actions/vm/vm.go",
-          "reason": "Control plane: a runner VM carries the facts its price depends on. Not used by this runtime."
-        },
-        {
-          "after": "af1f53515ca1b6fa767aa78719b5013bb107988fa7f3f0e83f1d7d172aae4ce5",
-          "before": "f2e4a6d3fa9bf822990eb9e7df074c1e0e34930754c2dd6db8c3051f446ca687",
-          "path": "internal/api/actions.go",
-          "reason": "Control plane: the runner pool worker also reruns lost jobs and reads VM prices. Not used by this runtime."
-        },
-        {
-          "after": "0f553747e3aea89b0023dab59f5cb994eabf560d25560bf83de84ba77dc70cab",
-          "before": "916a4bbfb0b7bd1ab4f99bd58cafa28dd576b3f99427b4dbec6f3eeeff4b3498",
-          "path": "internal/api/actions_demand.go",
-          "reason": "Control plane: job webhooks for runner pools also name lost jobs. Not used by this runtime."
-        },
-        {
-          "after": "15e6f7889a297b5e6f752503ff307ce59974178bf098eebb48428c5d97c28955",
-          "before": null,
-          "path": "internal/api/actions_reruns.go",
-          "reason": "Control plane: decides which jobs lost to spot interruptions are rerun. Not used by this runtime."
-        },
-        {
-          "after": "a1740c73adf87b9e2b8a04e09929403eed41afb0deba474bf68245b39bf90524",
-          "before": null,
-          "path": "internal/api/actions_reruns_test.go",
-          "reason": "Test code only: covers spot reruns; ships nothing."
-        },
-        {
-          "after": "e23511914e1a573c2d678278960c6602bdcd2fad01eb2239a7dc72092b7fb455",
-          "before": null,
-          "path": "internal/api/actions_vm_usage.go",
-          "reason": "Control plane: records the time of runner VMs, reads prices and answers spending requests. Not used by this runtime."
-        },
-        {
-          "after": "aec80c91301cef0b039a477c421531b016a0bc2dd16f5a629e35ebdb535e1523",
-          "before": null,
-          "path": "internal/api/actions_vm_usage_review_test.go",
-          "reason": "Test code only: covers the usage ledger; ships nothing."
-        },
-        {
-          "after": "ed20098c236307a97c7ee7d681d5caedd0e2739111fb818072aab874ca95aa28",
-          "before": null,
-          "path": "internal/api/actions_vm_usage_test.go",
-          "reason": "Test code only: covers spending on runner VMs; ships nothing."
-        },
-        {
-          "after": "20c384934e4fe155e0908e32454886277420931ab53f2832fec56d72354bbaae",
-          "before": "159f672572acd068b78acfac8004445bb7e98218a688cbb969788bbecdadc893",
-          "path": "internal/api/actions_vms.go",
-          "reason": "Control plane: runner VM steps write to the usage ledger, and interruptions are kept for the rerun. Not used by this runtime."
-        },
-        {
-          "after": "30eb2448628cf26e2d2a12e3556cfdaffc56725b4cfaa06a9e886888334f5dc7",
-          "before": "6a4b2fa92c1e940da00025ca0477309acfb831855e1a226f2a5e19bb2a351617",
-          "path": "internal/api/actions_vms_aws_acceptance_test.go",
-          "reason": "Test code only: follows changed runner VM signatures; ships nothing."
-        },
-        {
-          "after": "a4d8bdfad926fc26afbd51650de139aad494f385ab4547686a042c7014eb2427",
-          "before": "559c7c2bba7cc477749364a1f37fe7911fcfc52f266c6853a5d9a2b814415c4c",
-          "path": "internal/api/actions_vms_test.go",
-          "reason": "Test code only: covers runner VM changes; ships nothing."
-        },
-        {
-          "after": "3861949a4c84ba120a212dbdddb4d6ad7bc3d7c52680d2bf7f7cb2edddcdbe7b",
-          "before": "671946765292f415725d3fa5c4bca90c487050fb52f6b7c587d6a5c6440eb208",
-          "path": "internal/api/api.go",
-          "reason": "Control plane: registers the spending route. Database routes are unchanged. Not used by this runtime."
-        },
-        {
-          "after": "6f20ea1d249af07a31bc4be7569137963714fc1eeb8a117a034d08a6f215b95f",
-          "before": "468f16810e45a33ecd62c129144e90dc5381b83d8740ff5e54a1d46d26d17550",
-          "path": "internal/awsquery/awsquery.go",
-          "reason": "Control plane: signed AWS requests for the price service. Not used by this runtime."
-        },
-        {
-          "after": "ef0e4d3ed04c1ed356a8e5505f56258258e6b6bfa6bc89f929f0cac94b29ceea",
-          "before": "550c4cd0e67eea17546e53d6bd056048d3aef2a73de7f9482a857c2fda88821a",
-          "path": "internal/awsquery/awsquery_test.go",
-          "reason": "Test code only: covers signed AWS requests; ships nothing."
-        },
-        {
-          "after": "8341cb9b6320ecfb1582c231fec537d22702b4db7621b95a2b88d1713bc576ef",
-          "before": null,
+          "after": "2fbc263117773aae77bf696378793bbbca74028685958d33f188a21183d2dce4",
+          "before": "8341cb9b6320ecfb1582c231fec537d22702b4db7621b95a2b88d1713bc576ef",
           "path": "internal/cluster/actions-isolation.sh",
-          "reason": "Runner pods only: a runner waits until its network rules are in force. Not used by this runtime."
+          "reason": "Application and runner pods only: the wait until network rules are in force also checks the Kubernetes API. Not used by this runtime."
         },
         {
-          "after": "bdd3aede9ef2a3da1c67a6f67d50764479456fad6e63916a4d188a2d4568114d",
-          "before": "fba27f57a5d7deec2b6a6970c58ccbd39b34a44d44a0591d910ec8c84933f222",
-          "path": "internal/cluster/actions.go",
-          "reason": "Runner pods only: Docker in a runner pod starts after the isolation wait. Not used by this runtime."
-        },
-        {
-          "after": "0944eaed4dd8755d1f8ee90b508517ba453c699f0d90fbf3104f445bfd6f8b3e",
-          "before": "49e8a8adf2ba8877b602e40614deb9985519c82b3f11aaefc40160044a282ec0",
+          "after": "173ea332e1e6c0901094e860da8f151dfa38df54e9ef394158c63e3442a94b20",
+          "before": "0944eaed4dd8755d1f8ee90b508517ba453c699f0d90fbf3104f445bfd6f8b3e",
           "path": "internal/cluster/actions_bitbucket.go",
-          "reason": "Runner pods only: Docker in a Bitbucket runner pod starts after the isolation wait. Not used by this runtime."
+          "reason": "Runner pods only: the policy check follows the node addresses. Not used by this runtime."
         },
         {
-          "after": "70f57d37d88ddc687855c521a5c3f7fe0d2c765adac361c814d11c4c6034236f",
-          "before": null,
+          "after": "1f2d5385b587aaedf8f1873b9509b9c2fdc2ba80a3a8d4ea8ed37feb4ff0ceb6",
+          "before": "89d61a97a1eb912720352a7ba2d40214cdf7f2aed5866dacf827232b66971885",
+          "path": "internal/cluster/actions_gitlab.go",
+          "reason": "Runner pods only: the policy check follows the node addresses. Not used by this runtime."
+        },
+        {
+          "after": "c0fd42f9be456f6c742929b727b3a9afa6d02f7e0677bd748ac7a9c5dfd8d630",
+          "before": "a0241dfadded0eec6df0b131040ad16242ac5c30bf8397a166775bb0962225d9",
+          "path": "internal/cluster/actions_gitlab_network.go",
+          "reason": "Runner pods only: the slot policy leaves out the control ports of nodes. Not used by this runtime."
+        },
+        {
+          "after": "59d9da5525ecb0190469afcbf56fe667538fdee4de8eb1981b1c014a4aa1d9cc",
+          "before": "70f57d37d88ddc687855c521a5c3f7fe0d2c765adac361c814d11c4c6034236f",
           "path": "internal/cluster/actions_isolation_test.go",
           "reason": "Test code only: covers the isolation wait; ships nothing."
         },
         {
-          "after": "5a196b89caf48670ac501872293fde06764246b8d0fe9f1b5fb4a178efcec1e4",
-          "before": "a15c8649c03451b98122a9b2277aec08030f827094282b6704c3b695b76740f9",
-          "path": "internal/cluster/actions_workspace_probe.go",
-          "reason": "Runner nodes only: the check of the shared workspace starts without the isolation wait. Not used by this runtime."
+          "after": "117f28e59177db3fd8edaec1bbb3cbedf5fa8937c97f399cf642842585899fba",
+          "before": "47ee499304b7a20b79d965d7b95e427cb7169ccf45ddcb77bdcbc3018189477c",
+          "path": "internal/cluster/deploy.go",
+          "reason": "Application pods only: they start with the isolation wait. Database pods are built elsewhere and are unchanged. Not used by this runtime."
         },
         {
-          "after": "6c1de54c4dfe2bcbd6faee162f2a6200cea5ff36a560e6fc75099d7398479e15",
-          "before": "ef42333acc265a4fb331761de27c80bee9a1f9427a1d8e01e24c13739f089ae2",
-          "path": "internal/cluster/actions_workspace_probe_test.go",
-          "reason": "Test code only: covers that start; ships nothing."
+          "after": "611aa6d6c3e6695ab7c8728eef2f0edfaeb665936888f840acab4179d0c76acc",
+          "before": "82f1d79ecc707ba1abeccf7a7dc011e66040c6e0cbd03af4f14b7708a2e850c3",
+          "path": "internal/cluster/external_database_policy.go",
+          "reason": "Application policies only: reads the node addresses and retries a write that collided. Not used by this runtime."
         },
         {
-          "after": "eafb57f86b53df12db56a458528e990f06ce0c52e55e04a78a8e3a2758d31f6a",
-          "before": "6c50285c4f416c633efee1b35c1ad4a8c85ca30420cf85ff0842ded094bc8e26",
-          "path": "internal/spec/templates.go",
-          "reason": "Control plane: wording of the GitHub permission that spot pools need. Database templates are unchanged. Not used by this runtime."
+          "after": "36f6af46dc864ed27079f6521f9b5bdf84e10ee3170916fec77fda42acd23130",
+          "before": "726bd4c13bdc6f846fde1d2f5d3fa933a0c4fe5e5c98ffa4df14e8b6a98f7763",
+          "path": "internal/cluster/invocations.go",
+          "reason": "Application jobs only: invocation pods start with the isolation wait. Not used by this runtime."
         },
         {
-          "after": "4041838c2dc1785f2e09ae7682dc6ec698f8fe43414a967396898e4b3763640f",
+          "after": "6d579e5cb3ed3533af9a677ed9ad714663a9f3cd213bf835c571692eef750280",
+          "before": "8668c82a89bb5bbf2b3a092ffdfe6d0773001001c0998e0c126f4b1152684c40",
+          "path": "internal/cluster/kubernetes_patches.go",
+          "reason": "Control plane: a Kubernetes patch cannot change the isolation wait. Not used by this runtime."
+        },
+        {
+          "after": "6c206d26c9cbd1b232c66131eb7d7b9f6c88967b518301ece3a1b9a0989d017e",
+          "before": "d58d56c047d32301160037dce1e724d5a243c83f22b1079677ba27eadacd2375",
+          "path": "internal/cluster/kubernetes_patches_test.go",
+          "reason": "Test code only: covers that refusal; ships nothing."
+        },
+        {
+          "after": "d2ed135fa41dd24ed6b316e0f7e6fe277972d890ea467177de4bcf9a0a522cd9",
           "before": null,
-          "path": "internal/store/118_spot_reruns.sql",
-          "reason": "Database migration: columns for reruns after spot interruptions. Not used by this runtime."
+          "path": "internal/cluster/live_isolation_test.go",
+          "reason": "Test code only: live check of isolation on a disposable K3s; ships nothing."
         },
         {
-          "after": "e8b384d4767aba01ab0f34f197aa95bba73bbe4750c0902c4c54969dfa93375a",
+          "after": "de62298c7d88e02e9ef40ceeccd9a8e133540095beced15b4d087ea7a5f4edc0",
           "before": null,
-          "path": "internal/store/119_actions_vm_usage.sql",
-          "reason": "Database migration: new table for the time and price of runner VMs. Not used by this runtime."
+          "path": "internal/cluster/node_network.go",
+          "reason": "Application pods only: the isolation wait, and the control ports of nodes in application policies. Not used by this runtime."
         },
         {
-          "after": "8c822c155c38395972f6205b9931fdfc5925c4e2de047815c8b7378a515311d0",
-          "before": "0c7093fc3398ddaf8f7c88249c24f52bc194fc05b2012afec3b19e0d3e11760c",
-          "path": "internal/store/actions.go",
-          "reason": "Control plane: a runner pool remembers the GitHub target that accepted its runners. Not used by this runtime."
-        },
-        {
-          "after": "4891af0a6650ab8a1a508d28d637d2ca1b3ab4308525de1622e17e69bab01918",
-          "before": "aaf41d224729d36432994e915c58355f067da447719e491941deab8bfbf31c32",
-          "path": "internal/store/actions_capacity_test.go",
-          "reason": "Test code only: covers interruptions and rerun claims; ships nothing."
-        },
-        {
-          "after": "1d69f34581a887a79e7bfb289f85e251535da6c3f58d24f48feb4e888d7aa784",
-          "before": "3197d9dcbf28f020b46e70a64c657bf260f029522be9f3f44bac73f10345db63",
-          "path": "internal/store/actions_demand.go",
-          "reason": "Control plane: stored job demand of runner pools. Not used by this runtime."
-        },
-        {
-          "after": "a68822b40871f4069d753f44935d75ad880fefede96795ef571788a6cbc8cd11",
+          "after": "08e5831308c66fda8f74393ed1da9d8c9804d7749ab9f7aee147f5171b3b41f4",
           "before": null,
-          "path": "internal/store/actions_reruns.go",
-          "reason": "Control plane: stores lost jobs, their reruns and the alarm. Not used by this runtime."
+          "path": "internal/cluster/node_network_test.go",
+          "reason": "Test code only: covers the isolation wait and the node addresses; ships nothing."
         },
         {
-          "after": "43d351963b39ab5f495c82c2e984ecac5bbf99f7c389041b214236a0e21b58ca",
-          "before": null,
-          "path": "internal/store/actions_vm_usage.go",
-          "reason": "Control plane: stores the usage ledger and sums the spending. Not used by this runtime."
+          "after": "02527a2db3c7e2ab3b75a9859af08aaccbbdb41717c6c1c2514f5c1c7faffe45",
+          "before": "0e696ca1e6737de1541ea4d0334453be0c74623f1456d4db9a74cd521960c2f6",
+          "path": "internal/cluster/observe.go",
+          "reason": "Control plane: status text for an application that waits for isolation. Not used by this runtime."
         },
         {
-          "after": "ee9fff4fb6e0de1373aec47b82dfe75c7e31a6e9e1142a456f79864142f4a7a2",
-          "before": "6c6aa1b09f2c7366b760412455831bbd2459caca1b72d2005b5478943fb6de2f",
-          "path": "internal/store/actions_vms.go",
-          "reason": "Control plane: stored runner VMs and their interruptions. Not used by this runtime."
+          "after": "e0bba6b92ade939f7d308b71073daa83ef0ed88b3433a3e0b2b3aa60d884ac9f",
+          "before": "473a2622f3bcd5d080894f3df144375b149bca6eb0f7a3deecab59b96b269b54",
+          "path": "internal/cluster/policies.go",
+          "reason": "Application policies only: leave out the control ports of nodes and retry a write that collided. Not used by this runtime."
         },
         {
-          "after": "1c62607ab62cb35cc0dac2a96713a5ae18266f0761bd06009c22e8e9158ad759",
-          "before": "cea2f7177bee3ece687f7577fceb6d29e9afa8192031606979dfa343f81bf45a",
-          "path": "internal/store/agent_access.go",
-          "reason": "Control plane: agents that follow incidents skip the alarm of a lost CI job. Database alarms are unchanged. Not used by this runtime."
+          "after": "ca5a9b669a8c85bf8df75077baf10c3d1debbb0bc521e4c2f794a721f529bce2",
+          "before": "9519a2ed0653e1ece57e54a102a07b32ba990ce04701d4ce71acfcbf98fde2e2",
+          "path": "internal/cluster/types.go",
+          "reason": "Control plane: a deployment target carries the node addresses. Not used by this runtime."
         },
         {
-          "after": "cdcc9aa9ad900782d3905a8b4f2ca2e4c4ed01fae92cbfc1637919f7eb5fcc52",
-          "before": "64f178fd2b4f3fe2c83caedf702cc2f3cfab46816715c26a213628b60fe43fcf",
-          "path": "internal/store/deletion.go",
-          "reason": "Control plane: deleting an application also deletes its runner history. Database deletion is unchanged. Not used by this runtime."
+          "after": "a001368ad1f840576922a1d191ac696ba314929acbfcbaa8451b7e8b72a46e04",
+          "before": "ee944c410f5656b739502af71bff888c30ed9c44486113e6c8d733c31afc6481",
+          "path": "internal/spec/sidecars.go",
+          "reason": "Control plane: reserves the name of the isolation wait. Not used by this runtime."
         },
         {
-          "after": "0133631bd07a9ca0bf77cf4a87d07a0e3261dc48ee7ca33d74bc4e66d917caba",
-          "before": "a24fbfe82c9e9268c5073f981aa5252a436d40ef0277de306c955bad845f5ab0",
-          "path": "internal/store/deletion_actions_history_test.go",
-          "reason": "Test code only: covers deleted runner history; ships nothing."
+          "after": "ffa7d388744b7817c096c75b9071c50122758a597a36cfdffcda1ce2d5d9903f",
+          "before": "7b0579e0e3b9b41ef245e0cf190ac624197c0595e27ab8792b9f16289428b3b1",
+          "path": "internal/worker/models_test.go",
+          "reason": "Test code only: covers the refresh of application policies; ships nothing."
         },
         {
-          "after": "6d4a354f922ca255bc0068459024d5b1171117e9fa32104d807dd04a6a069f0d",
-          "before": null,
-          "path": "internal/store/migration_118_spot_reruns_test.go",
-          "reason": "Test code only: covers migration 118; ships nothing."
+          "after": "ea2e893978d826a3b056ba37d8cbf0f663ee4c8db308076cd44326c37e69d8da",
+          "before": "df1f9cbbef77f4cd2b561fbe36b66e2dcbb63a850a835308825246011545c2f6",
+          "path": "internal/worker/worker.go",
+          "reason": "Control plane: keeps application policies up to date with the node addresses. Not used by this runtime."
         },
         {
-          "after": "ccc12870e283b1cd9bc50e8f4e305c325b935efceae045042064d06549565dab",
-          "before": "4b336cfb83bc733a00a640e581ffc0d9ca4fbec2f5f80d2bcb4afebe06b9cc33",
+          "after": "ab2197b59047bab78c525faee6556c3f383e2c12706773f0ac69cb54a030c4fa",
+          "before": "ccc12870e283b1cd9bc50e8f4e305c325b935efceae045042064d06549565dab",
           "path": "release/runtime-source-compatibility.py",
-          "reason": "Chain trust root: anchor the alpha.103 review on the published alpha.102 reviews (source-compatibility-alpha102.json)."
+          "reason": "Chain trust root: anchor the alpha.104 review on the published alpha.103 reviews (source-compatibility-alpha103.json)."
         },
         {
-          "after": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
-          "before": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "after": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "before": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
           "path": "release/verify-vitess-runtime.py",
-          "reason": "Chain trust root: comment wording only, required so the alpha.103 Vitess review changes both trust roots."
+          "reason": "Chain trust root: comment wording only, required so the alpha.104 Vitess review changes both trust roots."
         }
       ],
-      "current_sha256": "678491013616e3d9353ace447cc6019b3d8973530cd8c5d53040f7c2893eddf3"
+      "current_sha256": "71eaa074f239fdd0e973ab0b6a14b4e374376d1c75ddab3ab69fbe8ac277bcbc"
     }
   }
 }
