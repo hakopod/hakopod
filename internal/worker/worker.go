@@ -91,6 +91,30 @@ func (w *Worker) Run(ctx context.Context) {
 			}
 		}
 	}()
+	// Node addresses change without a deployment. Keep workloads away from the
+	// ports that control the cluster on every current one.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		timer := time.NewTicker(time.Minute)
+		defer timer.Stop()
+		for ctx.Err() == nil {
+			if runtime, ok := w.background().(interface {
+				RefreshNodeEgress(context.Context) error
+			}); ok {
+				bounded, cancel := context.WithTimeout(ctx, 50*time.Second)
+				if err := runtime.RefreshNodeEgress(bounded); err != nil && ctx.Err() == nil {
+					slog.Warn("could not limit workload access to node addresses", "error", err)
+				}
+				cancel()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			}
+		}
+	}()
 	// Namespace deletion can wait for Kubernetes finalizers. Give expiry its own
 	// single bounded lane so a stuck preview does not delay normal deployments.
 	wg.Add(1)

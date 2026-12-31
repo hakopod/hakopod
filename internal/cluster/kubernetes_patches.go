@@ -482,6 +482,9 @@ func (c *Client) RenderManifests(ctx context.Context, t Target, name string) ([]
 	if err := c.resolveGPURuntimeClass(ctx, &t); err != nil {
 		return nil, err
 	}
+	if err := c.resolveNodeNetwork(ctx, &t); err != nil {
+		return nil, err
+	}
 	d, err := patchDeployment(name, svc, deployment(t, name, svc, c.options.RolloutTimeout, c.options.ReadinessProbeImage))
 	if err != nil {
 		return nil, err

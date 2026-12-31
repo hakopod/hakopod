@@ -66,10 +66,18 @@ administration and cluster API traffic are platform operations, not workload
 egress privileges. There is no claim of encrypted east-west application traffic.
 
 NetworkPolicies are not in force from a pod's first moment. K3s adds a pod's rules
-after the pod starts: in tests on GitHub's machines a new pod could reach blocked
-addresses, such as the Kubernetes API, for up to 1.1 seconds. K3s has no working
-setting that prevents this. Jobs of managed runner pods do not start before the
-rules are in force; ordinary services and jobs do.
+after the pod starts, in tests up to 1.1 seconds later, and has no working setting that
+prevents this. Services, jobs, invocations and managed runner pods therefore start none
+of their own containers before the rules are in force. A small `wait-for-isolation`
+container checks that cluster DNS answers on port 53 but not on its metrics port 9153,
+which the rules always block. It adds 2 to 3 seconds to each start, cold starts included.
+A service gets it with its next deployment. If cluster DNS is down, new pods wait for it.
+
+Pods that Hakopod itself or a database operator runs do not wait: managed databases,
+Supabase, Neon and backup or copy helpers. Sandbox sessions without `egress_proxy` cannot
+open IP sockets at all. Sessions with `egress_proxy` can still reach blocked addresses for
+about the first second. Nor does the check exist where the cluster DNS service has no
+metrics port; K3s's own always has one.
 
 After a start of K3s, no rule is added on that machine until K3s has seen a new report
 from its node. After a reboot, no rule is in force there until then. Reports used to come
@@ -79,9 +87,15 @@ restarts was 28 seconds. The installer now sets that interval, and K3s reads it 
 start. Servers upgraded from the dashboard and workers that you join yourself need one
 manual step, see [network rules after a restart](cockpit.md#network-rules-after-a-restart).
 
-If the server's own node address is a public one, the external egress rule covers it: pods
-with external egress, runner pods included, can then connect to the Kubernetes API and
-kubelet ports on it. Both still require their own credentials.
+External egress leaves out the ports that control the cluster on every public address of
+a node: etcd (TCP 2379-2381), the Kubernetes API (6443-6444), the kubelet and its
+neighbours (10248-10260) and the Flannel tunnel (UDP 8472). Other ports on such an address
+stay reachable, because an application may use its own public domain. Hakopod takes the
+addresses from Kubernetes and from the network interfaces of the server, and updates
+running services within a minute of a change. A worker's public address that Kubernetes
+does not list is not covered; set `node-external-ip` on that worker. A public address that
+a cloud provider translates, such as an AWS Elastic IP, is not covered either unless
+Kubernetes lists it: that traffic leaves the machine, and the provider's firewall decides.
 
 ## Kubernetes patches
 

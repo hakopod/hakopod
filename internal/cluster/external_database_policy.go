@@ -154,6 +154,9 @@ func (c *Client) RefreshExternalDatabaseEgress(ctx context.Context, t Target, em
 	if t.serverlessGatewayIPs, err = c.serverlessGatewaySources(ctx, t); err != nil {
 		return err
 	}
+	if err = c.resolveNodeNetwork(ctx, &t); err != nil {
+		return err
+	}
 	api := c.kube.NetworkingV1().NetworkPolicies(Namespace(t.ApplicationID))
 	for _, wanted := range policies(t) {
 		if wanted.Name != "hakopod-service-"+name {

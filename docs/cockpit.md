@@ -236,6 +236,13 @@ are not single-use. Revocation takes time to propagate through K3s authenticatio
 caches (about 10 seconds observed locally). Cordon/drain expose resource-version
 conflicts and PDB/local-data blockers and preserve unrelated workloads.
 
+### Helper image
+
+Every service, job and invocation pod starts with a small `wait-for-isolation` container.
+It uses `docker.io/library/busybox`, pinned by digest, which each node downloads once from
+Docker Hub. On a node without access to Docker Hub, configure a `docker.io` mirror that
+has this image in K3s's `registries.yaml`.
+
 ### Network rules after a restart
 
 After a start, K3s adds no network rules on a machine until its node has sent a new

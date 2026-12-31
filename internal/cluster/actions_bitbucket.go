@@ -186,6 +186,9 @@ func (c *Client) StartBitbucketActionsPod(ctx context.Context, t Target, service
 	}
 	policyTarget := t
 	policyTarget.policy = placement.policy
+	if err = c.resolveNodeNetwork(ctx, &policyTarget); err != nil {
+		return err
+	}
 	for _, wanted := range policies(policyTarget) {
 		if wanted.Name != "hakopod-default-deny" && wanted.Labels[serviceKey] != service {
 			continue
