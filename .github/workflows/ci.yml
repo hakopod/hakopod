@@ -65,7 +65,7 @@ jobs:
       TEST_KUBECTL: ${{ github.workspace }}/.local/bin/kubectl
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+        image: mirror.gcr.io/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         env:
           POSTGRES_USER: hakopod_ci
           POSTGRES_PASSWORD: ephemeral-ci-only
@@ -97,8 +97,8 @@ jobs:
         run: |
           mkdir -p .local/bin
           curl --fail --silent --show-error --location --retry 3 --max-time 120 \
-            https://dl.k8s.io/release/v1.35.8/bin/linux/amd64/kubectl -o "$TEST_KUBECTL"
-          echo '874d5e72dbb819f43cff16bcd1e4f8bac5b7f2361fe1e55049b0a6c676fb0cbf  .local/bin/kubectl' | sha256sum --check --strict
+            https://dl.k8s.io/release/v1.35.12/bin/linux/amd64/kubectl -o "$TEST_KUBECTL"
+          echo '8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6  .local/bin/kubectl' | sha256sum --check --strict
           chmod 0755 "$TEST_KUBECTL"
       - name: Verify generated contract and agent routes
         if: matrix.suite == 'standard'

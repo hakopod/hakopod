@@ -79,11 +79,11 @@ MAX_SOURCE_FILES = 4096
 FIXTURE_LABEL = 'hakopod.io/development-fixture'
 IMAGE = re.compile(r'^[A-Za-z0-9._:/-]+@sha256:[a-f0-9]{64}$')
 RUN_ID = re.compile(r'^pe-[a-f0-9]{16}$')
-HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.15@sha256:'
-                 '6185ab228aa6a8f56fd8909e55fa4bbf82f6c765a28fe7e6cea69a7668f487e8')
+HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.23@sha256:'
+                 '396eff75bab3a82fe6a979686184fdfc0f3245025b6ffd30718210484e730dfb')
 POSTGRES_IMAGE = ('ghcr.io/cloudnative-pg/postgresql:17.6@sha256:'
                   '30b304a2e300ed80b6d1b740e4369e9b0f25599fb518de78c01fd9f25531791b')
-HAPROXY_CHART_SHA256 = 'cf1869175352e87866b2caf8c58c31fda32bf763d7e87734e229fba14ecee9ca'
+HAPROXY_CHART_SHA256 = 'a92c4706c93edfce0bc79b91b112c58e098e25a347394b14b7b9b97c48fa6ef4'
 CONFIG_FIELDS = (
     'schema_version', 'postgres_admin_url_file', 'psql', 'kubeconfig', 'kubectl', 'server_binary', 'fault_proxy_binary',
     'probe_image', 'probe_command', 'app_domain', 'public_address', 'public_domain', 'public_port',

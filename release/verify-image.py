@@ -65,7 +65,7 @@ def main():
     assert hashlib.sha256(binary.read_bytes()).hexdigest()==expected,'image binary differs from the verified release executable'
     assert (ROOT/'api/openapi.json').read_bytes() in binary.read_bytes(),'embedded OpenAPI contract differs from source'
     go_metadata=command(['go','version','-m',str(binary)]).stdout
-    assert 'CGO_ENABLED=0' in go_metadata and 'go1.26.8' in go_metadata
+    assert 'CGO_ENABLED=0' in go_metadata and 'go1.26.12' in go_metadata
     cli=ROOT/'.local/release-stage'/args.version/'sbom-source'/('hakopod_'+args.version+'_'+platform.replace('/','_'))/'hakopod'
     cli_version=command(['docker','run','--rm',*bounds,'--entrypoint','/release/hakopod','--mount','type=bind,src='+str(cli)+',dst=/release/hakopod,readonly',image_id,'version']).stdout.strip()
     assert cli_version==args.version
@@ -88,7 +88,7 @@ def main():
     report={'verified_at':datetime.now(timezone.utc).isoformat(),'image_reference':args.image,'image_id':image_id,'platform':platform,
             'docker_engine_version':command(['docker','version','--format','{{.Server.Version}}']).stdout.strip(),
             'image_size_bytes':metadata['Size'],'source_fingerprint_sha256':source_hash,'dockerfile_sha256':hashlib.sha256((ROOT/'Dockerfile').read_bytes()).hexdigest(),
-            'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'go_version':'go1.26.8','cgo_enabled':False,
+            'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'go_version':'go1.26.12','cgo_enabled':False,
             'runtime_user':config['User'],'runtime_go_soft_memory_limit':'192MiB','runtime_go_processors':2,
             'build_go_soft_memory_limit':'256MiB','build_go_parallelism':2,
             'smoke_container_limits':{'memory_bytes':96*1024*1024,'cpus':0.5,'pids':32,'network':'none','root_filesystem':'read-only'},

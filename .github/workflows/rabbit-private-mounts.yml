@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.26.8'
+          go-version: '1.26.12'
           cache-dependency-path: .local/rabbit-source/server/go.sum
       - name: Build the exact mounted-file test binary
         working-directory: .local/rabbit-source/server

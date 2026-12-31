@@ -132,8 +132,8 @@ that time, not continuous monitoring of every future ingress change.
 
 Administrators can review and edit installation ingress settings in the dashboard.
 Hakopod targets the owned HAProxy Technologies Kubernetes Ingress ConfigMap. The
-catalog follows the controller's [3.2.15 annotations reference](https://github.com/haproxytech/kubernetes-ingress/blob/v3.2.15/documentation/annotations.md).
-The development installation uses chart 1.54.0, controller 3.2.15 and HAProxy 3.2.23.
+catalog follows the controller's [3.2.23 annotations reference](https://github.com/haproxytech/kubernetes-ingress/blob/v3.2.23/documentation/annotations.md).
+The development installation uses chart 1.54.4, controller 3.2.23 and HAProxy 3.2.31.
 
 Use a JSON object with string values. Send only the fields you want to change.
 An empty string removes a field, allowing the controller's default or another

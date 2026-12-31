@@ -112,7 +112,7 @@ The host's default Docker daemon and operator Kubernetes context must remain
 untouched. Copy the exact source and catalog revision into scratch; all builds,
 downloads and test artifacts stay on the VM. No image build, registry login or
 CPU emulation is needed. The runner downloads checksum-pinned k3d and native
-kubectl v1.35.8 into the scratch checkout; Docker, Go, curl and Python must already
+kubectl v1.35.12 into the scratch checkout; Docker, Go, curl and Python must already
 be available on the VM.
 The runner rechecks disk space after compilation and before starting Kubernetes.
 Reserve additional space for compilation and image pulls; on a shared VM,

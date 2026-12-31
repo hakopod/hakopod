@@ -75,7 +75,7 @@ docker run --rm -v /home/runner/_work:/work docker.io/library/busybox:1.37.0@sha
 test "$(docker info --format '{{.DockerRootDir}}')" = /home/runner/.docker-data
 rm /home/runner/_work/storage-probe
 # This multi-layer image exhausted the former 2 GiB memory-backed data volume.
-docker run -d --name storage-postgres -e POSTGRES_PASSWORD=development-fixture postgres:17.11-bookworm@sha256:051f7b7b3abdd564d5d1bd1e8c4b9c1b6e77087d1dd22020ede611c096a272e0
+docker run -d --name storage-postgres -e POSTGRES_PASSWORD=development-fixture postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
 trap 'docker rm -f storage-postgres' EXIT
 ready=false
 for attempt in $(seq 1 60); do

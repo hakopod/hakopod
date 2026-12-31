@@ -5,12 +5,12 @@ module only for automatic ACME issuance and renewal. It adds three controllers
 with a combined 384 MiB memory limit; HTTP-01 solver pods are limited to two
 concurrent challenges and 64 MiB each by issuers created through Hakopod.
 
-The vendored chart is cert-manager v1.21.2 from
+The vendored chart is cert-manager v1.21.4 from
 `oci://quay.io/jetstack/charts/cert-manager`, OCI chart digest
-`sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610`.
+`sha256:098dbf33a43a89d87e9cdaf4037f1b16c5b827de88ab7bb8a29459d2860a9f3b`.
 `checksums.sha256` verifies the downloaded archive. Runtime controller and solver
 images are pinned to multi-platform manifest digests in `values.yaml` and
-`images.json` (verified for Linux amd64 and arm64 on 2026-09-12).
+`images.json` (verified for Linux amd64 and arm64 on 2026-12-31).
 The chart and upstream project use the included Apache-2.0 license.
 
 Use an explicit kubeconfig and context:
