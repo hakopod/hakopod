@@ -1,0 +1,358 @@
+package api_test
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
+	"github.com/hakopod/hakopod/internal/api"
+	"github.com/hakopod/hakopod/internal/spec"
+	"github.com/hakopod/hakopod/internal/store"
+)
+
+// installationAgent is an administrator key that may change settings, with or
+// without the separate credentials grant.
+func (h *authHarness) installationAgent(owner string, permissions ...string) string {
+	h.t.Helper()
+	p, err := h.db.Authenticate(context.Background(), owner)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	_, token, err := h.db.CreateKey(context.Background(), p, store.KeyInput{Name: "settings-agent-" + store.NewID()[:8], Permissions: append([]string{"admin", "agent:admin"}, permissions...), ExpiresAt: time.Now().Add(time.Hour)})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return token
+}
+
+// status returns the response status of one call without asserting it.
+func (h *authHarness) status(method, path, token string, body any) (int, string) {
+	h.t.Helper()
+	r, _ := http.NewRequest(method, h.server.URL+"/api/v1"+path, strings.NewReader(string(store.JSON(body))))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+token)
+	response, err := h.server.Client().Do(r)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var out struct {
+		Message string `json:"message"`
+		Error   struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.NewDecoder(response.Body).Decode(&out)
+	return response.StatusCode, out.Message + out.Error.Message
+}
+
+func with(base map[string]any, changes map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range changes {
+		out[k] = v
+	}
+	return out
+}
+
+func TestSavedSMTPPasswordStaysWithItsServer(t *testing.T) {
+	const password = "saved-destination-password"
+	for _, source := range []string{"settings", "operator"} {
+		t.Run(source, func(t *testing.T) {
+			trusted, other := settingsSMTP(t, "starttls"), settingsSMTP(t, "starttls")
+			h := newAuthHarness(t, func(c *api.AuthConfig) {
+				c.SMTPRootCAs = trusted.roots
+				if source == "operator" {
+					c.SMTPAllowDelivery, c.SMTPAddress, c.SMTPUsername, c.SMTPPassword, c.SMTPFrom = true, trusted.address, "fixture-user", password, "settings@example.test"
+				}
+			})
+			owner := h.owner()
+			revision := int64(0)
+			if source == "settings" {
+				saved := smtpInput(trusted.address, "starttls", 0)
+				saved["password"] = password
+				h.call("PUT", "/installation/smtp", owner, saved, 200)
+				revision = 1
+			}
+			for name, token := range map[string]string{"agent": h.installationAgent(owner), "agent with credentials": h.installationAgent(owner, "agent:credentials"), "owner": owner} {
+				moved := smtpInput(other.address, "starttls", revision)
+				code, message := h.status("PUT", "/installation/smtp", token, moved)
+				if code == 200 {
+					h.status("POST", "/installation/smtp/test", owner, map[string]any{"expected_revision": revision + 1})
+					select {
+					case m := <-other.messages:
+						t.Fatalf("%s: a changed host received the saved password (%t)", name, m.password == password)
+					case <-time.After(3 * time.Second):
+						t.Fatalf("%s: changed host accepted without the password", name)
+					}
+				}
+				if code != 400 || !strings.Contains(message, "password") || strings.Contains(message, password) {
+					t.Fatalf("%s: changed host = %d %q", name, code, message)
+				}
+			}
+			// Every part of the destination counts, also while delivery is off.
+			base := smtpInput(trusted.address, "starttls", revision)
+			for field, value := range map[string]any{"port": 2525, "security": "tls", "username": "someone-else", "host": "smtp.example.test"} {
+				if code, _ := h.status("PUT", "/installation/smtp", owner, with(base, map[string]any{field: value, "enabled": false})); code != 400 {
+					t.Fatalf("changed %s kept the password: %d", field, code)
+				}
+			}
+			// The rest of the form can still be edited without the password.
+			h.call("PUT", "/installation/smtp", h.installationAgent(owner), with(base, map[string]any{"from_email": "renamed@example.test"}), 200)
+			h.call("POST", "/installation/smtp/test", owner, map[string]any{"expected_revision": revision + 1}, 200)
+			if m := nextSMTP(t, trusted); m.password != password {
+				t.Fatal("the unchanged server lost its password")
+			}
+			// Moving works with a new password, or with none at all.
+			moved := smtpInput(other.address, "starttls", revision+1)
+			h.call("PUT", "/installation/smtp", h.installationAgent(owner), with(moved, map[string]any{"password": "second-password"}), 403)
+			h.call("PUT", "/installation/smtp", h.installationAgent(owner, "agent:credentials"), with(moved, map[string]any{"password": "second-password"}), 200)
+			h.call("POST", "/installation/smtp/test", owner, map[string]any{"expected_revision": revision + 2}, 200)
+			if m := nextSMTP(t, other); m.password != "second-password" {
+				t.Fatal("moved server did not get the new password")
+			}
+			h.call("PUT", "/installation/smtp", owner, with(smtpInput("smtp.example.test:587", "starttls", revision+2), map[string]any{"clear_password": true}), 200)
+		})
+	}
+}
+
+// oidcFixture is a loopback OpenID Connect provider that asserts one email and
+// records the client secrets it is sent.
+type oidcFixture struct {
+	*httptest.Server
+	mu             sync.Mutex
+	nonce, client  string
+	subject, email string
+	secrets        []string
+}
+
+func newOIDCFixture(t *testing.T, subject, email string) *oidcFixture {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: "fixture"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &oidcFixture{subject: subject, email: email}
+	f.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": f.URL, "authorization_endpoint": f.URL + "/authorize", "token_endpoint": f.URL + "/token", "jwks_uri": f.URL + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}})
+		case "/keys":
+			_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "fixture", Algorithm: "RS256", Use: "sig"}}})
+		case "/token":
+			_ = r.ParseForm()
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			secret := r.PostForm.Get("client_secret")
+			if _, basic, ok := r.BasicAuth(); ok {
+				secret = basic
+			}
+			f.secrets = append(f.secrets, secret)
+			signed, _ := signer.Sign(store.JSON(map[string]any{"iss": f.URL, "aud": f.client, "sub": f.subject, "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(), "nonce": f.nonce, "email": f.email, "email_verified": true, "name": "Fixture"}))
+			raw, _ := signed.CompactSerialize()
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "fixture", "token_type": "Bearer", "id_token": raw})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+// signIn runs the browser flow against the configured issuer and returns the
+// callback status and body.
+func (f *oidcFixture) signIn(h *authHarness) (int, map[string]any) {
+	h.t.Helper()
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	start, err := client.Get(h.server.URL + "/api/v1/auth/oauth/oidc/start")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	start.Body.Close()
+	if start.StatusCode != 302 {
+		h.t.Fatalf("OIDC start = %d", start.StatusCode)
+	}
+	u, _ := url.Parse(start.Header.Get("Location"))
+	f.mu.Lock()
+	f.nonce, f.client = u.Query().Get("nonce"), u.Query().Get("client_id")
+	f.mu.Unlock()
+	r, _ := http.NewRequest("GET", h.server.URL+"/api/v1/auth/oauth/oidc/callback?"+url.Values{"state": {u.Query().Get("state")}, "code": {"code"}}.Encode(), nil)
+	for _, cookie := range start.Cookies() {
+		r.AddCookie(cookie)
+	}
+	response, err := client.Do(r)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(response.Body).Decode(&out)
+	return response.StatusCode, out
+}
+
+func trustLoopbackTLS(t *testing.T, servers ...*oidcFixture) {
+	t.Helper()
+	roots := x509.NewCertPool()
+	for _, s := range servers {
+		roots.AddCert(s.Certificate())
+	}
+	previous := http.DefaultTransport
+	transport := previous.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	http.DefaultTransport = transport
+	t.Cleanup(func() { transport.CloseIdleConnections(); http.DefaultTransport = previous })
+}
+
+func TestSavedLoginClientSecretStaysWithItsIssuer(t *testing.T) {
+	const secret = "saved-client-secret"
+	path := "/installation/login-providers/oidc"
+	for _, source := range []string{"settings", "operator"} {
+		t.Run(source, func(t *testing.T) {
+			trusted, other := newOIDCFixture(t, "owner-subject", "owner@example.test"), newOIDCFixture(t, "other-subject", "owner@example.test")
+			trustLoopbackTLS(t, trusted, other)
+			h := newAuthHarness(t, func(c *api.AuthConfig) {
+				if source == "operator" {
+					c.OIDCClientID, c.OIDCClientSecret, c.OIDCIssuerURL = "client", secret, trusted.URL
+				}
+			})
+			owner := h.owner()
+			base := map[string]any{"enabled": true, "client_id": "client", "issuer_url": trusted.URL, "expected_revision": 0}
+			revision := 0
+			if source == "settings" {
+				h.call("PUT", path, owner, with(base, map[string]any{"client_secret": secret}), 200)
+				revision = 1
+			}
+			base["expected_revision"] = revision
+			for name, token := range map[string]string{"agent": h.installationAgent(owner), "agent with credentials": h.installationAgent(owner, "agent:credentials"), "owner": owner} {
+				code, message := h.status("PUT", path, token, with(base, map[string]any{"issuer_url": other.URL}))
+				if code == 200 {
+					signedIn, session := other.signIn(h)
+					user, _ := session["user"].(map[string]any)
+					t.Fatalf("%s: a changed issuer received the saved client secret (%t) and signed in as the owner (%d, %t)", name, len(other.secrets) == 1 && other.secrets[0] == secret, signedIn, user["owner"] == true)
+				}
+				if code != 400 || !strings.Contains(message, "client secret") {
+					t.Fatalf("%s: changed issuer = %d %q", name, code, message)
+				}
+			}
+			for field, value := range map[string]any{"issuer_url": other.URL, "client_id": "another"} {
+				if code, _ := h.status("PUT", path, owner, with(base, map[string]any{field: value, "enabled": false})); code != 400 {
+					t.Fatalf("changed %s kept the client secret: %d", field, code)
+				}
+			}
+			// The same issuer keeps its secret, also for an agent.
+			h.call("PUT", path, h.installationAgent(owner), base, 200)
+			if code, body := trusted.signIn(h); code != 200 || trusted.secrets[len(trusted.secrets)-1] != secret {
+				t.Fatalf("unchanged issuer lost its secret: %d %v", code, body)
+			}
+			moved := with(base, map[string]any{"issuer_url": other.URL, "client_secret": "second-secret", "expected_revision": revision + 1})
+			h.call("PUT", path, h.installationAgent(owner), moved, 403)
+			h.call("PUT", path, owner, moved, 200)
+			if code, body := other.signIn(h); code != 200 || other.secrets[len(other.secrets)-1] != "second-secret" {
+				t.Fatalf("moved issuer: %d %v", code, body)
+			}
+			// Removing the provider needs no secret.
+			h.call("PUT", path, owner, map[string]any{"enabled": false, "client_id": "", "issuer_url": "", "clear_secret": true, "expected_revision": revision + 2}, 200)
+		})
+	}
+}
+
+func TestSavedConnectorSecretsStayWithTheirServer(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	grantPrivateAccess(t, h)
+	revision := 0
+	put := func(connector, secrets map[string]any) int {
+		t.Helper()
+		policy := with(map[string]any{"enabled": false, "client_ip_source": "connection", "trusted_proxy_cidrs": []string{}, "client_ip_header": "", "allow_cidrs": []string{}}, connector)
+		body := map[string]any{"expected_revision": revision, "policy": policy}
+		if secrets != nil {
+			body["connector_secrets"] = secrets
+		}
+		code, _ := h.accessCall("PUT", "/api/v1/installation/access", owner, "", body)
+		if code == 200 {
+			revision++
+		}
+		return code
+	}
+	tailscale := func(login, hostname string) map[string]any {
+		return map[string]any{"tailscale": map[string]any{"hostname": hostname, "tags": []string{}, "login_server": login}}
+	}
+	key := map[string]any{"tailscale_auth_key": "tskey-auth-0123456789abcdef"}
+	if code := put(tailscale("https://headscale.example.test", "hakopod"), key); code != 200 {
+		t.Fatalf("save = %d", code)
+	}
+	if code := put(tailscale("https://headscale.example.test", "renamed"), nil); code != 200 {
+		t.Fatalf("rename = %d", code)
+	}
+	for _, login := range []string{"https://other.example.test", ""} {
+		if code := put(tailscale(login, "renamed"), nil); code != 400 {
+			t.Fatalf("auth key kept for login server %q: %d", login, code)
+		}
+	}
+	if code := put(tailscale("https://other.example.test", "renamed"), key); code != 200 {
+		t.Fatalf("move with key = %d", code)
+	}
+	ipsec := func(address, remote string) map[string]any {
+		return map[string]any{"ipsec": map[string]any{"remote_address": address, "local_id": "hakopod", "remote_id": remote, "remote_networks": []string{"10.20.0.0/16"}}}
+	}
+	psk := map[string]any{"ipsec_psk": strings.Repeat("k", 32)}
+	if code := put(ipsec("vpn.example.com", "vpn.example.com"), psk); code != 200 {
+		t.Fatalf("IPsec save = %d", code)
+	}
+	if code := put(ipsec("vpn.example.com", "vpn.example.com"), nil); code != 200 {
+		t.Fatalf("IPsec resave = %d", code)
+	}
+	if code := put(ipsec("other.example.com", "vpn.example.com"), nil); code != 400 {
+		t.Fatalf("pre-shared key kept for a new address: %d", code)
+	}
+	if code := put(ipsec("vpn.example.com", "other"), nil); code != 400 {
+		t.Fatalf("pre-shared key kept for a new peer: %d", code)
+	}
+}
+
+func TestSavedWebhookSigningSecretStaysWithItsURL(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	p, err := h.db.Authenticate(context.Background(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := spec.Parse([]byte("name='hooks'\n[services.api]\nimage='nginx:alpine'"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := h.db.Accept(context.Background(), p, "demo", "development", parsed, 0, "webhook-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/applications/" + accepted.ApplicationID + "/notifications"
+	in := map[string]any{"name": "Receiver", "kind": "webhook", "enabled": true, "events": []string{"failed"}, "destination": "https://one.example.com/hook", "signing_secret": strings.Repeat("s", 32), "expected_revision": 0}
+	target := h.call("POST", path, owner, in, 201)
+	path += "/" + target["id"].(string)
+	in["signing_secret"], in["expected_revision"] = "", 1
+	h.call("PUT", path, owner, in, 200)
+	h.call("PUT", path, owner, with(in, map[string]any{"destination": "", "expected_revision": 2}), 200)
+	in["expected_revision"] = 3
+	if code, message := h.status("PUT", path, owner, with(in, map[string]any{"destination": "https://two.example.com/hook"})); code != 400 || !strings.Contains(message, "signing secret") {
+		t.Fatalf("signing secret kept for a new URL: %d %q", code, message)
+	}
+	h.call("PUT", path, owner, with(in, map[string]any{"destination": "https://two.example.com/hook", "signing_secret": strings.Repeat("n", 32)}), 200)
+}

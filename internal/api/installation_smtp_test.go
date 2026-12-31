@@ -197,8 +197,9 @@ func TestInstallationSMTPSettingsPersistenceRetentionRevisionAndFreeAccess(t *te
 		t.Fatalf("operator fallback missing: %v", initial)
 	}
 	assertSMTPRedacted(t, initial, "operator-private-password")
-	input := smtpInput("smtp.example.test:587", "starttls", 0)
+	input := smtpInput("operator.example.test:587", "starttls", 0)
 	input["enabled"] = false
+	input["username"] = "operator-user"
 	saved := h.call("PUT", "/installation/smtp", token, input, 200)
 	if saved["revision"] != float64(1) || saved["source"] != "settings" || saved["password_set"] != true {
 		t.Fatalf("first save failed: %v", saved)

@@ -199,6 +199,12 @@ func (s *Server) putInstallationSMTP(w http.ResponseWriter, r *http.Request) {
 	}
 	password := in.Password
 	if !in.ClearPassword && password == "" {
+		// The password is write-only, so sending it to another server would
+		// disclose it. Nobody may move it, whatever their permissions.
+		if old.PasswordSet && !old.SameDestination(config) {
+			failure(w, fmt.Errorf("%w: enter the password again, or clear it, when the host, port, security or username changes", store.ErrInput))
+			return
+		}
 		if old.Source == "operator" {
 			password = s.Auth.SMTPPassword
 		} else {

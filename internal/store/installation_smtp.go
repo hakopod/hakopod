@@ -58,6 +58,12 @@ func (c SMTPSettings) Validate() error {
 	return nil
 }
 
+// SameDestination reports whether a saved password would still reach the server
+// and account it was entered for.
+func (c SMTPSettings) SameDestination(other SMTPSettings) bool {
+	return strings.EqualFold(c.Host, other.Host) && c.Port == other.Port && c.Security == other.Security && c.Username == other.Username
+}
+
 const smtpColumns = "revision,enabled,host,port,security,username,from_email,password"
 
 func scanSMTP(row scanner) (SMTPSettings, error) {
