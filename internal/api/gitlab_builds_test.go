@@ -91,6 +91,7 @@ func TestGitLabBuildWorkflowArchitectureAndSyntax(t *testing.T) {
 }
 
 func TestGitLabBuildDispatchAmbiguity(t *testing.T) {
+	db := sourceDatabase(t)
 	for _, scenario := range []struct {
 		name   string
 		status int
@@ -108,10 +109,10 @@ func TestGitLabBuildDispatchAmbiguity(t *testing.T) {
 				w.Write([]byte(scenario.body))
 			}))
 			defer remote.Close()
-			server := &Server{gitlabAPIURL: remote.URL, gitlabHTTP: remote.Client(), gitlabTestCredentials: func(context.Context) (map[string][]byte, error) {
+			server := &Server{Store: db, gitlabAPIURL: remote.URL, gitlabHTTP: remote.Client(), gitlabTestCredentials: func(context.Context) (map[string][]byte, error) {
 				return map[string][]byte{"token": []byte("local-fixture-token")}, nil
 			}}
-			state, _, id := server.dispatchGitLabBuild(context.Background(), buildConfig{Provider: "gitlab", ID: strings.Repeat("a", 32), Repository: "group/project"}, "main", strings.Repeat("b", 40), strings.Repeat("c", 32))
+			state, _, id := server.dispatchGitLabBuild(asAdmin(context.Background()), buildConfig{Provider: "gitlab", Project: "demo", Environment: "development", ID: strings.Repeat("a", 32), Repository: "group/project"}, "main", strings.Repeat("b", 40), strings.Repeat("c", 32))
 			if state != scenario.want || id != 0 {
 				t.Fatalf("dispatch state %q/%d, want %q/0", state, id, scenario.want)
 			}

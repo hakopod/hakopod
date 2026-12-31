@@ -3,6 +3,7 @@ import {
   gitConnectionOptions,
   gitNames,
   useGitConnections,
+  useProjectGitConnections,
   type GitProvider,
 } from '../lib/git-connections'
 import { ErrorState } from './shared'
@@ -22,13 +23,41 @@ export function GitConnectionField({
 }) {
   const scope = useScope()
   const query = useGitConnections()
-  if (!(scope.identity.admin || scope.identity.can_manage_git))
+  const project = useProjectGitConnections()
+  if (!(scope.identity.admin || scope.identity.can_manage_git)) {
+    const items = project.data?.items.filter((item) => item.provider === provider) || []
+    const selected = value || `${provider}-default`
+    if (!items.length || project.error)
+      return (
+        <p className="field-help">
+          Connection: {value || `${gitNames[provider]} default`}. An installation administrator
+          connects or allows repositories for this project.
+        </p>
+      )
     return (
-      <p className="field-help">
-        Connection: {value || `${gitNames[provider]} default`}. An administrator manages repository
-        access.
-      </p>
+      <label>
+        Repository connection
+        <SelectField
+          label="Repository connection"
+          error={error}
+          value={selected}
+          onValueChange={onValueChange}
+          options={[
+            ...items.map((item) => ({ value: item.id, label: item.name })),
+            ...(items.some((item) => item.id === selected)
+              ? []
+              : [
+                  {
+                    value: selected,
+                    label: value ? `Unavailable connection · ${value}` : 'Choose a connection',
+                    disabled: true,
+                  },
+                ]),
+          ]}
+        />
+      </label>
     )
+  }
   return (
     <div className="grid gap-2">
       <label>

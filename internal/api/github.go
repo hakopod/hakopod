@@ -46,6 +46,7 @@ const sourceColumns = "application_id,provider,repository,branch,path,auto_deplo
 
 func (s *Server) registerSourceRoutes(public, protected *http.ServeMux) {
 	s.registerSourceImportRoutes(protected)
+	s.registerGitAccessRoutes(protected)
 	s.registerGitConnectionRoutes(public, protected)
 	s.registerGitLabRoutes(public, protected)
 	protected.HandleFunc("GET /api/v1/integrations/github", s.githubStatus)
@@ -215,11 +216,16 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A shared installation token may read private repositories outside this
-	// project's authority. Only a global admin can approve the repository;
-	// project deployers may choose branch/path within that locked approval.
+	// project's authority. Project deployers choose the branch and path, and a
+	// repository only when it is approved for the project.
 	repositoryChanged := revision == 0 || approvedConnection != b.ConnectionID || approvedProvider != b.Provider || !strings.EqualFold(approvedRepository, b.Repository)
-	if repositoryChanged && !who(r).CanManageGit() {
-		problem(w, 403, "repository_approval_required", "a platform administrator must approve the first repository binding or a repository change")
+	access, err := s.Store.GitAccess(r.Context(), tx, principalOf(r.Context()), b.gitUse(environmentImportScope{Project: a.Project, Environment: a.Environment, Application: a.Name}))
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	if repositoryChanged && !access.Connect {
+		failure(w, store.ErrRepositoryApproval)
 		return
 	}
 	if in.AutoDeploy {
@@ -241,7 +247,7 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, err = tx.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'source.configure',$3)", who(r).ID, who(r).KeyID, a.ID)
 	}
-	if err == nil && repositoryChanged {
+	if err == nil && repositoryChanged && access.Approve {
 		_, err = tx.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'source.repository.approve',$3)", who(r).ID, who(r).KeyID, a.ID+":"+b.Repository)
 	}
 	if err == nil {
@@ -259,12 +265,12 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]any{"connected": true, "source": b})
 }
 
-func (s *Server) githubGET(ctx context.Context, endpoint string, output any, connections ...string) error {
+func (s *Server) githubGET(ctx context.Context, endpoint string, output any, use store.GitUse) error {
 	permissions := map[string]string{"contents": "read"}
 	if strings.Contains(endpoint, "/actions/") {
 		permissions = map[string]string{"actions": "read"}
 	}
-	data, err := s.connectionCredentials(ctx, "github", selectedGitConnection("github", connections...), githubEndpointRepository(endpoint), permissions)
+	data, err := s.connectionCredentials(ctx, use, gitRead, githubEndpointRepository(endpoint), permissions)
 	if err != nil {
 		return err
 	}
@@ -311,7 +317,7 @@ func (s *Server) sourceSpec(ctx context.Context, b sourceBinding, commit string,
 		var ref struct {
 			SHA string `json:"sha"`
 		}
-		err := s.githubGET(ctx, "/repos/"+b.Repository+"/commits/"+url.PathEscape(b.Branch), &ref, b.ConnectionID)
+		err := s.githubGET(ctx, "/repos/"+b.Repository+"/commits/"+url.PathEscape(b.Branch), &ref, b.gitUse(importScope))
 		if err != nil {
 			return spec.Application{}, "", err
 		}
@@ -326,7 +332,7 @@ func (s *Server) sourceSpec(ctx context.Context, b sourceBinding, commit string,
 		Content  string `json:"content"`
 		Size     int    `json:"size"`
 	}
-	err := s.githubGET(ctx, "/repos/"+b.Repository+"/contents/"+url.PathEscape(b.Path)+"?ref="+url.QueryEscape(commit), &file, b.ConnectionID)
+	err := s.githubGET(ctx, "/repos/"+b.Repository+"/contents/"+url.PathEscape(b.Path)+"?ref="+url.QueryEscape(commit), &file, b.gitUse(importScope))
 	if err != nil {
 		return spec.Application{}, commit, err
 	}

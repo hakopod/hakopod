@@ -131,14 +131,72 @@ settings now redirect to App setup. Creating an App connection does not migrate
 existing source/build bindings or overwrite their credentials. An omitted
 connection ID
 means that fixed provider default; it never selects the first named connection.
-Default connection rows cannot be removed through the new API. An application
-repository or named connection change still needs repository-manager approval.
+Default connection rows cannot be removed through the new API.
+
+## Who can use a connection of the installation
+
+These rules apply to the default connections and to every named connection that an
+installation administrator created outside a project.
+
+| | Installation administrator | Project administrator, developer |
+| --- | --- | --- |
+| See, change or delete the connection, list its repositories | Yes | No |
+| Use a repository that is approved for the project | Yes | Yes, with permission to deploy |
+| Connect another repository | Yes | No |
+| Install a build or migrate a project with builds | Yes | No |
+| Start or cancel an installed build | Yes | Yes, with permission to deploy |
+
+A repository is approved for a project when an installation administrator connects it to
+an application, saves or installs a build with it, or allows it under **Settings → Git
+providers → Allowed repositories**. Removing it from that list does not disconnect
+applications and builds that already use it.
+
+**Let project administrators connect repositories and install builds** in the same place
+gives project administrators the right to connect and install, in the browser and in the
+CLI. It is off by default. When it is on, they can read and write every repository that
+these connections reach. Developers do not get this right.
+
+**Builds to review** lists installed builds that no present installation administrator
+approved, for example because Hakopod cannot tell who installed them. They keep running.
+Check the repository and the workflow, then install the workflow again to approve the build.
+
+A connection that belongs to a project stays with that project. Its project administrators
+manage it in the CLI, or a key with `git:manage` does.
+
+### After an upgrade
+
+This applies when you upgrade from 0.1.0-alpha.105 or older:
+
+- Applications, automatic deployments and installed builds keep working. Their repositories
+  count as approved.
+- A build that a migration installed through a connection of the installation needs a new
+  installation when the person who planned it is not an installation administrator, or used
+  a key without administrator rights. The application keeps running, but new commits do not
+  build or deploy through Hakopod until an administrator opens the build and installs it.
+- Project administrators can no longer connect other repositories or install builds from the
+  CLI, and developers can no longer save a build with a repository that is not approved.
+  Allow the repositories they need, or turn on the setting.
+- A project administrator could connect any repository from the CLI before. Review the
+  sources of your applications. The audit log records each one as
+  `source.repository.approve`.
+- A branch in a build must be one exact name. A build that was saved with a pattern keeps
+  its settings, but has to be edited before its next installation.
+- A migration that is still running skips its pull requests and says so. Install those
+  builds from **Builds**.
 
 ## API and verification
 
 `GET/POST /api/v1/git/connections` and `GET/PUT/DELETE
 /api/v1/git/connections/{id}` manage installation connections. Updates require
 `expected_revision` in the JSON body, and deletion requires it as a query parameter.
+`GET/PUT /api/v1/settings/git-access` reads the project access setting, the allowed
+repositories and the builds to review, and changes the setting. `POST
+/api/v1/settings/git-access/repositories` and `DELETE
+/api/v1/settings/git-access/repositories/{id}` change the allowed repositories. All four
+need an installation administrator. `GET /api/v1/git/project-connections` lists the
+connections and allowed repositories that one project environment may use, for everyone
+who can deploy there. It returns no credentials or account details. A request that needs
+an approval gets status 403 with the code `repository_approval_required`.
 Source/import/build inputs accept `connection_id`; returned bindings/configurations
 include it. The checked-in OpenAPI contract documents all fields.
 
@@ -159,7 +217,8 @@ creation and webhook round trip still need verification on a public HTTPS instan
 Cloud owners manage connections within their selected project and environment.
 They cannot see or use another workspace’s connections or the installation’s
 legacy defaults. Self-hosted administrators retain installation-wide management;
-existing self-hosted approved source bindings continue to work.
+existing self-hosted approved source bindings continue to work. The project access
+settings do not exist in Cloud.
 
 A BYO controller can delegate `git:manage` and `applications:manage` on an explicit
 project/environment key. These capabilities do not grant installation, SMTP,

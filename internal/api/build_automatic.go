@@ -177,7 +177,7 @@ func (s *Server) processAutomaticBuild(ctx context.Context, run buildRun) (strin
 	if c.Provider == "gitlab" {
 		latest.SHA, err = s.gitlabBuildCommit(ctx, c, c.Branch)
 	} else {
-		err = s.githubGET(ctx, "/repos/"+c.Repository+"/commits/"+url.PathEscape(c.Branch), &latest, c.ConnectionID)
+		err = s.githubGET(ctx, "/repos/"+c.Repository+"/commits/"+url.PathEscape(c.Branch), &latest, c.gitUse())
 	}
 	if err != nil {
 		return "", "", err

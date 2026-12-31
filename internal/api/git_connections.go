@@ -116,8 +116,16 @@ func scanGitConnection(row pgx.Row) (gitConnection, error) {
 	}
 	return c, err
 }
+
+// loadGitConnection reads a connection for work that GitAccess, a signature or a
+// saved binding already authorized. It checks nothing itself.
+func (s *Server) loadGitConnection(ctx context.Context, id string) (gitConnection, error) {
+	return scanGitConnection(s.Store.Pool.QueryRow(ctx, "SELECT "+gitConnectionColumns+" FROM git_connections WHERE id=$1", id))
+}
+
+// readGitConnection reads a connection for someone who manages it.
 func (s *Server) readGitConnection(ctx context.Context, id string) (gitConnection, error) {
-	c, err := scanGitConnection(s.Store.Pool.QueryRow(ctx, "SELECT "+gitConnectionColumns+" FROM git_connections WHERE id=$1", id))
+	c, err := s.loadGitConnection(ctx, id)
 	if err == nil {
 		err = authorizeGitConnection(ctx, c)
 	}
@@ -543,17 +551,31 @@ func (s *Server) deleteGitConnection(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]string{"status": "deleted"})
 }
 
-func (s *Server) connectionCredentials(ctx context.Context, provider, id, repository string, permissions map[string]string) (map[string][]byte, error) {
-	id = selectedGitConnection(provider, id)
-	if id == defaultGitConnection(provider) {
-		if p, ok := ctx.Value(principalKey{}).(store.Principal); ok && scopedGitCredentials(p) {
-			return nil, store.ErrForbidden
-		}
-		return s.sourceCredentials(ctx, provider)
+// connectionCredentials is the only way to a provider token for repository work.
+// It asks the shared rule for every request, so a permission that is taken away
+// stops the next request of a handler or a background worker. repository is the
+// one that the endpoint names.
+func (s *Server) connectionCredentials(ctx context.Context, use store.GitUse, level gitLevel, repository string, permissions map[string]string) (map[string][]byte, error) {
+	if !strings.EqualFold(repository, use.Repository) || use.Project == "" {
+		return nil, fmt.Errorf("%w: the request does not match its approved repository", store.ErrForbidden)
 	}
-	c, err := s.readGitConnection(ctx, id)
+	if err := s.authorizeGit(ctx, use, level); err != nil {
+		return nil, err
+	}
+	provider := use.Provider
+	if provider == "" {
+		provider = "github"
+	}
+	id := selectedGitConnection(provider, use.ConnectionID)
+	c, err := s.loadGitConnection(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if c.Legacy {
+		if c.Provider != provider || !c.Enabled {
+			return nil, fmt.Errorf("%w: Git connection is disabled or belongs to another provider", store.ErrForbidden)
+		}
+		return s.sourceCredentials(ctx, provider)
 	}
 	if c.Provider != provider || !c.Enabled {
 		return nil, fmt.Errorf("%w: Git connection is disabled or belongs to another provider", store.ErrForbidden)
@@ -577,8 +599,11 @@ func (s *Server) connectionCredentials(ctx context.Context, provider, id, reposi
 	}
 	return map[string][]byte{"token": []byte(token), "webhook-secret": []byte(v.WebhookSecret), "auth-kind": []byte(c.AuthKind), "scopes": []byte(v.Scopes)}, nil
 }
+
+// validateGitConnection checks that a connection is usable. It does not decide who
+// may use it; see authorizeGit.
 func (s *Server) validateGitConnection(ctx context.Context, provider, id string) error {
-	c, e := s.readGitConnection(ctx, selectedGitConnection(provider, id))
+	c, e := s.loadGitConnection(ctx, selectedGitConnection(provider, id))
 	if e != nil {
 		return e
 	}
@@ -592,7 +617,7 @@ func (s *Server) namedGitWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, e := s.readGitConnection(r.Context(), r.PathValue("connection"))
+	c, e := s.loadGitConnection(r.Context(), r.PathValue("connection"))
 	done()
 	if e != nil || !c.Enabled {
 		s.refuseWebhook(w, r, 404, "git_connection_unavailable", "Git connection is unavailable")
@@ -744,7 +769,7 @@ func (s *Server) verifyWebhookConnection(w http.ResponseWriter, r *http.Request,
 	if id == defaultGitConnection(provider) {
 		return true
 	}
-	c, err := s.readGitConnection(r.Context(), id)
+	c, err := s.loadGitConnection(r.Context(), id)
 	if err != nil || !c.Enabled || c.Provider != provider {
 		problem(w, 403, "git_connection_unavailable", "Git connection is unavailable")
 		return false
@@ -829,7 +854,7 @@ func (s *Server) gitWebhookCredentials(ctx context.Context, provider, id string)
 	if id == defaultGitConnection(provider) {
 		return s.defaultWebhookSecret(ctx, provider)
 	}
-	c, err := s.readGitConnection(ctx, id)
+	c, err := s.loadGitConnection(ctx, id)
 	if err != nil {
 		return nil, err
 	}

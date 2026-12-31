@@ -30,12 +30,12 @@ function ImportRepository() {
   const [error, setError] = useState('')
   const [plan, setPlan] = useState<components['schemas']['SourceImportPlan'] | null>(null)
   const [key, setKey] = useState('')
-  if (!(scope.identity.admin || scope.identity.can_manage_git))
+  if (!scope.can('deployments:write'))
     return (
       <Empty
         icon="lock"
-        title="Repository management access required"
-        description="A workspace owner or installation administrator can import a repository. Project members can use an approved source binding."
+        title="Deployment access required"
+        description="Ask a project administrator for permission to deploy in this project."
       />
     )
   return (

@@ -57,7 +57,7 @@ func (s *Server) assignBuildRegistry(ctx context.Context, c *buildConfig) error 
 	if s.BuildRegistry == "" || c.Provider != "github" || c.RegistryCredential != "" {
 		return nil
 	}
-	connection, err := s.readGitConnection(ctx, c.ConnectionID)
+	connection, err := s.loadGitConnection(ctx, c.ConnectionID)
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func (s *Server) authorizeBuildRegistry(w http.ResponseWriter, r *http.Request) 
 		ID            json.Number `json:"id"`
 		DefaultBranch string      `json:"default_branch"`
 	}
-	if err = s.githubGET(ctx, "/repos/"+c.Repository, &repo, c.ConnectionID); err != nil {
+	if err = s.githubGET(ctx, "/repos/"+c.Repository, &repo, c.gitUse()); err != nil {
 		failure(w, store.ErrForbidden)
 		return
 	}

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hakopod/hakopod/internal/cluster"
@@ -87,8 +88,13 @@ func runningMigrationCopies(raw json.RawMessage) []string {
 	return out
 }
 
-// RunPlatformMigrations runs queued migrations one at a time and erases
-// tokens past their expiry.
+// platformMigrationSlots is how many migrations run at once, at most one for
+// each project. A migration can wait a long time for a database or its data, and
+// must not hold up other projects.
+const platformMigrationSlots = 4
+
+// RunPlatformMigrations runs queued migrations and erases tokens past their
+// expiry.
 func (s *Server) RunPlatformMigrations(ctx context.Context) {
 	if s.Store == nil {
 		return
@@ -96,6 +102,9 @@ func (s *Server) RunPlatformMigrations(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	var expired time.Time
+	var running sync.WaitGroup
+	defer running.Wait()
+	slots := make(chan struct{}, platformMigrationSlots)
 	for ctx.Err() == nil {
 		if time.Since(expired) > time.Minute {
 			bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -103,7 +112,16 @@ func (s *Server) RunPlatformMigrations(ctx context.Context) {
 			cancel()
 			expired = time.Now()
 		}
-		for ctx.Err() == nil && s.runNextPlatformMigration(ctx) {
+		for ctx.Err() == nil && len(slots) < cap(slots) {
+			m, lease, ok := s.claimPlatformMigration(ctx)
+			if !ok {
+				break
+			}
+			slots <- struct{}{}
+			running.Go(func() {
+				defer func() { <-slots }()
+				s.runPlatformMigration(ctx, m, lease)
+			})
 		}
 		select {
 		case <-ctx.Done():
@@ -112,18 +130,22 @@ func (s *Server) RunPlatformMigrations(ctx context.Context) {
 	}
 }
 
+func (s *Server) claimPlatformMigration(ctx context.Context) (store.PlatformMigration, string, bool) {
+	lease := store.NewID()
+	claim, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	m, err := s.Store.ClaimPlatformMigration(claim, lease)
+	return m, lease, err == nil
+}
+
 // runNextPlatformMigration claims and runs one migration, reporting whether
 // there was one.
 func (s *Server) runNextPlatformMigration(ctx context.Context) bool {
-	lease := store.NewID()
-	claim, cancel := context.WithTimeout(ctx, 5*time.Second)
-	m, err := s.Store.ClaimPlatformMigration(claim, lease)
-	cancel()
-	if err != nil {
-		return false
+	m, lease, ok := s.claimPlatformMigration(ctx)
+	if ok {
+		s.runPlatformMigration(ctx, m, lease)
 	}
-	s.runPlatformMigration(ctx, m, lease)
-	return true
+	return ok
 }
 
 type migrationRun struct {
@@ -556,13 +578,32 @@ func (r *migrationRun) createBuilds(ctx context.Context, st *migrationStep) erro
 		st.Status, st.Message = "skipped", "No service is built from Git."
 		return nil
 	}
-	ctx = context.WithValue(ctx, principalKey{}, r.p) // Git connections are checked against the planner
+	base := ctx
 	for _, b := range r.proposal.Builds {
 		it := st.item(b.Service)
 		if done(it.Status) {
 			continue
 		}
+		// Databases and data take a while. The planner must still have the
+		// permission now, for this repository.
+		p, err := r.s.Store.KeyPrincipal(base, r.m.ID)
+		if err != nil {
+			return errors.New("The person who planned this migration can no longer deploy here, or their account was disabled.")
+		}
+		r.p = p
+		ctx := context.WithValue(base, principalKey{}, p)
+		use := migrationGitUse(b, r.m.Project, r.m.Environment, r.m.ApplicationName)
+		if err = r.s.authorizeGit(ctx, use, gitConnect); errors.Is(err, store.ErrForbidden) {
+			it.Status, it.Message = "skipped", "The person who planned this migration may not connect "+b.Repository+". Ask an installation administrator to create and install this build from Builds, then build to start this service."
+			continue
+		} else if err != nil {
+			return err
+		}
 		c, err := r.buildConfig(ctx, b, it.Ref)
+		if errors.Is(err, errBuildExists) {
+			it.Status, it.Message = "skipped", "This service already has a build that this migration did not create. Review and install it from Builds, then build to start this service."
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("The build for %s could not be saved: %w", b.Service, err)
 		}
@@ -573,6 +614,12 @@ func (r *migrationRun) createBuilds(ctx context.Context, st *migrationStep) erro
 		if c.Provider != "github" {
 			it.Status, it.Message = "skipped", "Install the build from Builds, then build to start this service."
 			continue
+		}
+		if err = r.s.authorizeGit(ctx, use, gitWrite); errors.Is(err, store.ErrForbidden) {
+			it.Status, it.Message = "skipped", "The person who planned this migration may not write to "+b.Repository+". Ask an installation administrator to install the build from Builds, then build to start this service."
+			continue
+		} else if err != nil {
+			return err
 		}
 		link, err := r.s.openBuildPullRequest(ctx, c)
 		if err != nil {
@@ -592,7 +639,20 @@ func (r *migrationRun) buildConfig(ctx context.Context, b migrate.BuildPlan, id 
 		_ = s.Store.Pool.QueryRow(ctx, "SELECT id FROM build_configs WHERE project=$1 AND environment=$2 AND name=$3 AND service=$4", m.Project, m.Environment, m.ApplicationName, b.Service).Scan(&id)
 	}
 	if id != "" {
-		return s.readBuild(ctx, id)
+		c, err := s.readBuild(ctx, id)
+		if err != nil {
+			return c, err
+		}
+		// Install only what this migration planned: not a build that someone
+		// else saved for the service, or changed since.
+		var own bool
+		if err = s.Store.Pool.QueryRow(ctx, "SELECT created_by=$2 AND created_at>=$3 AND revision=1 FROM build_configs WHERE id=$1", id, r.p.ID, m.CreatedAt).Scan(&own); err != nil {
+			return c, err
+		}
+		if !own || c.ConnectionID != selectedGitConnection(b.Provider, b.ConnectionID) || !strings.EqualFold(c.Repository, b.Repository) || b.Branch != "" && c.Branch != b.Branch {
+			return c, errBuildExists
+		}
+		return c, nil
 	}
 	// env, secrets, command and args stay unset so the spec's values are kept.
 	c, err := normalizeBuild(buildInput{Provider: b.Provider, ConnectionID: b.ConnectionID, ApplicationID: r.appID, Project: m.Project, Environment: m.Environment, Name: m.ApplicationName, Service: b.Service,
@@ -621,11 +681,15 @@ func (r *migrationRun) buildConfig(ctx context.Context, b migrate.BuildPlan, id 
 // installed: the workflow it runs is exactly the reviewed one, and it can only
 // run once someone with access to the repository merges it.
 func (s *Server) openBuildPullRequest(ctx context.Context, c buildConfig) (string, error) {
+	approver := principalOf(ctx)
+	if approver == nil {
+		return "", store.ErrForbidden
+	}
 	repoPath := "/repos/" + c.Repository
 	var repo struct {
 		DefaultBranch string `json:"default_branch"`
 	}
-	if err := s.githubGET(ctx, repoPath, &repo, c.ConnectionID); err != nil {
+	if err := s.githubGET(ctx, repoPath, &repo, c.gitUse()); err != nil {
 		return "", err
 	}
 	var head struct {
@@ -633,12 +697,12 @@ func (s *Server) openBuildPullRequest(ctx context.Context, c buildConfig) (strin
 			SHA string `json:"sha"`
 		} `json:"object"`
 	}
-	if err := s.githubGET(ctx, repoPath+"/git/ref/heads/"+repo.DefaultBranch, &head, c.ConnectionID); err != nil {
+	if err := s.githubGET(ctx, repoPath+"/git/ref/heads/"+repo.DefaultBranch, &head, c.gitUse()); err != nil {
 		return "", err
 	}
 	branch := "hakopod/build-" + c.ID
 	call := func(method, endpoint string, body any, ok ...int) (*json.Decoder, int, error) {
-		response, err := s.githubBuildRequest(ctx, method, endpoint, body, c.ConnectionID)
+		response, err := s.githubBuildRequest(ctx, method, endpoint, body, c.gitUse())
 		if err != nil {
 			return nil, 0, err
 		}
@@ -712,7 +776,7 @@ func (s *Server) openBuildPullRequest(ctx context.Context, c buildConfig) (strin
 	if err != nil || !strings.HasPrefix(pull.URL, "https://") {
 		return "", errors.New("GitHub did not return the pull request")
 	}
-	if _, err = s.Store.Pool.Exec(ctx, "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, written.Commit.SHA); err != nil {
+	if _, err = s.Store.Pool.Exec(ctx, "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, written.Commit.SHA, approver.ID); err != nil {
 		return "", err
 	}
 	return pull.URL, nil

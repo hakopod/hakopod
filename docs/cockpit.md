@@ -124,16 +124,23 @@ does not receive GitHub callbacks from the internet.
 
 A TOML binding names `owner/repository`, branch and relative `.toml` path. Plans
 resolve an immutable commit; deployment requires both the reviewed source revision
-and application revision. A global administrator approves the initial repository
-and any repository switch; project deployers can change branch, path and automatic
-deployment within that approved repository. Automatic pushes enter a bounded PostgreSQL inbox.
+and application revision. An installation administrator connects a repository to the
+project first; project deployers can then change branch, path and automatic
+deployment, and use it in other applications of the project. See
+[who can use a connection](git-connections.md#who-can-use-a-connection-of-the-installation).
+Automatic pushes enter a bounded PostgreSQL inbox.
 Duplicate deliveries and recovery after an accepted deployment reuse the same
 operation. Grants are scoped, expire after 90 days and reload their owning user's
 current permissions. Re-saving a binding renews its grant and revokes the old one.
 
 Source builds also work before an application has an image. Choose Dockerfile or
 a Cloud Native Buildpacks preset, repository, branch, context and architecture.
+Enter the exact name of one branch; patterns and names under `hakopod/` are refused.
 Review the generated GitHub Actions workflow before explicitly installing it.
+Installing writes to the repository, so it needs an installation administrator or
+someone who manages the project's own Git connection. Everyone who can deploy may
+then start and cancel this build. They can choose a commit only from its branch.
+Changing the build ends the approval until the workflow is installed again.
 Runs occur on GitHub-hosted runners; there is no always-running local build daemon
 or privileged builder in an application namespace. The workflow publishes to GHCR.
 Private packages require a matching registry credential in the application scope.

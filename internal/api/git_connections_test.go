@@ -86,7 +86,7 @@ func TestNamedGitConnectionsReferencesAndIsolation(t *testing.T) {
 	gitConnectionCall(t, h, raw, "PUT", "/git/connections/"+ids[0], map[string]any{"name": "stale", "provider": "github", "auth_kind": "token", "expected_revision": 1}, 409)
 	for _, id := range append(ids, "github-default") {
 		var out any
-		if err = s.githubGET(ctx, "/repos/example/repo/commits/main", &out, id); err != nil {
+		if err = s.githubGET(asAdmin(ctx), "/repos/example/repo/commits/main", &out, testGitUse("github", id, "example/repo")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -141,7 +141,7 @@ func TestNamedGitConnectionsReferencesAndIsolation(t *testing.T) {
 	}
 	gitConnectionCall(t, h, raw, "PUT", "/git/connections/"+ids[1], map[string]any{"name": "two", "provider": "github", "auth_kind": "token", "expected_revision": 1, "enabled": false}, 200)
 	var out any
-	if err = s.githubGET(ctx, "/repos/example/repo/commits/main", &out, ids[1]); err == nil {
+	if err = s.githubGET(asAdmin(ctx), "/repos/example/repo/commits/main", &out, testGitUse("github", ids[1], "example/repo")); err == nil {
 		t.Fatal("disabled credential remained usable")
 	}
 	t.Log("encrypted CRUD, stable legacy defaults, optimistic updates, used-reference deletion and per-connection provider/webhook isolation verified")
@@ -228,13 +228,13 @@ func TestGitHubAppInstallationAuthentication(t *testing.T) {
 		t.Fatal("private key exposed")
 	}
 	var out any
-	if e = s.githubGET(ctx, "/repos/example/repo/commits/main", &out, id); e != nil {
+	if e = s.githubGET(asAdmin(ctx), "/repos/example/repo/commits/main", &out, testGitUse("github", id, "example/repo")); e != nil {
 		t.Fatal(e)
 	}
 	if minted != 1 {
 		t.Fatal("did not mint installation token")
 	}
-	if e = s.githubGET(ctx, "/repos/other/repo/commits/main", &out, id); e == nil {
+	if e = s.githubGET(asAdmin(ctx), "/repos/other/repo/commits/main", &out, testGitUse("github", id, "other/repo")); e == nil {
 		t.Fatal("installation account boundary missing")
 	}
 	listed := gitConnectionCall(t, h, raw, "GET", "/git/connections/"+id+"/repositories", nil, 200)

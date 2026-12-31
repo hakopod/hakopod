@@ -14,7 +14,7 @@ func TestPlatformMigrationLifecycleErasesSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := db.CreatePlatformMigration(ctx, PlatformMigration{ID: "m1", IdentityID: "owner", Project: "demo", Environment: "prod",
-		ApplicationName: "shop", Provider: "railway", SourceProjectID: "p1", Proposal: json.RawMessage(`{}`)}, []byte("sealed"))
+		ApplicationName: "shop", Provider: "railway", SourceProjectID: "p1", Proposal: json.RawMessage(`{}`)}, []byte("sealed"), false)
 	if err != nil || m.Status != "planned" || !m.HasToken {
 		t.Fatal(m, err)
 	}
@@ -64,7 +64,7 @@ func TestExpiredPlannedMigrationFailsAndForgetsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.CreatePlatformMigration(ctx, PlatformMigration{ID: "m2", IdentityID: "owner", Project: "demo", Environment: "prod",
-		ApplicationName: "web", Provider: "vercel", SourceProjectID: "prj", Proposal: json.RawMessage(`{}`)}, []byte("sealed")); err != nil {
+		ApplicationName: "web", Provider: "vercel", SourceProjectID: "prj", Proposal: json.RawMessage(`{}`)}, []byte("sealed"), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Pool.Exec(ctx, "UPDATE platform_migrations SET expires_at=now()-interval '1 minute' WHERE id='m2'"); err != nil {

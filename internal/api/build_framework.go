@@ -28,18 +28,9 @@ func (s *Server) detectBuild(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, store.ErrForbidden)
 		return
 	}
-	// Reuse an administrator-approved source binding for this exact application
-	// and repository. Never expose installation credentials to arbitrary paths.
-	if !who(r).CanManageGit() {
-		if c.ApplicationID == "" || s.validateBuildApplication(r.Context(), c) != nil {
-			problem(w, 403, "repository_approval_required", "An administrator must approve this application's source repository before detection")
-			return
-		}
-		binding, e := s.readSource(r.Context(), c.ApplicationID)
-		if e != nil || binding.Provider != c.Provider || binding.Repository != c.Repository || binding.ConnectionID != c.ConnectionID {
-			problem(w, 403, "repository_approval_required", "Detection requires this application's approved repository and Git connection")
-			return
-		}
+	if err = s.authorizeGit(r.Context(), c.gitUse(), gitRead); err != nil {
+		authFailure(w, err)
+		return
 	}
 	if err = s.validateGitConnection(r.Context(), c.Provider, c.ConnectionID); err != nil {
 		authFailure(w, err)
@@ -96,7 +87,7 @@ func (s *Server) buildDetectionCommit(ctx context.Context, c buildConfig) (strin
 		var ref struct {
 			ID string `json:"id"`
 		}
-		err := s.gitlabGET(ctx, "/projects/"+url.PathEscape(c.Repository)+"/repository/commits/"+url.PathEscape(c.Branch), &ref, c.ConnectionID)
+		err := s.gitlabGET(ctx, "/projects/"+url.PathEscape(c.Repository)+"/repository/commits/"+url.PathEscape(c.Branch), &ref, c.gitUse())
 		if err != nil {
 			return "", err
 		}
@@ -105,7 +96,7 @@ func (s *Server) buildDetectionCommit(ctx context.Context, c buildConfig) (strin
 		var ref struct {
 			SHA string `json:"sha"`
 		}
-		err := s.githubGET(ctx, "/repos/"+c.Repository+"/commits/"+url.PathEscape(c.Branch), &ref, c.ConnectionID)
+		err := s.githubGET(ctx, "/repos/"+c.Repository+"/commits/"+url.PathEscape(c.Branch), &ref, c.gitUse())
 		if err != nil {
 			return "", err
 		}
@@ -127,13 +118,13 @@ func (s *Server) buildDetectionFiles(ctx context.Context, c buildConfig, commit 
 		if dir == "." {
 			dir = ""
 		}
-		err = s.gitlabGET(ctx, "/projects/"+url.PathEscape(c.Repository)+"/repository/tree?per_page=100&path="+url.QueryEscape(dir)+"&ref="+url.QueryEscape(commit), &entries, c.ConnectionID)
+		err = s.gitlabGET(ctx, "/projects/"+url.PathEscape(c.Repository)+"/repository/tree?per_page=100&path="+url.QueryEscape(dir)+"&ref="+url.QueryEscape(commit), &entries, c.gitUse())
 	} else {
 		dir := c.ContextPath
 		if dir == "." {
 			dir = ""
 		}
-		err = s.githubGET(ctx, "/repos/"+c.Repository+"/contents/"+url.PathEscape(dir)+"?ref="+url.QueryEscape(commit), &entries, c.ConnectionID)
+		err = s.githubGET(ctx, "/repos/"+c.Repository+"/contents/"+url.PathEscape(dir)+"?ref="+url.QueryEscape(commit), &entries, c.gitUse())
 	}
 	if err != nil {
 		return nil, err
@@ -158,9 +149,9 @@ func (s *Server) buildDetectionFile(ctx context.Context, c buildConfig, commit, 
 	}
 	var err error
 	if c.Provider == "gitlab" {
-		err = s.gitlabGET(ctx, "/projects/"+url.PathEscape(c.Repository)+"/repository/files/"+url.PathEscape(filePath)+"?ref="+url.QueryEscape(commit), &file, c.ConnectionID)
+		err = s.gitlabGET(ctx, "/projects/"+url.PathEscape(c.Repository)+"/repository/files/"+url.PathEscape(filePath)+"?ref="+url.QueryEscape(commit), &file, c.gitUse())
 	} else {
-		err = s.githubGET(ctx, "/repos/"+c.Repository+"/contents/"+url.PathEscape(filePath)+"?ref="+url.QueryEscape(commit), &file, c.ConnectionID)
+		err = s.githubGET(ctx, "/repos/"+c.Repository+"/contents/"+url.PathEscape(filePath)+"?ref="+url.QueryEscape(commit), &file, c.gitUse())
 	}
 	if err != nil {
 		return nil, err

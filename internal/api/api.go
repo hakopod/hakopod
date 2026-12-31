@@ -312,6 +312,8 @@ func failure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrUnauthorized):
 		problem(w, 401, "unauthorized", err.Error())
+	case errors.Is(err, store.ErrRepositoryApproval):
+		problem(w, 403, "repository_approval_required", err.Error())
 	case errors.Is(err, store.ErrForbidden):
 		problem(w, 403, "forbidden", err.Error())
 	case errors.Is(err, store.ErrConflict):

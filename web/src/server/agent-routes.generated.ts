@@ -750,6 +750,41 @@ export const agentRoutes = [
     "boundary": "project"
   },
   {
+    "id": "listProjectGitConnections",
+    "method": "GET",
+    "path": "/git/project-connections",
+    "category": "read",
+    "boundary": "project"
+  },
+  {
+    "id": "getGitAccess",
+    "method": "GET",
+    "path": "/settings/git-access",
+    "category": "admin",
+    "boundary": "installation"
+  },
+  {
+    "id": "putGitAccessSettings",
+    "method": "PUT",
+    "path": "/settings/git-access",
+    "category": "admin",
+    "boundary": "installation"
+  },
+  {
+    "id": "allowGitRepository",
+    "method": "POST",
+    "path": "/settings/git-access/repositories",
+    "category": "admin",
+    "boundary": "installation"
+  },
+  {
+    "id": "disallowGitRepository",
+    "method": "DELETE",
+    "path": "/settings/git-access/repositories/{id}",
+    "category": "admin",
+    "boundary": "installation"
+  },
+  {
     "id": "listGitConnections",
     "method": "GET",
     "path": "/git/connections",

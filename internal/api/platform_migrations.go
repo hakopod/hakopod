@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -213,8 +214,8 @@ func (s *Server) createPlatformMigration(w http.ResponseWriter, r *http.Request)
 			failure(w, err)
 			return
 		}
-		if in.GitConnectionID != "" && in.GitConnectionID != defaultGitConnection("github") && !p.CanManageGit() {
-			problem(w, 403, "repository_approval_required", "An administrator must approve a named connection repository for these builds")
+		if err = s.approveMigrationBuilds(r.Context(), in.Project, in.Environment, in.ApplicationName, proposal.Builds); err != nil {
+			failure(w, err)
 			return
 		}
 	}
@@ -225,7 +226,7 @@ func (s *Server) createPlatformMigration(w http.ResponseWriter, r *http.Request)
 		failure(w, err)
 		return
 	}
-	m, err = s.Store.CreatePlatformMigration(r.Context(), m, sealed, p.Application)
+	m, err = s.Store.CreatePlatformMigration(r.Context(), m, sealed, len(proposal.Builds) > 0, p.Application)
 	if err != nil {
 		failure(w, err)
 		return
@@ -352,6 +353,14 @@ func (s *Server) setPlatformMigrationVariables(w http.ResponseWriter, r *http.Re
 		problem(w, 400, "invalid_source", err.Error())
 		return
 	}
+	// The source can name other repositories than at the time of the plan, and
+	// the migration writes to them as its planner.
+	if !sameMigrationRepositories(stored.Builds, proposal.Builds) {
+		if err = s.approveMigrationBuilds(r.Context(), m.Project, m.Environment, m.ApplicationName, proposal.Builds); err != nil {
+			failure(w, err)
+			return
+		}
+	}
 	sealed, err := migrate.Seal(key, m.ID, "variables", store.JSON(values))
 	if err != nil {
 		failure(w, err)
@@ -363,6 +372,36 @@ func (s *Server) setPlatformMigrationVariables(w http.ResponseWriter, r *http.Re
 		return
 	}
 	write(w, 200, m)
+}
+
+func migrationGitUse(b migrate.BuildPlan, project, environment, application string) store.GitUse {
+	return store.GitUse{Provider: b.Provider, ConnectionID: b.ConnectionID, Repository: b.Repository, Project: project, Environment: environment, Application: application}
+}
+
+// approveMigrationBuilds checks that the caller may write to every repository of
+// the plan. The worker checks the planner again before each pull request.
+func (s *Server) approveMigrationBuilds(ctx context.Context, project, environment, application string, builds []migrate.BuildPlan) error {
+	for _, b := range builds {
+		if err := s.authorizeGit(ctx, migrationGitUse(b, project, environment, application), gitWrite); errors.Is(err, store.ErrForbidden) {
+			return fmt.Errorf("%w: this migration opens a pull request in %s, which needs the Git permission for its connection", store.ErrRepositoryApproval, b.Repository)
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sameMigrationRepositories(a, b []migrate.BuildPlan) bool {
+	known := map[store.GitUse]bool{}
+	for _, v := range a {
+		known[migrationGitUse(v, "", "", "")] = true
+	}
+	for _, v := range b {
+		if !known[migrationGitUse(v, "", "", "")] {
+			return false
+		}
+	}
+	return true
 }
 
 // migrationGitConnection is the connection the plan's builds were made with.

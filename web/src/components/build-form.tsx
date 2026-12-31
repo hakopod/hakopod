@@ -190,7 +190,7 @@ export default function BuildForm({
   const recipeEdited = useRef(Boolean(build))
   const lastDetectedSource = useRef('')
   const detection = suggestion?.source === sourceFingerprint ? suggestion.result : undefined
-  const canDetect = Boolean(name && repository && branch && (canManageGit || boundApplicationId))
+  const canDetect = Boolean(name && repository && branch)
   const servicePort = mode === 'framework' && framework.runtime === 'static' ? 8080 : port
   const applyDetection = (result: components['schemas']['BuildDetection']) => {
     setMode(result.mode)

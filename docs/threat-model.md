@@ -33,11 +33,43 @@ codes are consumed once, and provider MFA challenges have short lifetimes.
 Teams grant project roles; disabled users, role reductions and revoked sessions
 are rechecked on requests and before subsequent deployment effects.
 
-The installation GitHub token is a shared privileged integration. A global
-administrator must approve each application's repository before project deployers
-can read its source configuration. Switching repositories requires renewed approval.
-Writing a generated build workflow requires explicit browser administrator review;
-changing build settings invalidates installation approval before dispatch.
+A Git connection of the installation, the default ones included, is a shared
+privileged credential: its token reaches every repository that it was given. One rule
+decides who may use it, for each repository and for each request to the provider:
+
+- An installation administrator may read and write every repository.
+- A project may read a repository that an administrator connected to one of its
+  applications, allowed for it in the settings, or approved in one of its builds.
+  Someone who deploys there can use it in other sources and builds of the project.
+- Writing (a branch, a workflow or a pull request) needs the Git permission. For these
+  connections only installation administrators have it. An administrator can give it to
+  project administrators with a setting that is off by default. They can then use every
+  repository that the connections reach.
+- Work that nobody started, such as an automatic deployment, reads approved repositories
+  and never writes.
+- A person gets the same answer in the browser and in the CLI. A CLI session is limited
+  to one project, so an installation administrator installs builds in the browser. Machine
+  keys for one project, and Cloud workspaces, use only connections of their own project.
+
+A connection that belongs to a project follows the same rule, with the people who manage
+Git in that project in place of the installation administrators.
+
+Starting or cancelling a build is the one exception. It does not need the Git permission,
+because it can only run what someone with that permission installed:
+
+- The repository, workflow file, branch, build arguments, build secrets and image come
+  from the installed configuration. Hakopod starts a build only when the workflow in the
+  repository is still exactly the installed one.
+- A requested commit must be on the build's branch. Only someone with the Git permission
+  can build another commit.
+- Every change to the build ends the approval until someone with the permission installs
+  the build again.
+- Cancelling first checks that the run at the provider belongs to this build.
+
+A migration from another platform writes as the person who planned it. The plan needs the
+Git permission for every repository, and the permission is checked again before each pull
+request. A branch in a build is one exact name: patterns, and names under `hakopod/`, are
+refused, so a branch that waits for review cannot start a workflow.
 
 Machine keys are named, expiring and scoped to project/environment, optionally
 application. Deployment/log keys cannot administer nodes or keys and cannot

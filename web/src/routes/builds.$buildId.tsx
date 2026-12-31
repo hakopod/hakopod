@@ -111,7 +111,7 @@ function BuildDetail() {
     )
   const build = config.data
   const canWrite = scope.can('deployments:write')
-  const canInstall = scope.identity.admin || scope.identity.can_manage_git
+  const canInstall = build.can_install
   const workflow = workflowState(build)
   const runner = providerRunner(build.provider)
   const items = runs.data?.items || []
@@ -201,7 +201,7 @@ function BuildDetail() {
               {build.installed_revision > 0
                 ? `${build.repository} still runs the workflow for configuration r${build.installed_revision}. Configuration r${build.revision} builds only after its workflow is committed.`
                 : `Configuration r${build.revision} is saved, but ${build.repository} does not have its ${runner} workflow yet.`}{' '}
-              {canInstall ? '' : 'A repository manager must commit it.'}
+              {canInstall ? '' : 'An installation administrator must commit it.'}
             </p>
           </div>
         </div>
@@ -400,7 +400,9 @@ function BuildDetail() {
               )}
             </>
           )}
-          {!canInstall && <Note>A repository manager must commit this reviewed workflow.</Note>}
+          {!canInstall && (
+            <Note>An installation administrator must commit this reviewed workflow.</Note>
+          )}
           {error && <RequestError error={error} />}
         </div>
         <div className="dialog-footer">

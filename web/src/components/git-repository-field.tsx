@@ -2,7 +2,11 @@ import { RequestError } from './shared'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { useGitConnections, type GitProvider } from '../lib/git-connections'
+import {
+  useGitConnections,
+  useProjectGitConnections,
+  type GitProvider,
+} from '../lib/git-connections'
 import { useScope } from '../lib/scope'
 import { SelectField } from './ui/select'
 import { Input } from './ui/input'
@@ -57,8 +61,25 @@ function RepositoryField({
     staleTime: 15000,
     gcTime: 0,
   })
+  const project = useProjectGitConnections().data?.items.find(
+    (item) => item.id === (connectionId || `${provider}-default`),
+  )
+  const allowed = project?.repositories
+  const anyRepository =
+    scope.identity.admin || scope.identity.can_manage_git || project?.any_repository
   return (
     <div className="grid min-w-0 gap-2">
+      {Boolean(allowed?.length) && (
+        <SelectField
+          label="Repositories approved for this project"
+          value={allowed!.includes(value.toLowerCase()) ? value.toLowerCase() : ''}
+          onValueChange={(name) => name && onChange(name)}
+          options={[
+            { value: '', label: 'Choose an approved repository', disabled: true },
+            ...allowed!.map((name) => ({ value: name, label: name })),
+          ]}
+        />
+      )}
       {enabled && (
         <>
           <SelectField
@@ -113,7 +134,7 @@ function RepositoryField({
         </>
       )}
       <label>
-        {enabled ? 'Or enter owner/repository' : 'Repository'}
+        {enabled || allowed?.length ? 'Or enter owner/repository' : 'Repository'}
         <Input
           required
           data-build-source
@@ -128,8 +149,9 @@ function RepositoryField({
         />
       </label>
       <p className="field-help">
-        You can enter a public or unlisted repository manually. Private access and installing a
-        build workflow still require permission through this connection.
+        {anyRepository
+          ? 'You can enter a public or unlisted repository manually. Private access and installing a build workflow still require permission through this connection.'
+          : 'An installation administrator has to connect or allow any other repository for this project first.'}
       </p>
     </div>
   )

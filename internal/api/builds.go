@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/framework"
@@ -150,6 +151,17 @@ var buildPathPattern = regexp.MustCompile(`^[A-Za-z0-9_.\-/]+$`)
 func validBuildPath(value string) bool {
 	return len(value) > 0 && len(value) <= 200 && buildPathPattern.MatchString(value) && path.Clean(value) == value && !strings.HasPrefix(value, "/") && value != ".." && !strings.HasPrefix(value, "../")
 }
+
+// validBuildBranch accepts the exact name of one branch. A workflow treats some
+// characters as a pattern, so a pattern could match the hakopod/ branches that
+// pull requests come from and run a workflow that nobody has merged.
+func validBuildBranch(name string) bool {
+	return name != "" && len(name) <= 200 && name != "@" && !strings.ContainsAny(name, "*?[]!+~^:\\#\"'") &&
+		!strings.ContainsFunc(name, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) &&
+		!strings.HasPrefix(name, "-") && !strings.HasPrefix(name, "/") && !strings.HasSuffix(name, "/") && !strings.HasSuffix(name, ".") && !strings.HasSuffix(name, ".lock") &&
+		!strings.Contains(name, "..") && !strings.Contains(name, "//") && !strings.Contains(name, "@{") &&
+		!strings.HasPrefix(strings.ToLower(name), "hakopod/")
+}
 func normalizeBuild(in buildInput) (buildConfig, error) {
 	c := buildConfig{ReuseServices: append([]string(nil), in.ReuseServices...), Secrets: in.Secrets, Env: in.Env, Command: in.Command, Args: in.Args, Framework: in.Framework, BuildSecrets: in.BuildSecrets, BuildArgs: in.BuildArgs, ConnectionID: selectedGitConnection(in.Provider, in.ConnectionID), Architecture: in.Architecture, AutoBuild: in.AutoBuild, AutoDeploy: in.AutoDeploy, ApplicationID: in.ApplicationID, Project: in.Project, Environment: in.Environment, Name: in.Name, Service: in.Service, Repository: in.Repository, Branch: in.Branch, Mode: in.Mode, Preset: in.Preset, ContextPath: in.ContextPath, Dockerfile: in.Dockerfile, RegistryCredential: in.RegistryCredential, Port: in.Port, Public: in.Public, Size: in.Size}
 	// Only an update carries an expected revision, so an absent field means a new
@@ -206,7 +218,7 @@ func normalizeBuild(in buildInput) (buildConfig, error) {
 		{slug.MatchString(c.Name), "name: Application name must start with a lowercase letter, use only lowercase letters, numbers and hyphens, end with a letter or number, and contain at most 40 characters"},
 		{slug.MatchString(c.Service), "service: Service name must use lowercase letters, numbers and hyphens, start with a letter, end with a letter or number, and contain at most 40 characters"},
 		{validSourceRepository(c.Provider, c.Repository), "repository: Enter a valid owner/repository (GitLab also accepts nested groups)"},
-		{len(c.Branch) <= 200 && !strings.ContainsAny(c.Branch, "\r\n\x00 ?#"), "branch: Enter a valid source branch without spaces or URL query characters"},
+		{validBuildBranch(c.Branch), "branch: Enter the exact name of a source branch. Patterns and branches under hakopod/ are not supported"},
 		{validBuildPath(c.ContextPath), "context_path: Build context must use a relative path inside the repository"},
 		{validBuildPath(c.Dockerfile), "dockerfile: Dockerfile must use a relative path inside the repository"},
 		{c.Port >= 1 && c.Port <= 65535, "port: Service port must be between 1 and 65535"},
@@ -340,9 +352,18 @@ func (s *Server) listBuilds(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) getBuild(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.authorizedBuild(w, r, "deployments:read")
-	if ok {
-		write(w, 200, c)
+	if !ok {
+		return
 	}
+	access, err := s.Store.GitAccess(r.Context(), s.Store.Pool, principalOf(r.Context()), c.gitUse())
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, struct {
+		buildConfig
+		CanInstall bool `json:"can_install"`
+	}{c, access.Write && who(r).Allows("deployments:write", c.Project, c.Environment, c.Name)})
 }
 func (s *Server) validateBuildApplication(ctx context.Context, c buildConfig) error {
 	if c.ApplicationID == "" {
@@ -387,8 +408,8 @@ func (s *Server) createBuild(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	if c.ConnectionID != defaultGitConnection(c.Provider) && !who(r).CanManageGit() {
-		problem(w, 403, "repository_approval_required", "An administrator must approve a named connection repository for this build")
+	if err = s.authorizeGit(r.Context(), c.gitUse(), gitConnect); err != nil {
+		authFailure(w, err)
 		return
 	}
 	if err = s.validateBuildApplication(r.Context(), c); err != nil {
@@ -406,6 +427,16 @@ func (s *Server) createBuild(w http.ResponseWriter, r *http.Request) {
 }
 
 var errBuildExists = errors.New("a build already exists for this application and service")
+
+// buildApprover returns who approves that a build uses its repository, or "" when
+// the principal may only use what someone else approved.
+func (s *Server) buildApprover(ctx context.Context, tx pgx.Tx, p store.Principal, c buildConfig) (string, error) {
+	access, err := s.Store.GitAccess(ctx, tx, &p, c.gitUse())
+	if err != nil || !access.Approve {
+		return "", err
+	}
+	return p.ID, nil
+}
 
 // insertBuild saves a new, reviewed build configuration with its source grant.
 func (s *Server) insertBuild(ctx context.Context, p store.Principal, c *buildConfig) error {
@@ -434,7 +465,11 @@ func (s *Server) insertBuild(ctx context.Context, p store.Principal, c *buildCon
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO build_configs(id,project,environment,name,service,application_id,config,created_by,grant_id) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),$7,$8,$9)", c.ID, c.Project, c.Environment, c.Name, c.Service, c.ApplicationID, store.JSON(*c), p.ID, c.GrantID); err != nil {
+	approver, err := s.buildApprover(ctx, tx, p, *c)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, "INSERT INTO build_configs(id,project,environment,name,service,application_id,config,created_by,grant_id,repository_approved_by) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),$7,$8,$9,$10)", c.ID, c.Project, c.Environment, c.Name, c.Service, c.ApplicationID, store.JSON(*c), p.ID, c.GrantID, approver); err != nil {
 		return errBuildExists
 	}
 	return tx.Commit(ctx)
@@ -469,9 +504,12 @@ func (s *Server) updateBuild(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	if (c.ConnectionID != defaultGitConnection(c.Provider) || old.ConnectionID != defaultGitConnection(old.Provider)) && (c.ConnectionID != old.ConnectionID || c.Repository != old.Repository || c.Provider != old.Provider) && !who(r).CanManageGit() {
-		problem(w, 403, "repository_approval_required", "An administrator must approve changing this build repository or connection")
-		return
+	repositoryChanged := c.ConnectionID != old.ConnectionID || !strings.EqualFold(c.Repository, old.Repository) || c.Provider != old.Provider
+	if repositoryChanged {
+		if err = s.authorizeGit(r.Context(), c.gitUse(), gitConnect); err != nil {
+			authFailure(w, err)
+			return
+		}
 	}
 	if err = s.validateBuildApplication(r.Context(), c); err != nil {
 		authFailure(w, err)
@@ -494,7 +532,13 @@ func (s *Server) updateBuild(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	result, err := tx.Exec(r.Context(), "UPDATE build_configs SET config=$2,revision=revision+1,installed_revision=0,installed_commit='',grant_id=$4,updated_at=now() WHERE id=$1 AND revision=$3", c.ID, store.JSON(c), old.Revision, c.GrantID)
+	approver, err := s.buildApprover(r.Context(), tx, who(r), c)
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	result, err := tx.Exec(r.Context(), `UPDATE build_configs SET config=$2,revision=revision+1,installed_revision=0,installed_commit='',grant_id=$4,updated_at=now(),
+		repository_approved_by=CASE WHEN $5<>'' OR $6 THEN $5 ELSE repository_approved_by END WHERE id=$1 AND revision=$3`, c.ID, store.JSON(c), old.Revision, c.GrantID, approver, repositoryChanged)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -540,7 +584,7 @@ func (s *Server) previewBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	write(w, 200, map[string]any{"config": c, "workflow_path": c.workflowPath(), "workflow": buildWorkflow(c), "image_repository": c.imageName(), "requirements": requirements})
 }
-func (s *Server) githubBuildRequest(ctx context.Context, method, endpoint string, body any, connections ...string) (*http.Response, error) {
+func (s *Server) githubBuildRequest(ctx context.Context, method, endpoint string, body any, use store.GitUse) (*http.Response, error) {
 	level := "read"
 	if method != "GET" {
 		level = "write"
@@ -553,7 +597,7 @@ func (s *Server) githubBuildRequest(ctx context.Context, method, endpoint string
 	} else if strings.Contains(endpoint, "/pulls") {
 		permissions = map[string]string{"pull_requests": level}
 	}
-	data, err := s.connectionCredentials(ctx, "github", selectedGitConnection("github", connections...), githubEndpointRepository(endpoint), permissions)
+	data, err := s.connectionCredentials(ctx, use, gitRequestAccess(method, endpoint), githubEndpointRepository(endpoint), permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -595,7 +639,7 @@ type githubContents struct {
 }
 
 func (s *Server) workflowContents(ctx context.Context, c buildConfig, ref string) (githubContents, int, error) {
-	response, err := s.githubBuildRequest(ctx, "GET", "/repos/"+c.Repository+"/contents/"+c.workflowPath()+"?ref="+url.QueryEscape(ref), nil, c.ConnectionID)
+	response, err := s.githubBuildRequest(ctx, "GET", "/repos/"+c.Repository+"/contents/"+c.workflowPath()+"?ref="+url.QueryEscape(ref), nil, c.gitUse())
 	if err != nil {
 		return githubContents{}, 0, err
 	}
@@ -621,8 +665,14 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !gitInteractive(r) && !(who(r).CredentialType == "cli" && who(r).CanManageGit()) {
+	// An installation is a decision of a person: a browser or CLI session, or a
+	// management key that relays a Cloud browser session.
+	if kind := who(r).CredentialType; kind != "browser" && kind != "cli" && !gitInteractive(r) {
 		authFailure(w, store.ErrForbidden)
+		return
+	}
+	if err := s.authorizeGit(r.Context(), c.gitUse(), gitWrite); err != nil {
+		authFailure(w, err)
 		return
 	}
 	var in struct {
@@ -635,6 +685,10 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, store.ErrConflict)
 		return
 	}
+	if !validBuildBranch(c.Branch) {
+		problem(w, 409, "invalid_branch", "This build was saved with a branch pattern. Edit the build and enter the exact name of one branch, then install it.")
+		return
+	}
 	if c.Provider == "gitlab" {
 		s.installGitLabBuild(w, r, c)
 		return
@@ -642,7 +696,7 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 	var repo struct {
 		DefaultBranch string `json:"default_branch"`
 	}
-	if err := s.githubGET(r.Context(), "/repos/"+c.Repository, &repo, c.ConnectionID); err != nil {
+	if err := s.githubGET(r.Context(), "/repos/"+c.Repository, &repo, c.gitUse()); err != nil {
 		problem(w, 409, "github_unavailable", err.Error())
 		return
 	}
@@ -666,7 +720,7 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 	if current.SHA != "" {
 		body["sha"] = current.SHA
 	}
-	response, err := s.githubBuildRequest(r.Context(), "PUT", "/repos/"+c.Repository+"/contents/"+c.workflowPath(), body, c.ConnectionID)
+	response, err := s.githubBuildRequest(r.Context(), "PUT", "/repos/"+c.Repository+"/contents/"+c.workflowPath(), body, c.gitUse())
 	if err != nil {
 		problem(w, 503, "install_unknown", err.Error())
 		return
@@ -685,7 +739,7 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "install_unknown", "GitHub accepted the write but its commit response was invalid; inspect the repository")
 		return
 	}
-	result, err := s.Store.Pool.Exec(r.Context(), "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, out.Commit.SHA)
+	result, err := s.Store.Pool.Exec(r.Context(), "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, out.Commit.SHA, who(r).ID)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -713,6 +767,16 @@ func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ExpectedConfigRevision == nil || *in.ExpectedConfigRevision != c.Revision || c.InstalledRevision != c.Revision {
 		problem(w, 409, "workflow_not_installed", "review and install the current build configuration before starting a build")
+		return
+	}
+	// The installed revision fixes the repository, workflow, branch, secrets and
+	// image. Whoever may deploy can start it; anything else needs its approval.
+	access, err := s.Store.GitAccess(r.Context(), s.Store.Pool, principalOf(r.Context()), c.gitUse())
+	if err == nil && !access.Read {
+		err = store.ErrRepositoryApproval
+	}
+	if err != nil {
+		authFailure(w, err)
 		return
 	}
 	idem := r.Header.Get("Idempotency-Key")
@@ -759,7 +823,7 @@ func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		if err = s.githubGET(r.Context(), "/repos/"+c.Repository+"/commits/"+url.PathEscape(ref), &commit, c.ConnectionID); err != nil {
+		if err = s.githubGET(r.Context(), "/repos/"+c.Repository+"/commits/"+url.PathEscape(ref), &commit, c.gitUse()); err != nil {
 			problem(w, 409, "source_unavailable", err.Error())
 			return
 		}
@@ -767,7 +831,7 @@ func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {
 			problem(w, 503, "invalid_source", "GitHub returned an invalid commit identifier")
 			return
 		}
-		if err = s.githubGET(r.Context(), "/repos/"+c.Repository, &repo, c.ConnectionID); err != nil {
+		if err = s.githubGET(r.Context(), "/repos/"+c.Repository, &repo, c.gitUse()); err != nil {
 			problem(w, 409, "source_unavailable", err.Error())
 			return
 		}
@@ -778,18 +842,29 @@ func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if in.Commit != "" && !access.Write {
+		onBranch, err := s.commitOnBranch(r.Context(), c, commit.SHA)
+		if err != nil {
+			problem(w, 409, "source_unavailable", err.Error())
+			return
+		}
+		if !onBranch {
+			problem(w, 403, "commit_not_approved", "This commit is not on the build's branch "+c.Branch+". Only someone with the Git permission can build it.")
+			return
+		}
+	}
 	tx, err := s.Store.Pool.Begin(r.Context())
 	if err != nil {
 		authFailure(w, err)
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var current int64
-	if err = tx.QueryRow(r.Context(), "SELECT revision FROM build_configs WHERE id=$1 FOR UPDATE", c.ID).Scan(&current); err != nil {
+	var current, installed int64
+	if err = tx.QueryRow(r.Context(), "SELECT revision,installed_revision FROM build_configs WHERE id=$1 FOR UPDATE", c.ID).Scan(&current, &installed); err != nil {
 		authFailure(w, err)
 		return
 	}
-	if current != c.Revision {
+	if current != c.Revision || installed != c.Revision {
 		authFailure(w, store.ErrConflict)
 		return
 	}
@@ -839,7 +914,7 @@ func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {
 	if c.Provider == "gitlab" {
 		state, message, remoteID = s.dispatchGitLabBuild(r.Context(), c, repo.DefaultBranch, commit.SHA, id)
 	} else {
-		response, err := s.githubBuildRequest(r.Context(), "POST", "/repos/"+c.Repository+"/actions/workflows/"+url.PathEscape(path.Base(c.workflowPath()))+"/dispatches", map[string]any{"ref": repo.DefaultBranch, "inputs": map[string]string{"commit": commit.SHA, "request_id": id}}, c.ConnectionID)
+		response, err := s.githubBuildRequest(r.Context(), "POST", "/repos/"+c.Repository+"/actions/workflows/"+url.PathEscape(path.Base(c.workflowPath()))+"/dispatches", map[string]any{"ref": repo.DefaultBranch, "inputs": map[string]string{"commit": commit.SHA, "request_id": id}}, c.gitUse())
 		if err != nil {
 			state = "dispatch_unknown"
 			message = "Dispatch response was interrupted. Refresh to locate the remote run before retrying."
@@ -862,6 +937,24 @@ func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, 202, run)
+}
+
+// commitOnBranch reports whether the build's branch contains a commit. A
+// provider also resolves commits of forks and of other branches.
+func (s *Server) commitOnBranch(ctx context.Context, c buildConfig, commit string) (bool, error) {
+	if c.Provider == "gitlab" {
+		var base struct {
+			ID string `json:"id"`
+		}
+		err := s.gitlabGET(ctx, c.gitlabProjectPath()+"/repository/merge_base?"+url.Values{"refs[]": {c.Branch, commit}}.Encode(), &base, c.gitUse())
+		return base.ID == commit, err
+	}
+	// Later pages leave out the changed files, which can be large.
+	var comparison struct {
+		Status string `json:"status"`
+	}
+	err := s.githubGET(ctx, "/repos/"+c.Repository+"/compare/"+url.PathEscape(c.Branch)+"..."+commit+"?per_page=1&page=2", &comparison, c.gitUse())
+	return comparison.Status == "identical" || comparison.Status == "behind", err
 }
 func (s *Server) listBuildRuns(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.authorizedBuild(w, r, "deployments:read")

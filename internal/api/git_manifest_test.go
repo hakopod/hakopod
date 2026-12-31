@@ -171,7 +171,7 @@ func TestGitHubManifestBrowserSetup(t *testing.T) {
 	if strings.Contains(encoded, secret) || strings.Contains(encoded, "PRIVATE KEY") {
 		t.Fatal("provider secrets exposed")
 	}
-	c, err := s.readGitConnection(ctx, connectionID)
+	c, err := s.loadGitConnection(ctx, connectionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestGitHubManifestBrowserSetup(t *testing.T) {
 		bad = issue
 		next := resume()
 		gitConnectionCall(t, h, session.Token, "POST", "/git/github/install/complete", map[string]any{"state": stateOf(next), "installation_id": 71}, 400)
-		c, _ = s.readGitConnection(ctx, connectionID)
+		c, _ = s.loadGitConnection(ctx, connectionID)
 		if c.Enabled {
 			t.Fatal("invalid installation enabled:", issue)
 		}
