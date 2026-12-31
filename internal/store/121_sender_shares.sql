@@ -1,7 +1,7 @@
 -- Device codes, sign-in challenges and OAuth clients can be created without
--- signing in. The creator is a keyed hash of the network address or the user, so
--- that a crowded table drops the rows of its largest creator first. The key
--- lives in memory only.
+-- signing in. The creator holds keyed hashes of the sender's networks, from large
+-- to small, or of the user, so that a crowded table drops the rows of its
+-- largest sender first. The key lives in memory only.
 ALTER TABLE device_codes ADD COLUMN creator text NOT NULL DEFAULT '';
 ALTER TABLE auth_challenges ADD COLUMN creator text NOT NULL DEFAULT '';
 ALTER TABLE oauth_clients ADD COLUMN creator text NOT NULL DEFAULT '';

@@ -57,6 +57,45 @@ func TestCrowdedDeviceCodesKeepRoomForOthers(t *testing.T) {
 	f.atMost("device_codes", 1000)
 }
 
+// One customer usually has a whole IPv6 /48 and a provider a /32. Rented IPv4
+// addresses come from a few networks. None of them may push out other people.
+func TestLargeNetworksOnlyPushOutTheirOwnEntries(t *testing.T) {
+	for name, address := range map[string]func(int) string{
+		"IPv6 /48":           func(i int) string { return fmt.Sprintf("2001:db8:1:%x::1", i) },
+		"IPv6 /32":           func(i int) string { return fmt.Sprintf("2001:db9:%x::1", i) },
+		"IPv4 addresses":     func(i int) string { return fmt.Sprintf("198.%d.%d.%d", 18+i%8, i/8%4, i/32%16+1) },
+		"IPv6 /48s of a /32": func(i int) string { return fmt.Sprintf("2001:db8:%x:%x::1", i%16+1, i) },
+		"IPv4 and an IPv6 32": func(i int) string {
+			return []string{fmt.Sprintf("2001:db9:%x::1", i), fmt.Sprintf("198.18.%d.%d", i/250, i%250+1)}[i%2]
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLimitsFixture(t)
+			// One of them has a neighbour in the crowd's own /32.
+			people := []string{"192.0.2.1", "2001:db8:ffff::1", "2001:dba::1"}
+			waiting := map[string]any{}
+			for _, peer := range people {
+				code, out := f.post("/auth/device/start", "", peer, map[string]any{})
+				if code != 200 {
+					t.Fatal(code, out)
+				}
+				waiting[peer] = out["device_code"]
+			}
+			for i := range 2200 {
+				if code, out := f.post("/auth/device/start", "", address(i), map[string]any{}); code != 200 && code != 429 {
+					t.Fatal(code, out)
+				}
+			}
+			for _, peer := range people {
+				if _, out := f.post("/auth/device/token", "", peer, map[string]any{"device_code": waiting[peer]}); out["error"].(map[string]any)["code"] != "authorization_pending" {
+					t.Errorf("the waiting sign-in of %s was dropped: %v", peer, out)
+				}
+			}
+			f.atMost("device_codes", 1000)
+		})
+	}
+}
+
 func TestCrowdedSignInChallengesKeepRoomForOthers(t *testing.T) {
 	f := newLimitsFixture(t)
 	code, waiting := f.post("/auth/passkeys/login/start", "", "192.0.2.1", map[string]any{})
