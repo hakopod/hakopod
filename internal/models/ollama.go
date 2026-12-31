@@ -35,7 +35,7 @@ var (
 	ErrEngineUnreachable = errors.New("the model engine did not answer")
 	ErrEngineMemory      = errors.New("the model does not fit in memory")
 	ErrDiskFull          = errors.New("the server's disk is full")
-	ErrUpstreamDigest    = errors.New("the model changed in the Ollama registry")
+	ErrUpstreamDigest    = errors.New("the published model changed")
 )
 
 // Limits are variables only so tests can shorten them.
@@ -147,7 +147,7 @@ func canonicalQuantity(value string) string {
 // Pull calls progress only when the numbers change. Completed bytes never go
 // down during one call; the total grows as the engine announces layers.
 func (Ollama) Pull(ctx context.Context, dial Dial, s Selection, progress func(Progress)) error {
-	if !modelReference.MatchString(s.Reference) {
+	if s.HuggingFace != nil || !modelReference.MatchString(s.Reference) {
 		return failure(ErrDownload, "the catalog reference is invalid")
 	}
 	engine, err := newOllamaClient(dial)
@@ -180,7 +180,7 @@ func (Ollama) Pull(ctx context.Context, dial Dial, s Selection, progress func(Pr
 // Load first saves a copy of the model's settings with a fitting thread count.
 // The copy shares the downloaded weights.
 func (Ollama) Load(ctx context.Context, dial Dial, s Selection) error {
-	if !modelReference.MatchString(s.Reference) {
+	if !modelReference.MatchString(s.engineReference()) {
 		return failure(ErrLoad, "the catalog reference is invalid")
 	}
 	engine, err := newOllamaClient(dial)
@@ -191,7 +191,7 @@ func (Ollama) Load(ctx context.Context, dial Dial, s Selection) error {
 	var created struct {
 		Status string `json:"status"`
 	}
-	settings := ollamaRequest{Model: servedModel, From: s.Reference, Stream: new(bool), Parameters: &ollamaParameters{NumThread: threads(s.CPULimit), NumCtx: s.Context}}
+	settings := ollamaRequest{Model: servedModel, From: s.engineReference(), Stream: new(bool), Parameters: &ollamaParameters{NumThread: threads(s.CPULimit), NumCtx: s.Context}}
 	if err := engine.load(ctx, "/api/create", settings, &created); err != nil {
 		return err
 	}
@@ -255,8 +255,13 @@ func (Ollama) Observe(ctx context.Context, dial Dial, s Selection) (Observation,
 		return unreachable(err)
 	}
 	observed.Reachable = true
-	if observed.Digest, observed.Present, err = engine.tag(ctx, s.Reference); err != nil {
+	if observed.Digest, observed.Present, err = engine.tag(ctx, s.engineReference()); err != nil {
 		return unreachable(err)
+	}
+	if observed.Present && s.HuggingFace != nil {
+		// The engine reports the digest of its own description of the model. The
+		// name it was found under holds the digest of the files.
+		observed.Digest = s.Digest
 	}
 	running, err := engine.models(ctx, "/api/ps")
 	if err != nil {
@@ -283,7 +288,7 @@ func (o Ollama) CheckUpstream(ctx context.Context, s Selection) (digest string, 
 // Upstream reads what the public registry serves under a selection's reference
 // now: the manifest digest and the size of the whole download.
 func (Ollama) Upstream(ctx context.Context, s Selection) (digest string, downloadBytes int64, err error) {
-	if !modelReference.MatchString(s.Reference) {
+	if s.HuggingFace != nil || !modelReference.MatchString(s.Reference) {
 		return "", 0, failure(ErrDownload, "the catalog reference is invalid")
 	}
 	name, tag, _ := strings.Cut(s.Reference, ":")
@@ -473,7 +478,7 @@ func (c ollamaClient) tag(ctx context.Context, reference string) (digest string,
 	return "", false, nil
 }
 
-func (c ollamaClient) load(ctx context.Context, path string, body ollamaRequest, out any) error {
+func (c ollamaClient) load(ctx context.Context, path string, body any, out any) error {
 	call, cancel := context.WithTimeout(ctx, modelLoadTimeout)
 	defer cancel()
 	request, err := c.request(call, http.MethodPost, path, body)

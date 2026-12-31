@@ -42,6 +42,7 @@ const (
 	ErrGPUNotUsed       ErrorCode = "gpu_not_used"
 	ErrLoadFailed       ErrorCode = "load_failed"
 	ErrGatewayUnhealthy ErrorCode = "gateway_unavailable"
+	ErrAccessDenied     ErrorCode = "access_denied"
 )
 
 const (
@@ -69,6 +70,10 @@ type Request struct {
 	Name        string `json:"name"`
 	CatalogID   string `json:"catalog_id"`
 	Quant       string `json:"quant"`
+	// Revision and Commit are only for a model from Hugging Face: the branch or
+	// tag to look at, and the commit a reviewed plan showed.
+	Revision    string `json:"revision,omitempty"`
+	Commit      string `json:"commit,omitempty"`
 	Context     int64  `json:"context,omitempty"`     // 0 selects the catalog default
 	Accelerator string `json:"accelerator,omitempty"` // auto when empty
 	Node        string `json:"node,omitempty"`        // chosen by the fit check when empty
@@ -95,6 +100,9 @@ type Selection struct {
 	MemoryMiB        int64  `json:"memory_mib"` // system memory request and limit
 	CPURequest       string `json:"cpu_request"`
 	CPULimit         string `json:"cpu_limit"`
+	// HuggingFace is set for a model from Hugging Face. Digest then identifies its
+	// files instead of a registry manifest.
+	HuggingFace *HuggingFace `json:"hugging_face,omitempty"`
 }
 
 // Parallel is how many requests the engine answers at once.
