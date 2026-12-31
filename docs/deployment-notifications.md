@@ -42,7 +42,9 @@ mentions are disabled in sent messages.
 Destinations and webhook signing secrets are encrypted using the installation's
 authentication encryption key. They are never returned through the settings API.
 When editing, blank destination/secret fields retain the saved values. Changing
-the channel type requires entering a new destination.
+the channel type requires entering a new destination. A new webhook URL also needs
+the signing secret again, because a saved secret is used only for the URL it was
+saved with.
 
 Readers need application deployments:read access. Managing destinations and
 sending tests require deployments:write access. Keep destination access aligned
@@ -59,9 +61,16 @@ delivery failures do not change the deployment's result.
 - Delivery has at most five attempts, exponential retry delays and a 24-hour deadline.
 - Delivery is **at least once**. A receiver may accept a message just before a
   connection/process failure; use the stable event ID to deduplicate retries.
-- Only two messages are attempted per worker cycle, and each attempt has a deadline.
-- The pending queue is capped at 10,000 jobs. If full, the deployment records a
-  notification_skipped event instead of blocking its rollout.
+- At most six messages are sent at once, two of one project, and each attempt ends
+  after 15 seconds. Projects take turns. A receiver that does not answer holds up
+  the messages of its own project; when several projects have such receivers,
+  another project's message can wait for one attempt to end.
+- The pending queue is capped at 10,000 jobs, and one project can hold 2,500 of
+  them. Without room, the deployment records a notification_skipped event instead
+  of blocking its rollout. A project that already holds more when you update keeps
+  its jobs and gets new ones once it is below its share.
+- Alarm and notification emails use two connections of their own, so they do not
+  hold up invitations, address verification and password resets.
 - Recent history shows the latest 25 results for the application. Results are
   retained for 30 days; removed destinations also remove their delivery history.
 - Changing destination settings skips pending jobs for its old revision. Disabling

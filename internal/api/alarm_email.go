@@ -53,7 +53,7 @@ func (s *Server) deliverAlarmEmails(parent context.Context) {
 			if s.Auth.PublicURL != "" {
 				body += "\nOpen the inbox: " + strings.TrimSuffix(s.Auth.PublicURL, "/") + "/alarms\n"
 			}
-			if err = s.sendAuthMail(ctx, recipient, subject, body); err != nil {
+			if err = s.sendBackgroundMail(ctx, recipient, subject, body); err != nil {
 				outcome = "retry"
 			}
 		}

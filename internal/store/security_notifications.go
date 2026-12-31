@@ -68,14 +68,14 @@ func (s *Store) queueSecurity(ctx context.Context, key, appID, advisoryID string
 	}
 	if destinations > 0 {
 		// Same lock and cap as queue_deployment_notifications.
-		var capacity int
+		var room int
 		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('hakopod.deployment.notifications',0))"); err != nil {
 			return false, err
 		}
-		if err = tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM deployment_notification_deliveries WHERE status IN ('pending','sending') LIMIT 10000) q").Scan(&capacity); err != nil {
+		if err = tx.QueryRow(ctx, "SELECT deployment_notification_room(project) FROM applications WHERE id=$1", appID).Scan(&room); err != nil {
 			return false, err
 		}
-		if capacity+destinations > 10000 {
+		if destinations > room {
 			return false, nil // rolled back: not marked notified, retried on a later scan
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO deployment_notification_deliveries(id,target_id,target_revision,payload)

@@ -146,6 +146,7 @@ type NotificationDelivery struct {
 	CreatedAt      time.Time       `json:"created_at"`
 	FinishedAt     *time.Time      `json:"finished_at"`
 	LeaseID        string          `json:"-"`
+	Project        string          `json:"-"`
 }
 
 func (s *Store) NotificationHistory(ctx context.Context, p Principal, a Application) ([]NotificationDelivery, error) {
@@ -194,11 +195,11 @@ func (s *Store) TestNotification(ctx context.Context, p Principal, a Application
 	if recent {
 		return "", fmt.Errorf("%w: wait one minute before sending another test", ErrInput)
 	}
-	var count int
-	if err = tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM deployment_notification_deliveries WHERE status IN ('pending','sending') LIMIT 10000) q").Scan(&count); err != nil {
+	var room int
+	if err = tx.QueryRow(ctx, "SELECT deployment_notification_room($1)", a.Project).Scan(&room); err != nil {
 		return "", err
 	}
-	if count >= 10000 {
+	if room < 1 {
 		return "", fmt.Errorf("%w: notification queue is full", ErrInput)
 	}
 	id := NewID()
@@ -209,17 +210,41 @@ func (s *Store) TestNotification(ctx context.Context, p Principal, a Application
 	}
 	return id, tx.Commit(ctx)
 }
-func (s *Store) ClaimNotification(ctx context.Context) (*NotificationDelivery, error) {
-	lease := NewID()
-	d := &NotificationDelivery{LeaseID: lease}
-	err := s.Pool.QueryRow(ctx, `UPDATE deployment_notification_deliveries SET status='sending',attempts=attempts+1,lease_id=$1,lease_until=now()+interval '45 seconds'
- WHERE id=(SELECT id FROM deployment_notification_deliveries WHERE (status='pending' AND next_attempt_at<=now() OR status='sending' AND lease_until<now())
- AND attempts<5 AND created_at>now()-interval '24 hours' ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
- RETURNING id,target_id,target_revision,payload,attempts,created_at`, lease).Scan(&d.ID, &d.TargetID, &d.TargetRevision, &d.Payload, &d.Attempts, &d.CreatedAt)
+
+// notificationsPerProject is how many messages of one project are sent at once.
+const notificationsPerProject = 2
+
+// ClaimNotification takes the next due message. turns lists projects by their
+// last turn, the oldest first; a project that is not listed goes first.
+func (s *Store) ClaimNotification(ctx context.Context, turns []string) (*NotificationDelivery, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	// One claim at a time, so that replicas count each other's messages.
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('hakopod.deployment.notifications.claim',0))"); err != nil {
+		return nil, err
+	}
+	d := &NotificationDelivery{LeaseID: NewID()}
+	err = tx.QueryRow(ctx, `WITH busy AS (
+  SELECT a.project,count(*) AS messages FROM deployment_notification_deliveries d JOIN deployment_notification_targets t ON t.id=d.target_id JOIN applications a ON a.id=t.application_id
+  WHERE d.status='sending' AND d.lease_until>=now() GROUP BY a.project),
+ next AS (
+  SELECT d.id,a.project FROM deployment_notification_deliveries d JOIN deployment_notification_targets t ON t.id=d.target_id JOIN applications a ON a.id=t.application_id
+  LEFT JOIN busy b ON b.project=a.project
+  WHERE (d.status='pending' AND d.next_attempt_at<=now() OR d.status='sending' AND d.lease_until<now())
+  AND d.attempts<5 AND d.created_at>now()-interval '24 hours' AND COALESCE(b.messages,0)<$2
+  ORDER BY COALESCE(array_position($3::text[],a.project),0),d.created_at,d.id LIMIT 1 FOR UPDATE OF d SKIP LOCKED)
+ UPDATE deployment_notification_deliveries d SET status='sending',attempts=d.attempts+1,lease_id=$1,lease_until=now()+interval '45 seconds'
+ FROM next WHERE d.id=next.id RETURNING d.id,d.target_id,d.target_revision,d.payload,d.attempts,d.created_at,next.project`, d.LeaseID, notificationsPerProject, turns).Scan(&d.ID, &d.TargetID, &d.TargetRevision, &d.Payload, &d.Attempts, &d.CreatedAt, &d.Project)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	return d, err
+	if err != nil {
+		return nil, err
+	}
+	return d, tx.Commit(ctx)
 }
 func (s *Store) FinishNotification(ctx context.Context, d NotificationDelivery, outcome, message string) error {
 	if !slices.Contains([]string{"sent", "failed", "skipped", "pending"}, outcome) {
