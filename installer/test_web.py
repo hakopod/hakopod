@@ -9,6 +9,7 @@ import re
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -247,6 +248,20 @@ class WebTests(unittest.TestCase):
             marker.unlink()
         with patch.object(web.host, 'port_free', return_value=False), self.assertRaisesRegex(ValueError, 'Port 3000 is already in use.*--web-port.*--terminal'):
             web.check(3000, VERSION)
+
+    def test_only_a_listening_program_makes_a_port_busy(self):
+        with socket.create_server(('0.0.0.0', 0)) as listener:
+            port = listener.getsockname()[1]
+            client = socket.create_connection(('127.0.0.1', port))
+            connection, _ = listener.accept()
+            self.assertFalse(web.host.port_free(port))
+            connection.close(); client.close()
+        if sys.platform == 'linux': self.assertTrue(web.host.port_free(port))
+
+    def test_advice_after_a_timeout_depends_on_the_step(self):
+        message = 'timed out waiting for the condition'
+        self.assertIn('did not start in time', web.advice(message, 'database'))
+        self.assertIn('DNS records', web.advice(message, 'certificates'))
 
     # Installation
 

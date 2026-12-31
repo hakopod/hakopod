@@ -147,6 +147,8 @@ def port_free(port):
     for family, address in ((socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '::')):
         try:
             with socket.socket(family, socket.SOCK_STREAM) as s:
+                # Closed connections may hold the port for a minute. Only a listening program makes it busy.
+                if sys.platform == 'linux': s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 if family == socket.AF_INET6: s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
                 s.bind((address, port))
         except OSError as error:

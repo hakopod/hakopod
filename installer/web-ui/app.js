@@ -77,13 +77,15 @@ function fieldError(name, message) {
   return true;
 }
 
+function clearFieldError(input) {
+  document.getElementById(input.id + '-error')?.remove();
+  input.removeAttribute('aria-invalid');
+  if (input.dataset.described) input.setAttribute('aria-describedby', input.dataset.described);
+  else input.removeAttribute('aria-describedby');
+}
+
 function clearErrors(root) {
-  for (const node of root.querySelectorAll('.error-text')) node.remove();
-  for (const input of root.querySelectorAll('[aria-invalid]')) {
-    input.removeAttribute('aria-invalid');
-    if (input.dataset.described) input.setAttribute('aria-describedby', input.dataset.described);
-    else input.removeAttribute('aria-describedby');
-  }
+  for (const input of root.querySelectorAll('[aria-invalid]')) clearFieldError(input);
   for (const node of root.querySelectorAll('.notice.error')) node.hidden = true;
 }
 
@@ -280,8 +282,8 @@ function render(value) {
     $('#resume-facts').replaceChildren(...Object.entries(facts).flatMap(([name, text]) => [element('dt', name), element('dd', text)]));
     show('resume');
   } else {
+    show('install');  // before the log is filled: a hidden box cannot scroll to its end
     renderInstall();
-    show('install');
     clearTimeout(timer);
     if (state.phase === 'installing') timer = setTimeout(poll, 2000);
   }
@@ -326,6 +328,8 @@ for (const [name, label] of Object.entries(providers)) {
 
 settings.addEventListener('input', (event) => {
   if (event.target.id === 'dashboard_port') portEdited = true;
+  const invalid = event.target.closest('[aria-invalid]');
+  if (invalid) clearFieldError(invalid);
   refresh();
   // Typing counts as activity, so the page does not close while someone fills it in.
   if (Date.now() - touched > 60000) { touched = Date.now(); call('/api/state').catch(() => {}); }

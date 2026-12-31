@@ -88,7 +88,8 @@ FIXES = (
     (r'dashboard certificate or its key|TLS certificate|TLS file|non-symlink file|Secret file', 'Check the two certificate files: they must exist on this server, belong together, cover the dashboard address and be valid for at least one more day. The key file needs mode 0600.'),
     (r'node_ip is not assigned', 'Choose an address that belongs to this server.'),
     (r'PostgreSQL|[Dd]atabase', 'Correct the database settings under Advanced settings, or repair the database. Then check again.'),
-    (r'Dashboard certificate is not ready|clusterissuer|timed out waiting', "Check that the DNS records point to this server and that port 80 is open to the internet. Then retry."),
+    (r'Dashboard certificate is not ready|clusterissuer', "Check that the DNS records point to this server and that port 80 is open to the internet. Then retry."),
+    (r'timed out waiting', 'A part of Hakopod did not start in time. The server may be slow or unable to download images. Check that it can reach the internet, then retry.'),
     (r'checksum mismatch|curl:|resolve host', 'Check that the server can reach the internet. Then retry.'),
     (r'apt-get|dpkg', 'Another program may be updating packages, or the server cannot reach its package sources. Wait a few minutes, then retry.'),
     (r'Another Hakopod installer', 'Wait until the other installation ends. Then retry.'),
@@ -107,7 +108,9 @@ class Problem(ValueError):
         self.field, self.status, self.retry_after = field, status, retry_after
 
 
-def advice(message):
+def advice(message, step=''):
+    # Only a timeout means something else in one step: certificates also wait for DNS.
+    if step == 'certificates' and 'timed out' in message: message = 'Dashboard certificate is not ready'
     return next((fix for pattern, fix in FIXES if re.search(pattern, message)), '')
 
 
@@ -138,7 +141,7 @@ def reason(lines, code=1):
     prefix = re.compile(r'^Installer(?: prerequisites)?: ')
     for line in reversed(lines):
         if prefix.match(line): return prefix.sub('', line)
-    return next((line for line in reversed(lines) if line.strip()), 'The installer stopped with exit status ' + str(code))
+    return next((re.sub(r'^[Ee]rror: ', '', line) for line in reversed(lines) if line.strip()), 'The installer stopped with exit status ' + str(code))
 
 
 def addresses():
@@ -156,7 +159,7 @@ def addresses():
 def network(config, web_port):
     """The DNS records and firewall ports this configuration needs."""
     public = ipaddress.ip_address(config['node_ip']).is_global
-    target = config['node_ip'] if public else "this server's public IP address"
+    target = config['node_ip'] if public else "This server's public IP address"
     dns = [{'name': '*.' + config['app_domain'], 'type': 'A', 'value': target}]
     ports = [{'port': '80, 443', 'source': 'Everyone', 'use': 'Applications and certificates'}]
     if config['dashboard_mode'] == 'https':
@@ -363,7 +366,7 @@ class Setup:
                 for name in ('config.json', *self.saved): (self.work / name).unlink(missing_ok=True)
             else:
                 message = reason(list(self.log), code)
-                self.failure = dict(message=message, fix=advice(message), can_edit=self.marker() is None)
+                self.failure = dict(message=message, fix=advice(message, self.step), can_edit=self.marker() is None)
                 self.phase = 'failed'
         if code == 0: say('\n' + '\n'.join(self.closing) + '\nThe setup page closes in ' + str(AFTER_SUCCESS // 60) + ' minutes. Then close port ' + str(self.port) + ' in your firewall.')
         else: say('\nThe installation stopped: ' + self.failure['message'] + '\nThe setup page shows what to do and can retry.')
