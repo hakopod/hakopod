@@ -200,3 +200,15 @@ func TestAddedReturnsValuesLearnedFromMaskCommands(t *testing.T) {
 		t.Fatalf("learned mask lost: %q", got)
 	}
 }
+
+// Some terminals act on the control characters U+0080 to U+009F, so they must
+// not reach a reader any more than an escape sequence does.
+func TestC1ControlsAreRemoved(t *testing.T) {
+	m := New("pri\u009bvate-value")
+	if got := m.Line("before\u009b2Jafter\u0085end \u009d0;title\u009c café \u00a0"); got != "before2Jafterend 0;title café \u00a0" {
+		t.Fatalf("got %q", got)
+	}
+	if got := m.Line("x private-value y"); got != "x *** y" {
+		t.Fatalf("a secret reappeared after its control character was removed: %q", got)
+	}
+}
