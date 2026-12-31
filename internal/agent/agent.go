@@ -305,7 +305,7 @@ func (s *Server) Call(ctx context.Context, name string, raw json.RawMessage) (an
 		return s.Call(ctx, "logs", raw)
 	case "audit_export", "api_operations", "api_call", "approval_status", "pod_exec", "database_query", "cancel_deployment", "rollback", "restart_service", "secret_names", "custom_hostnames":
 		return s.operationCall(ctx, name, raw)
-	case "list_models", "model_status", "plan_model", "plan_model_connection", "deploy_model", "connect_model":
+	case "list_models", "inspect_hugging_face_model", "model_status", "plan_model", "plan_model_connection", "deploy_model", "connect_model":
 		return s.modelCall(ctx, name, raw)
 	case "detect_framework":
 		var in struct {

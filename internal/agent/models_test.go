@@ -14,10 +14,12 @@ type modelAPI struct {
 	calls   []string
 	bodies  map[string]map[string]any
 	keys    []string
+	last    string // path of the last request, with its query
 }
 
 func (a *modelAPI) request(_ context.Context, method, path string, body any, key string, out any) error {
 	call := method + " " + strings.SplitN(path, "?", 2)[0]
+	a.last = path
 	a.calls = append(a.calls, call)
 	if body != nil {
 		encoded, _ := json.Marshal(body)
@@ -27,10 +29,11 @@ func (a *modelAPI) request(_ context.Context, method, path string, body any, key
 	}
 	answers := map[string]string{
 		"GET /models/catalog":             `{"version":"1","items":[{"id":"qwen3-8b"}],"gateway_status":"ready","inventory_available":true}`,
+		"GET /models/hugging-face":        `{"repository":"maker/tiny-GGUF","publisher":"maker"}`,
 		"GET /models":                     `{"items":[{"id":"m1","name":"qwen3-8b","project":"p","environment":"dev","status":"ready","internal_url":"http://gateway/v1"},{"id":"m2","name":"elsewhere","project":"other","environment":"dev"}]}`,
 		"GET /applications/app":           `{"id":"app","name":"shop","project":"p","environment":"dev","spec":{"services":{"api":{}}}}`,
 		"GET /applications/foreign":       `{"id":"foreign","name":"x","project":"other","environment":"dev","spec":{"services":{"api":{}}}}`,
-		"POST /models/plan":               `{"fit":{"verdict":"` + a.verdict + `","reasons":["because"]},"effects":[],"changes":[],"plan_digest":"digest"}`,
+		"POST /models/plan":               `{"fit":{"verdict":"` + a.verdict + `","reasons":["because"]},"request":{"catalog_id":"hf.co/maker/tiny-GGUF","quant":"Q4_K_M","commit":"reviewed"},"effects":[],"changes":[],"plan_digest":"digest"}`,
 		"POST /models":                    `{"id":"m3","name":"qwen3-8b","status":"deploying"}`,
 		"POST /models/m1/connection-plan": `{"application_name":"shop","changes":[],"plan_digest":"digest"}`,
 		"POST /models/m1/connect":         `{"id":"d1","status":"queued"}`,
@@ -60,7 +63,7 @@ func callModel(s *Server, name string, args map[string]any) (map[string]any, err
 }
 
 func TestModelToolsFollowTheDeployOptIn(t *testing.T) {
-	readOnly := []string{"list_models", "model_status", "plan_model", "plan_model_connection"}
+	readOnly := []string{"list_models", "inspect_hugging_face_model", "model_status", "plan_model", "plan_model_connection"}
 	deployOnly := []string{"deploy_model", "connect_model"}
 	for _, deploy := range []bool{false, true} {
 		s := (&modelAPI{}).server(deploy)
@@ -203,5 +206,44 @@ func TestModelKeyCreationNeedsTheCredentialOptIn(t *testing.T) {
 	_, err := s.Call(context.Background(), "api_call", json.RawMessage(`{"operation":"createModelKey","path":{"id":"m1"},"body":{"name":"agent"}}`))
 	if err == nil || !strings.Contains(err.Error(), "credential") || called {
 		t.Fatal(err, called)
+	}
+}
+
+func TestHuggingFaceTools(t *testing.T) {
+	a := &modelAPI{verdict: "fits"}
+	s := a.server(true)
+	out, err := callModel(s, "inspect_hugging_face_model", map[string]any{"model": "maker/tiny-GGUF&project=other", "revision": "v2"})
+	if err != nil || out["publisher"] != "maker" || a.last != "/models/hugging-face?environment=dev&model=maker%2Ftiny-GGUF%26project%3Dother&project=p&revision=v2" {
+		t.Fatal(a.last, out, err)
+	}
+	// The plan chooses the version and names the commit; deploy sends exactly that.
+	out, err = callModel(s, "plan_model", map[string]any{"name": "tiny", "catalog_id": "hf.co/maker/tiny-GGUF"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := callModel(s, "deploy_model", map[string]any{"plan_id": out["plan_id"]}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := a.bodies["POST /models"]["request"].(map[string]any); sent["commit"] != "reviewed" || sent["quant"] != "Q4_K_M" {
+		t.Fatal(sent)
+	}
+	if _, err := callModel(s, "plan_model", map[string]any{"name": "tiny", "catalog_id": "qwen3-8b"}); err == nil {
+		t.Fatal("a catalog model was planned without a quant")
+	}
+}
+
+// No tool takes a Hugging Face token, not even with every opt-in.
+func TestHuggingFaceTokenStaysOutOfTools(t *testing.T) {
+	called := false
+	r := func(context.Context, string, string, any, string, any) error { called = true; return nil }
+	s := NewWithOptions(r, Scope{"p", "dev"}, Options{AllowWrite: true, AllowDeploy: true, AllowAdmin: true, AllowCredentials: true}, 4)
+	_, err := s.Call(context.Background(), "api_call", json.RawMessage(`{"operation":"saveHuggingFaceToken","query":{"project":"p","environment":"dev"},"body":{"token":"hf_fakeTokenForTestsOnly1234"}}`))
+	if err == nil || strings.Contains(err.Error(), "hf_fake") || called {
+		t.Fatal(err, called)
+	}
+	for _, name := range []string{"plan_model", "inspect_hugging_face_model"} {
+		if _, err := callModel(s, name, map[string]any{"name": "tiny", "catalog_id": "hf.co/maker/tiny", "model": "maker/tiny", "token": "hf_fakeTokenForTestsOnly1234"}); err == nil || called {
+			t.Fatal(name, "accepted a token")
+		}
 	}
 }
