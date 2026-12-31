@@ -48,7 +48,7 @@ Private access, its trusted proxies and VPN profiles can only be changed in a br
 
 Streams, terminals and SQL use dedicated tools. Binary uploads and human consent retain their separate workflows.
 Deployments use the existing reviewed plan flow. Deployment opt-in also enables cancellation, rollback and `restart_service` tools. No MCP tool sets a secret value; use `hakopod secret set` or the dashboard, so values never pass through an agent.
-Models have their own [plan and deploy tools](models.md#with-an-agent-over-mcp). Creating a model key returns its value, so it is a credential operation: `api_call` runs `createModelKey` only with write and credential opt-ins and an `agent:credentials` grant.
+Models have their own [plan and deploy tools](models.md#with-an-agent-over-mcp). Creating a model key returns its value, so it is a credential operation: `api_call` runs `createModelKey` only with write and credential opt-ins and an `agent:credentials` grant. No MCP tool saves a Hugging Face token, with any opt-in; use `hakopod model token set` or the dashboard.
 
 See [contract generation](agent-parity/contract-generation.md) for the generation process and drift checks.
 
