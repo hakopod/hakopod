@@ -2,21 +2,28 @@
 # K3s itself has just restarted. Nothing of a user may run before that. The rules always
 # allow the DNS service's port 53 and never its metrics port 9153. So they are in
 # force once 53 answers and 9153 does not; 53 shows that the service is there.
-# K3s's CoreDNS closes 9153 for a moment when it reloads, hence two rounds with a
-# pause between them. A blocked port never answers, so do not wait a full second.
+# When CoreDNS reloads it closes 9153 while 53 still answers, normally for
+# milliseconds but for seconds when a client holds a connection open. The rules
+# block the Kubernetes API as well, so two rounds with a pause between them are
+# enough if that is closed too. Where someone granted access to the API, 9153 must
+# stay closed for longer than such a reload instead.
+# A blocked port never answers, so do not wait a full second.
 dns=${1:-$(awk '$1=="nameserver" {print $2; exit}' /etc/resolv.conf)}
 : "${dns:?}"
 trap 'exit 143' TERM
 isolated=0 told=
-while [ "$isolated" -lt 2 ]; do
+while :; do
   timeout 0.4 nc -z -w 1 "$dns" 9153 2>/dev/null & metrics=$!
   timeout 0.4 nc -z -w 1 "$dns" 53 2>/dev/null & answers=$!
-  round=1
+  timeout 0.4 nc -z -w 1 "${KUBERNETES_SERVICE_HOST:-127.0.0.1}" "${KUBERNETES_SERVICE_PORT:-443}" 2>/dev/null & api=$!
+  round=1 needed=2
   if wait "$metrics" 2>/dev/null; then round=; fi
   wait "$answers" 2>/dev/null || round=
+  if wait "$api" 2>/dev/null || [ -z "${KUBERNETES_SERVICE_HOST:-}" ]; then needed=20; fi
   if [ -n "$round" ]; then
     isolated=$((isolated + 1))
-    [ "$isolated" -ge 2 ] || sleep 0.3
+    [ "$isolated" -lt "$needed" ] || break
+    sleep 0.3
     continue
   fi
   [ -n "$told" ] || echo "Waiting for cluster DNS and the network rules that isolate this pod."

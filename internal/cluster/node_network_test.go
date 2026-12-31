@@ -2,7 +2,7 @@ package cluster
 
 import (
 	"context"
-	"net"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -11,11 +11,16 @@ import (
 	"github.com/hakopod/hakopod/internal/spec"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
+	ktesting "k8s.io/client-go/testing"
 )
 
-func init() { interfaceAddresses = func() ([]net.Addr, error) { return nil, nil } }
+func init() { interfaceAddresses = func() ([]string, error) { return nil, nil } }
 
 // reaches answers for the policy's address rules only.
 func reaches(policy *networkingv1.NetworkPolicy, address string, protocol corev1.Protocol, port int32) bool {
@@ -112,13 +117,40 @@ func TestPublicAddresses(t *testing.T) {
 func TestNodeAddressesIncludeTheServersOwnInterfaces(t *testing.T) {
 	restore := interfaceAddresses
 	t.Cleanup(func() { interfaceAddresses = restore })
-	interfaceAddresses = func() ([]net.Addr, error) {
-		return []net.Addr{&net.IPNet{IP: net.ParseIP("10.0.0.4"), Mask: net.CIDRMask(24, 32)}, &net.IPNet{IP: net.ParseIP("198.51.100.7"), Mask: net.CIDRMask(24, 32)}}, nil
-	}
+	interfaceAddresses = func() ([]string, error) { return []string{"10.0.0.4", "198.51.100.7"}, nil }
 	node, _ := isolationObjects()
 	got, err := (&Client{kube: fake.NewClientset(node)}).publicNodeAddresses(t.Context())
 	if err != nil || !reflect.DeepEqual(got, []string{"198.51.100.7", "203.0.113.10"}) {
 		t.Fatal(err, got)
+	}
+	// Leaving them out would open the ports again until the next refresh.
+	interfaceAddresses = func() ([]string, error) { return nil, errors.New("not readable") }
+	if got, err := (&Client{kube: fake.NewClientset(node)}).publicNodeAddresses(t.Context()); err == nil {
+		t.Fatal("an unreadable interface list passed as", got)
+	}
+}
+
+func TestRoutedAddresses(t *testing.T) {
+	got := routedAddresses(`Main:
+  +-- 0.0.0.0/0 3 0 5
+     |-- 0.0.0.0
+        /0 universe UNICAST
+     |-- 198.51.100.0
+        /24 link UNICAST
+Local:
+  +-- 0.0.0.0/0 2 0 2
+     +-- 127.0.0.0/8 2 0 2
+        |-- 127.0.0.0
+           /8 host LOCAL
+        |-- 127.0.0.1
+           /32 host LOCAL
+     |-- 198.51.100.7
+        /32 host LOCAL
+     |-- 198.51.100.255
+        /32 link BROADCAST
+`)
+	if !reflect.DeepEqual(got, []string{"127.0.0.1", "198.51.100.7"}) {
+		t.Fatal(got)
 	}
 }
 
@@ -213,4 +245,155 @@ func TestWorkloadsWaitForIsolation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// reachesNode tells whether any of the application's policies in the cluster
+// opens the Kubernetes API on the node of isolationObjects.
+func reachesNode(t *testing.T, c *Client, target Target, name string) bool {
+	t.Helper()
+	policy, err := c.kube.NetworkingV1().NetworkPolicies(Namespace(target.ApplicationID)).Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reaches(policy, "203.0.113.10", corev1.ProtocolTCP, 443) {
+		t.Fatal("no external egress to test")
+	}
+	return reaches(policy, "203.0.113.10", corev1.ProtocolTCP, 6443)
+}
+
+// conflictOnce makes the first write of each kind collide with another writer.
+func conflictOnce(kube *fake.Clientset) map[string]int {
+	calls := map[string]int{}
+	for _, verb := range []string{"update", "delete"} {
+		kube.PrependReactor(verb, "networkpolicies", func(ktesting.Action) (bool, runtime.Object, error) {
+			calls[verb]++
+			if calls[verb] == 1 {
+				return true, nil, apierrors.NewConflict(schema.GroupResource{Resource: "networkpolicies"}, "policy", errors.New("changed"))
+			}
+			return false, nil, nil
+		})
+	}
+	return calls
+}
+
+func TestDeployAppliesIsolationAndSurvivesTheRefresh(t *testing.T) {
+	node, dns := isolationObjects()
+	node.Status.Conditions = []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}
+	node.Status.Allocatable = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("8"), corev1.ResourceMemory: resource.MustParse("16Gi")}
+	target := testTarget(t)
+	removed := servicePolicy(t, target, "web")
+	removed.Name, removed.UID, removed.Labels = "hakopod-service-gone", "gone", labelsFor(target, "gone")
+	kube := fake.NewClientset(node, dns, servicePolicy(t, target, "web"), removed)
+	calls := conflictOnce(kube)
+	c := &Client{kube: kube, options: Options{AppDomain: "apps.example.com", IngressClass: "haproxy", RolloutTimeout: time.Second}}
+	// Nothing runs the pods here, so the rollout itself does not finish.
+	_, _ = c.Deploy(t.Context(), target, nil)
+	if reachesNode(t, c, target, "hakopod-service-web") {
+		t.Fatal("the deployed policy opens the Kubernetes API of a node")
+	}
+	if _, err := kube.NetworkingV1().NetworkPolicies(removed.Namespace).Get(t.Context(), removed.Name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Fatal("the policy of a removed service stayed", err)
+	}
+	if calls["update"] < 2 || calls["delete"] != 2 {
+		t.Fatal(calls)
+	}
+	deployments, err := kube.AppsV1().Deployments(Namespace(target.ApplicationID)).List(t.Context(), metav1.ListOptions{})
+	if err != nil || len(deployments.Items) == 0 {
+		t.Fatal(err, "nothing deployed")
+	}
+	for _, d := range deployments.Items {
+		if pod := d.Spec.Template.Spec; len(pod.InitContainers) == 0 || pod.InitContainers[0].Name != isolationGateName {
+			t.Fatal(d.Name, "does not wait for isolation")
+		}
+	}
+}
+
+func TestInvocationsWaitForIsolation(t *testing.T) {
+	c, r, input := invocationTest(t)
+	node, dns := isolationObjects()
+	for _, object := range []runtime.Object{node, dns} {
+		if err := c.kube.(*fake.Clientset).Tracker().Add(object); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.StartInvocation(t.Context(), r, input, nil); err != nil {
+		t.Fatal(err)
+	}
+	job, err := c.kube.BatchV1().Jobs(Namespace(r.ApplicationID)).Get(t.Context(), invocationJobName(r.ID), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pod := job.Spec.Template.Spec; len(pod.InitContainers) == 0 || pod.InitContainers[0].Name != isolationGateName {
+		t.Fatalf("%+v", pod.InitContainers)
+	}
+}
+
+func TestExternalDatabaseRefreshKeepsNodesClosed(t *testing.T) {
+	node, _ := isolationObjects()
+	target, _, connection := externalPolicyFixture(t)
+	target.policy = nil
+	kube := fake.NewClientset(node, servicePolicy(t, target, "api"))
+	calls := conflictOnce(kube)
+	c := &Client{kube: kube}
+	c.SetDatabaseBindingResolver(func(context.Context, string, string, spec.Application) (map[string]map[string]DatabaseConnection, error) {
+		return map[string]map[string]DatabaseConnection{"api": {"DATABASE_URL": connection}}, nil
+	})
+	if err := c.RefreshExternalDatabaseEgress(t.Context(), target, nil, "api"); err != nil {
+		t.Fatal(err)
+	}
+	if reachesNode(t, c, target, "hakopod-service-api") || calls["update"] != 2 {
+		t.Fatal("the refreshed policy opens the Kubernetes API of a node, or was not retried", calls)
+	}
+}
+
+// Runners start only if their stored policies match, node addresses included.
+func TestActionsPoliciesFollowNodeAddresses(t *testing.T) {
+	give := func(t *testing.T, c *Client) {
+		t.Helper()
+		node, err := c.kube.CoreV1().Nodes().Get(t.Context(), "development-node", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		node.Status.Addresses = append(node.Status.Addresses, corev1.NodeAddress{Type: corev1.NodeExternalIP, Address: "203.0.113.10"})
+		if _, err := c.kube.CoreV1().Nodes().Update(t.Context(), node, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("gitlab", func(t *testing.T) {
+		target, service, registration, native := gitlabActionsDevelopmentFixture(t)
+		stored := target
+		stored.nodeAddresses = []string{"203.0.113.10"}
+		c, _ := gitlabActionsDevelopmentClient(t, stored)
+		give(t, c)
+		if err := c.SaveGitLabActionsConfig(t.Context(), target, "runner", gitlabActionsFixtureSlot, service, registration, native); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.StartGitLabActionsPod(t.Context(), target, "runner", gitlabActionsFixtureSlot, service, registration, native); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("bitbucket", func(t *testing.T) {
+		target, service, registration, native := bitbucketActionsDevelopmentFixture(t)
+		stored := target
+		stored.nodeAddresses = []string{"203.0.113.10"}
+		c, _ := gitlabActionsDevelopmentClient(t, stored)
+		give(t, c)
+		if err := c.SaveBitbucketActionsConfig(t.Context(), target, "runner", bitbucketActionsFixtureSlot, service, registration, native); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.StartBitbucketActionsPod(t.Context(), target, "runner", bitbucketActionsFixtureSlot, service, registration, native); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("gitlab slot", func(t *testing.T) {
+		c, target, native := managedActionsNetworkFixture(t)
+		native.ControlPlaneTrust = nil // with it, all of a node is closed already
+		give(t, c)
+		if err := c.RefreshGitLabActionsNetwork(t.Context(), target, "runner", gitlabActionsFixtureSlot, native); err != nil {
+			t.Fatal(err)
+		}
+		if reachesNode(t, c, target, "actions-"+gitlabActionsFixtureSlot) {
+			t.Fatal("the slot policy opens the Kubernetes API of a node")
+		}
+	})
 }

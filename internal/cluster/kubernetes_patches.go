@@ -339,6 +339,10 @@ func guardContainers(path string, generated, patched []corev1.Container, addedVo
 		if g.Name != p.Name {
 			return fmt.Errorf("%s: a patch cannot add, remove or reorder containers", path)
 		}
+		// Its environment or mounts could replace the commands it checks with.
+		if g.Name == isolationGateName && !reflect.DeepEqual(g, p) {
+			return fmt.Errorf("%s is set by Hakopod and cannot be changed", at)
+		}
 		if err := sameExcept(at, g, p, patchableContainerFields...); err != nil {
 			return err
 		}

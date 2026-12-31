@@ -13,14 +13,18 @@ import (
 )
 
 // The gate runs with a stand-in for nc that answers from a list, one line per
-// round: "dns" and "metrics" name the ports of the DNS service that answer.
+// round: "dns" and "metrics" name the ports of the DNS service that answer, and
+// "api" the Kubernetes API.
 func TestActionsIsolationGate(t *testing.T) {
 	for _, v := range []struct {
 		name, rounds string
 		wants        int // rounds until the pod may start
 	}{
 		{"isolated from the start", "dns\ndns", 2},
-		{"rules come late", "dns metrics\ndns metrics\ndns metrics\ndns\ndns", 5},
+		{"rules come late", "dns metrics api\ndns metrics api\ndns metrics api\ndns\ndns", 5},
+		{"a long DNS reload is not isolation", "dns metrics api\n" + strings.Repeat("dns api\n", 10) + "dns metrics api\ndns\ndns", 14},
+		{"rules come during a DNS reload", "dns api\ndns", 2},
+		{"access to the API was granted", strings.Repeat("dns api\n", 20), 20},
 		{"an unreachable DNS service is not isolation", "-\n-\n-\ndns metrics\ndns\ndns", 6},
 		{"one lost answer is not isolation", "dns metrics\ndns\ndns metrics\ndns\ndns", 5},
 	} {
@@ -29,35 +33,38 @@ func TestActionsIsolationGate(t *testing.T) {
 			for name, script := range map[string]string{
 				// Each target counts its own calls, so both read the same round.
 				"nc": `#!/bin/sh
-case "$*" in "-z -w 1 10.43.0.10 53") who=dns;; "-z -w 1 10.43.0.10 9153") who=metrics;; *) echo "$*" >> "$DIR/unexpected"; exit 1;; esac
+case "$*" in "-z -w 1 10.43.0.10 53") who=dns;; "-z -w 1 10.43.0.10 9153") who=metrics;; "-z -w 1 10.43.0.1 443") who=api;; *) echo "$*" >> "$DIR/unexpected"; exit 1;; esac
 echo x >> "$DIR/$who"
 sed -n "$(wc -l < "$DIR/$who" | tr -d ' ')p" "$DIR/rounds" | grep -qw "$who"
 `,
-				"awk": "#!/bin/sh\necho 10.43.0.10\n", "timeout": "#!/bin/sh\nshift\nexec \"$@\"\n", "sleep": "#!/bin/sh\necho x >> \"$DIR/pause\"\n",
+				"awk": "#!/bin/sh\necho 10.43.0.10\n", "timeout": "#!/bin/sh\nshift\nexec \"$@\"\n", "sleep": "#!/bin/sh\necho \"$1\" >> \"$DIR/pause\"\n",
 			} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := os.WriteFile(filepath.Join(dir, "rounds"), []byte(v.rounds+"\n"), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "rounds"), []byte(strings.TrimSpace(v.rounds)+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, "sh", "-ec", actionsIsolation+"echo started")
-			command.Env = []string{"DIR=" + dir, "PATH=" + dir + ":" + os.Getenv("PATH")}
+			command.Env = []string{"DIR=" + dir, "KUBERNETES_SERVICE_HOST=10.43.0.1", "KUBERNETES_SERVICE_PORT=443", "PATH=" + dir + ":" + os.Getenv("PATH")}
 			out, err := command.CombinedOutput()
 			if err != nil || !strings.HasSuffix(string(out), "started\n") {
 				t.Fatalf("%v %s", err, out)
 			}
-			if waited := v.wants > 2; strings.Count(string(out), "Waiting for cluster DNS and the network rules") != map[bool]int{true: 1}[waited] {
+			if waited := strings.Contains(v.rounds, "metrics") || strings.Contains(v.rounds, "-"); strings.Count(string(out), "Waiting for cluster DNS and the network rules") != map[bool]int{true: 1}[waited] {
 				t.Fatalf("%s", out)
 			}
 			// A pause lies between any two rounds, so one brief DNS reload cannot count twice.
-			for who, wants := range map[string]int{"dns": v.wants, "metrics": v.wants, "pause": v.wants - 1} {
+			for who, wants := range map[string]int{"dns": v.wants, "metrics": v.wants, "api": v.wants, "pause": v.wants - 1} {
 				if calls, _ := os.ReadFile(filepath.Join(dir, who)); strings.Count(string(calls), "\n") != wants {
 					t.Fatalf("%s happened %d times, not %d", who, strings.Count(string(calls), "\n"), wants)
 				}
+			}
+			if pauses, _ := os.ReadFile(filepath.Join(dir, "pause")); !strings.HasSuffix(string(pauses), "0.3\n") {
+				t.Fatalf("the last two rounds were not apart: %q", pauses)
 			}
 			if odd, err := os.ReadFile(filepath.Join(dir, "unexpected")); err == nil {
 				t.Fatalf("unexpected probe %s", odd)

@@ -16,6 +16,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/util/retry"
 )
 
 func externalDatabaseAddressAllowed(t Target, raw string) bool {
@@ -162,24 +163,28 @@ func (c *Client) RefreshExternalDatabaseEgress(ctx context.Context, t Target, em
 		if wanted.Name != "hakopod-service-"+name {
 			continue
 		}
-		current, err := api.Get(ctx, wanted.Name, metav1.GetOptions{})
-		if err != nil {
+		changed := false
+		if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+			current, err := api.Get(ctx, wanted.Name, metav1.GetOptions{})
+			if err != nil {
+				return err
+			}
+			if err = owned(current, t); err != nil {
+				return err
+			}
+			if changed = !reflect.DeepEqual(current.Spec, wanted.Spec); !changed {
+				return nil
+			}
+			if err = beforeStep(ctx, t); err != nil {
+				return err
+			}
+			current.Spec, current.Labels = wanted.Spec, wanted.Labels
+			_, err = api.Update(ctx, current, metav1.UpdateOptions{})
+			return err
+		}); err != nil {
 			return err
 		}
-		if err = owned(current, t); err != nil {
-			return err
-		}
-		if reflect.DeepEqual(current.Spec, wanted.Spec) {
-			return nil
-		}
-		if err = beforeStep(ctx, t); err != nil {
-			return err
-		}
-		current.Spec, current.Labels = wanted.Spec, wanted.Labels
-		if _, err = api.Update(ctx, current, metav1.UpdateOptions{}); err != nil {
-			return err
-		}
-		if emit != nil {
+		if changed && emit != nil {
 			emit(Event{Type: "policy", Message: "Egress destinations refreshed", Service: name})
 		}
 		return nil

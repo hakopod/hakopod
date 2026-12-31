@@ -2,11 +2,15 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/netip"
+	"os"
 	"reflect"
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -22,7 +26,41 @@ const isolationGateName = "wait-for-isolation"
 var externalEgressExceptions = []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"}
 
 // interfaceAddresses is replaced in tests, which must not depend on their machine.
-var interfaceAddresses = net.InterfaceAddrs
+var interfaceAddresses = func() ([]string, error) {
+	// The installed service may not open the netlink socket net.InterfaceAddrs
+	// needs, so read the kernel's own table where there is one.
+	table, err := os.ReadFile("/proc/net/fib_trie")
+	if err == nil {
+		return routedAddresses(string(table)), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	addresses, err := net.InterfaceAddrs()
+	var found []string
+	for _, address := range addresses {
+		if network, ok := address.(*net.IPNet); ok {
+			found = append(found, network.IP.String())
+		}
+	}
+	return found, err
+}
+
+// routedAddresses returns the machine's own addresses from /proc/net/fib_trie,
+// where each address stands on the line before its "/32 host LOCAL".
+func routedAddresses(table string) []string {
+	var found []string
+	address := ""
+	for line := range strings.Lines(table) {
+		line = strings.TrimSpace(line)
+		if leaf, ok := strings.CutPrefix(line, "|-- "); ok {
+			address = leaf
+		} else if line == "/32 host LOCAL" {
+			found = append(found, address)
+		}
+	}
+	return found
+}
 
 // resolveNodeNetwork reads what a workload's isolation depends on: the public
 // addresses of the nodes, and the cluster DNS service that tells whether a
@@ -77,13 +115,11 @@ func (c *Client) publicNodeAddresses(ctx context.Context) ([]string, error) {
 			}
 		}
 	}
-	local, _ := interfaceAddresses()
-	for _, address := range local {
-		if network, ok := address.(*net.IPNet); ok {
-			found = append(found, network.IP.String())
-		}
+	local, err := interfaceAddresses()
+	if err != nil {
+		return nil, fmt.Errorf("read the server's own addresses: %w", err)
 	}
-	return publicAddresses(found), nil
+	return publicAddresses(append(found, local...)), nil
 }
 
 func publicAddresses(found []string) []string {

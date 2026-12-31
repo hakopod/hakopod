@@ -241,7 +241,8 @@ conflicts and PDB/local-data blockers and preserve unrelated workloads.
 Every service, job and invocation pod starts with a small `wait-for-isolation` container.
 It uses `docker.io/library/busybox`, pinned by digest, which each node downloads once from
 Docker Hub. On a node without access to Docker Hub, configure a `docker.io` mirror that
-has this image in K3s's `registries.yaml`.
+has this image in K3s's `registries.yaml`. That first download counts towards a job's
+`timeout_seconds` and a serverless service's `startup_timeout_seconds`.
 
 ### Network rules after a restart
 
