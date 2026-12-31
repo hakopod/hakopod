@@ -103,8 +103,13 @@ func (s *Server) saveNotification(w http.ResponseWriter, r *http.Request) {
 			problem(w, 503, "notification_credentials_unavailable", "Saved destination cannot be decrypted.")
 			return
 		}
-		if in.Destination != "" {
-			secret.Destination = strings.TrimSpace(in.Destination)
+		if moved := strings.TrimSpace(in.Destination); moved != "" {
+			// A signature made with the saved secret vouches for one receiver.
+			if in.Kind == "webhook" && moved != secret.Destination && secret.SigningSecret != "" && in.SigningSecret == "" {
+				problem(w, 400, "invalid_notification", "Enter the webhook signing secret again when the destination URL changes.")
+				return
+			}
+			secret.Destination = moved
 		}
 		if in.SigningSecret != "" {
 			secret.SigningSecret = in.SigningSecret

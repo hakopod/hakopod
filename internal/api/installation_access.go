@@ -277,7 +277,7 @@ func (s *Server) putInstallationAccess(w http.ResponseWriter, r *http.Request) {
 		view.ClientIP = client.String()
 	}
 	metadata := map[string]any{"allow_cidrs": len(policy.AllowCIDRs), "client_ip_source": policy.ClientIPSource, "client_ip": view.ClientIP}
-	sealed, err := s.connectorSecrets(r.Context(), policy, body.ConnectorSecrets)
+	sealed, err := s.connectorSecrets(r.Context(), policy, body.ConnectorSecrets, body.ExpectedRevision)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -465,14 +465,40 @@ func OpenAccessSecrets(encryptionKey string, sealed []byte) (AccessSecrets, erro
 	return out, json.Unmarshal(plain, &out)
 }
 
+// dropMoved forgets a stored key when its connector points at
+// another server than the one it was saved for, so the key must be entered
+// again. An OpenVPN profile names its own server.
+func (current *AccessSecrets) dropMoved(saved, policy access.Policy) {
+	if saved.Tailscale == nil || policy.Tailscale == nil || saved.Tailscale.LoginServer != policy.Tailscale.LoginServer {
+		current.TailscaleAuthKey = ""
+	}
+	if saved.IPsec == nil || policy.IPsec == nil || saved.IPsec.RemoteAddress != policy.IPsec.RemoteAddress || saved.IPsec.RemoteID != policy.IPsec.RemoteID {
+		current.IPsecPSK = ""
+	}
+}
+
 // connectorSecrets merges new secrets over the stored ones, drops secrets for
 // connectors that are no longer configured, checks what each connector needs
 // and returns the sealed result.
-func (s *Server) connectorSecrets(ctx context.Context, policy access.Policy, in AccessSecrets) ([]byte, error) {
+func (s *Server) connectorSecrets(ctx context.Context, policy access.Policy, in AccessSecrets, expected int64) ([]byte, error) {
+	// Read the policy before the secrets: the revision check on save then
+	// proves that both belong together.
+	record, err := s.Store.AccessPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if record.Revision != expected {
+		return nil, store.ErrConflict
+	}
+	var saved access.Policy
+	if err = json.Unmarshal(record.Policy, &saved); err != nil {
+		return nil, err
+	}
 	current, err := s.openConnectorSecrets(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("%w: stored connector secrets could not be read; check the installation authentication key", store.ErrInput)
 	}
+	current.dropMoved(saved, policy)
 	for _, pair := range []struct{ next, old *string }{{&in.TailscaleAuthKey, &current.TailscaleAuthKey}, {&in.OpenVPNProfile, &current.OpenVPNProfile}, {&in.IPsecPSK, &current.IPsecPSK}} {
 		if *pair.next != "" {
 			*pair.old = *pair.next
@@ -481,7 +507,7 @@ func (s *Server) connectorSecrets(ctx context.Context, policy access.Policy, in 
 	if policy.Tailscale == nil {
 		current.TailscaleAuthKey = ""
 	} else if len(current.TailscaleAuthKey) < 16 || len(current.TailscaleAuthKey) > 512 || strings.ContainsAny(current.TailscaleAuthKey, " \n\t") {
-		return nil, fmt.Errorf("%w: Tailscale needs an auth key", store.ErrInput)
+		return nil, fmt.Errorf("%w: enter the Tailscale auth key; it is also needed again when the login server changes", store.ErrInput)
 	}
 	if policy.OpenVPN == nil {
 		current.OpenVPNProfile = ""
@@ -491,7 +517,7 @@ func (s *Server) connectorSecrets(ctx context.Context, policy access.Policy, in 
 	if policy.IPsec == nil {
 		current.IPsecPSK = ""
 	} else if len(current.IPsecPSK) < 20 || len(current.IPsecPSK) > 256 || strings.ContainsAny(current.IPsecPSK, "\"\n\r") {
-		return nil, fmt.Errorf("%w: IPsec needs a pre-shared key of 20 to 256 characters without quotes or line breaks", store.ErrInput)
+		return nil, fmt.Errorf("%w: IPsec needs a pre-shared key of 20 to 256 characters without quotes or line breaks, entered again when the remote address or ID changes", store.ErrInput)
 	}
 	if current == (AccessSecrets{}) {
 		return []byte{}, nil

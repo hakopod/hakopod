@@ -192,11 +192,18 @@ func (s *Server) putLoginProvider(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, store.ErrConflict)
 		return
 	}
-	p.Enabled, p.ClientID, p.IssuerURL = in.Enabled, strings.TrimSpace(in.ClientID), strings.TrimSpace(in.IssuerURL)
+	clientID, issuer := strings.TrimSpace(in.ClientID), strings.TrimSpace(in.IssuerURL)
+	moved := clientID != p.ClientID || issuer != p.IssuerURL
+	p.Enabled, p.ClientID, p.IssuerURL = in.Enabled, clientID, issuer
 	if in.ClearSecret {
 		p.ClientSecret = ""
 	} else if in.ClientSecret != "" {
 		p.ClientSecret = in.ClientSecret
+	} else if moved && p.ClientSecret != "" {
+		// A saved secret goes only to the issuer and client it was saved for. A
+		// different issuer could also assert any member's verified email.
+		authFailure(w, fmt.Errorf("%w: enter the client secret again, or clear it, when the client ID or issuer changes", store.ErrInput))
+		return
 	}
 	if err = validateLoginProvider(p); err != nil {
 		authFailure(w, err)
