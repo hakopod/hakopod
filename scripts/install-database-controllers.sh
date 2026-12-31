@@ -12,6 +12,15 @@
 # objects created by anything else are never adopted. Nothing here reads or
 # prints Secret contents, creates databases, or restarts K3s.
 set -euo pipefail
+unset BASH_ENV ENV CDPATH
+# Root must not run a program from the current directory: drop relative and empty PATH entries.
+clean_path='' rest=$PATH:
+while [ -n "$rest" ]; do
+  case "$rest" in /*) clean_path=${clean_path:+$clean_path:}${rest%%:*};; esac
+  rest=${rest#*:}
+done
+PATH=${clean_path:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+export PATH
 
 usage() {
   cat <<'EOF'
@@ -64,12 +73,12 @@ esac
 for tool in python3 curl tar flock; do
   command -v "$tool" >/dev/null || die "$tool is required"
 done
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die 'python3 3.8 or newer is required'
+python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die 'python3 3.8 or newer is required'
 
 etc=/etc/hakopod
 [ -f "$etc/installation.json" ] && [ -f "$etc/config.json" ] ||
   die "no Hakopod installer installation found in $etc. This script supports servers installed with https://hakopod.com/scripts/installer.sh; see https://hakopod.com/docs/managed-databases/#install-the-database-controllers"
-version=$(python3 - "$etc" <<'PY'
+version=$(python3 -I - "$etc" <<'PY'
 import json, re, sys
 etc = sys.argv[1]
 marker = json.load(open(etc + '/installation.json'))
@@ -90,7 +99,7 @@ else
   die 'K3s is not installed on this server (neither /opt/hakopod/tools/kubectl nor k3s was found)'
 fi
 export HAKOPOD_KUBE="$kube_json" HAKOPOD_ENGINES="$engines"
-kube() { python3 -c 'import json,os,sys; os.execvp(*(lambda k: (k[0], k + sys.argv[1:]))(json.loads(os.environ["HAKOPOD_KUBE"])))' "$@"; }
+kube() { python3 -I -c 'import json,os,sys; os.execvp(*(lambda k: (k[0], k + sys.argv[1:]))(json.loads(os.environ["HAKOPOD_KUBE"])))' "$@"; }
 kube get --raw /readyz >/dev/null 2>&1 || die 'the Kubernetes API is not reachable; check: systemctl status hakopod-k3s'
 
 printf 'Hakopod %s on Linux/%s. Controllers: %s\n' "$version" "$arch" "$engines"
@@ -110,7 +119,7 @@ echo "Downloading the Hakopod $version installer kit"
 fetch() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --max-time 300 "$1" -o "$2"; }
 fetch "$base/SHA256SUMS" "$work/SHA256SUMS"
 fetch "$base/$kit.tar.gz" "$work/$kit.tar.gz"
-python3 - "$work" "$kit.tar.gz" <<'PY'
+python3 -I - "$work" "$kit.tar.gz" <<'PY'
 import hashlib, re, sys
 work, name = sys.argv[1:]
 sums = {}
@@ -126,7 +135,7 @@ bundle="$work/$kit/deploy/database-controllers"
 [ -f "$bundle/manifest.json" ] && [ -f "$work/$kit/installer/database_controllers.py" ] ||
   die "the Hakopod $version kit has no database controller bundle; upgrade Hakopod first"
 export HAKOPOD_BUNDLE="$bundle" HAKOPOD_INSTALLER="$work/$kit/installer"
-python3 - <<'PY'
+python3 -I - <<'PY'
 import json, os, sys
 files = json.load(open(os.environ['HAKOPOD_BUNDLE'] + '/manifest.json')).get('files', {})
 missing = [e for e in os.environ['HAKOPOD_ENGINES'].split() if e + '.json' not in files]
@@ -138,7 +147,7 @@ PY
 # rendered to pass internal/cluster DatabaseControllerAvailable, and its rollout
 # and custom resource API must be available the way admission checks them.
 verify() {
-  python3 - <<'PY'
+  python3 -I - <<'PY'
 import json, os, subprocess, sys
 kube = json.loads(os.environ['HAKOPOD_KUBE'])
 APIS = {
@@ -207,13 +216,26 @@ if [ "$mode" = check ]; then
   exit
 fi
 
-mkdir -p /run/lock
-exec 9>/run/lock/hakopod-install.lock
-flock -n 9 || die 'another Hakopod installer or module is running; retry when it finishes'
+busy='another Hakopod installer or module is running; retry when it finishes'
+install -d -m 0700 /run/hakopod
+exec 9>/run/hakopod/install.lock
+flock -n 9 || die "$busy"
+if [ -d /opt/hakopod/maintenance ] && [ ! -f /opt/hakopod/maintenance/locks.py ]; then
+  # The maintenance helper of an earlier release only knows this path, where every user can create files.
+  legacy=/run/lock/hakopod-install.lock
+  mkdir -p /run/lock
+  (umask 077; set -C; : > "$legacy") 2>/dev/null || true
+  case "$(stat -c '%u %h %F' -- "$legacy" 2>/dev/null)" in
+    '0 1 regular file'|'0 1 regular empty file') ;;
+    *) die "$legacy does not belong to root. Check that no Hakopod operation is running, remove it, then retry" ;;
+  esac
+  exec 8<>"$legacy"
+  flock -n 8 || die "$busy"
+fi
 
 # Capacity: each controller not yet installed must fit on one eligible node,
 # counting requests the way the scheduler does.
-python3 - <<'PY'
+python3 -I - <<'PY'
 import json, os, re, subprocess, sys
 kube = json.loads(os.environ['HAKOPOD_KUBE'])
 def get(*args):
@@ -266,7 +288,7 @@ PY
 
 # Plan and apply with the kit's reviewed module -----------------------------
 plan="$work/plan.json"
-MODE=$mode PLAN=$plan KIT="$work/$kit" ETC=$etc python3 - <<'PY' || die 'controller installation stopped. Objects already applied stay in place; fix the cause above and re-run this command'
+MODE=$mode PLAN=$plan KIT="$work/$kit" ETC=$etc python3 -I - <<'PY' || die 'controller installation stopped. Objects already applied stay in place; fix the cause above and re-run this command'
 import json, os, sys
 sys.path.insert(0, os.environ['HAKOPOD_INSTALLER'])
 from pathlib import Path

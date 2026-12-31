@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Enable optional modules on an installer-owned self-hosted cluster."""
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -11,6 +10,7 @@ import tarfile
 import tempfile
 
 from database_controllers import ENGINES
+import locks
 
 KUBE = ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig', '--request-timeout=15s']
 
@@ -131,8 +131,7 @@ def main(module, workspace_profile=None, *, engines=None, plan_path=None, review
     os.umask(0o077)
     # This broader lock also covers the ordinary qualification probe, after
     # runtime installation hands off its separate local maintenance lock.
-    with open("/run/lock/hakopod-install.lock","a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with locks.acquire():
         options = {key: value for key, value in {'engines': engines, 'plan_path': plan_path, 'review_path': review_path, 'runtime_class_only': runtime_class_only or None, 'adopt_node': adopt_node, 'ports': ports}.items() if value is not None}
         return apply_module(module, workspace_profile, **options)
 

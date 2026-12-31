@@ -5,7 +5,6 @@ runtime, application specifications, controller configuration or admission.
 """
 import argparse
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +18,7 @@ import urllib.request
 
 from actions_runtime import VERSION, DIGESTS, unpack_runtime, atomic_write
 from database_controllers import read, fingerprint, write_plan
+import locks
 
 BASE=Path('/opt/hakopod/clickhouse-runtime')
 TEMPLATE=Path('/var/lib/hakopod/k3s/agent/etc/containerd/config-v3.toml.tmpl')
@@ -125,7 +125,6 @@ if __name__=='__main__':
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--plan',type=Path);mode.add_argument('--apply-reviewed-plan',type=Path)
     args=parser.parse_args()
-    with open('/run/lock/hakopod-install.lock','a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    with locks.acquire():
         if args.plan:write_plan(args.plan,plan())
         else:apply(json.loads(args.apply_reviewed_plan.read_text()))

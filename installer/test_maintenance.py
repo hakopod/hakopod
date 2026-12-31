@@ -81,7 +81,7 @@ class MaintenanceTests(unittest.TestCase):
     def test_cleanup_releases_lock_when_lock_file_open_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root,body=self.cleanup_fixture(tmp)
-            with patch.object(m,'INSTALL_LOCK',Path(tmp)/'missing'/'lock'),self.assertRaises(FileNotFoundError):m.cleanup_execute(body)
+            with patch.object(m,'INSTALL_LOCK',Path(tmp)/'missing'/'directory'/'lock'),self.assertRaises(FileNotFoundError):m.cleanup_execute(body)
             self.assertFalse(m.LOCK.locked())
 
     def test_versions_channels_and_order(self):

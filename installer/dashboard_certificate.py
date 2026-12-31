@@ -2,7 +2,6 @@
 """Copy only the installation-owned dashboard TLS Secret; never log its data."""
 import argparse
 import base64
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -15,11 +14,11 @@ import threading
 from urllib.parse import urlsplit
 
 import host
+import locks
 
 ROOT = Path('/etc/hakopod/dashboard-tls')
 CONFIG = Path('/etc/hakopod/config.json')
 MARKER = Path('/etc/hakopod/installation.json')
-LOCK = Path('/run/lock/hakopod-install.lock')
 
 
 def run(command):
@@ -168,9 +167,8 @@ if __name__ == '__main__':
         if args.initial:
             refresh(initial=True)
         else:
-            with LOCK.open('a') as lock:
-                try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError: raise SystemExit('Installation maintenance is active; certificate refresh deferred.')
-                refresh()
+            try: lock = locks.acquire()
+            except BlockingIOError: raise SystemExit('Installation maintenance is active; certificate refresh deferred.')
+            with lock: refresh()
     except (ValueError, OSError, subprocess.SubprocessError):
         raise SystemExit('Dashboard certificate refresh failed; the previous certificate was retained when available. Check cert-manager, dashboard DNS, port 80 and the dashboard service, then retry.')

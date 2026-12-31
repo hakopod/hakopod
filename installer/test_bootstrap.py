@@ -170,7 +170,7 @@ sys.exit(int(os.environ.get('FIXTURE_CHECK', 0)) if '--check' in sys.argv else 0
             for path in sorted(assets.iterdir())))
         (assets / 'releases.json').write_text(json.dumps([self.release(version)]))
         # Redirect the real bootstrap's network only inside its test subprocess.
-        hook = directory / 'sitecustomize.py'
+        hook = directory / 'hook.py'
         hook.write_text('''import io, os, platform, time, urllib.request
 from pathlib import Path
 platform.system = lambda: 'Linux'
@@ -189,8 +189,14 @@ urllib.request.build_opener = lambda *args: Opener()
         # Ensure the script chooses this interpreter even on machines with several Pythons.
         bin_dir = directory / 'bin'; bin_dir.mkdir()
         (directory / 'tmp').mkdir()
-        (bin_dir / 'python3').symlink_to(sys.executable)
-        env = dict(os.environ, PYTHONPATH=str(directory), TMPDIR=str(directory / 'tmp'), FIXTURE_ASSETS=str(assets), FIXTURE_ARCH='x86_64' if arch == 'amd64' else 'aarch64',
+        # The bootstrap ignores PYTHON* variables, so this stand-in loads the hook before it.
+        stand_in = bin_dir / 'python3'
+        stand_in.write_text(f'''#!/bin/sh
+if [ "$1 $2" = '-I -' ]; then shift 2; exec '{sys.executable}' -I -c 'import sys; exec(open("{hook}").read()); exec(compile(sys.stdin.read(), "bootstrap", "exec"))' "$@"; fi
+exec '{sys.executable}' "$@"
+''')
+        stand_in.chmod(0o755)
+        env = dict(os.environ, TMPDIR=str(directory / 'tmp'), FIXTURE_ASSETS=str(assets), FIXTURE_ARCH='x86_64' if arch == 'amd64' else 'aarch64',
                    BOOTSTRAP=str(SCRIPT), PATH=str(bin_dir) + os.pathsep + os.environ['PATH'])
         return assets, env
 
@@ -383,3 +389,49 @@ urllib.request.build_opener = lambda *args: Opener()
 
 if __name__ == '__main__':
     unittest.main()
+class IsolationTest(unittest.TestCase):
+    """Root scripts must not load or run anything from the current directory or PYTHON* variables."""
+    SCRIPTS = ('scripts/installer.sh', 'scripts/install.sh', 'scripts/install-database-controllers.sh')
+
+    def run_planted(self, *command, path_prefix='', python=True):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            marker = directory / 'planted-code-ran'
+            for name in ('json', 'argparse', 'pathlib', 'sys', 'base64', 'sitecustomize', 'usercustomize'):
+                (directory / (name + '.py')).write_text(f'open({str(marker)!r}, "a").write({name!r} + " ")\n')
+            for name in ('python3', 'uname', 'dirname', 'curl', 'id'):
+                (directory / name).write_text(f'#!/bin/sh\nprintf "%s " {name} >> "{marker}"\n')
+                (directory / name).chmod(0o755)
+            env = dict(os.environ, PATH=path_prefix + os.environ['PATH'], PYTHONDONTWRITEBYTECODE='1')
+            if python: env['PYTHONPATH'] = str(directory)
+            result = subprocess.run(command, cwd=directory, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                    start_new_session=True, timeout=30)
+            return result, marker.read_text() if marker.exists() else ''
+
+    def test_planted_modules_and_programs_are_never_used(self):
+        config = ROOT / 'installer/example.json'
+        for command, expected in (
+                (('sh', str(ROOT / self.SCRIPTS[0]), '--yes'), 'Hakopod installer:'),
+                (('bash', str(ROOT / self.SCRIPTS[1]), '--artifact-dir', '.', '--config', str(config), '--dry-run', '--version', 'other'), 'version does not match'),
+                (('bash', str(ROOT / self.SCRIPTS[1]), '--artifact-dir', '.', '--config', str(config), '--dry-run'), 'Installer:')):
+            for prefix in ('', ':', '.:', '::./:'):
+                with self.subTest(command=command[1:], prefix=prefix):
+                    result, planted = self.run_planted(*command, path_prefix=prefix)
+                    self.assertEqual(planted, '')
+                    self.assertIn(expected, result.stderr)
+
+    def test_the_planted_files_would_run_without_isolation(self):
+        self.assertIn('json', self.run_planted(sys.executable, '-c', 'import json')[1])
+        self.assertIn('uname', self.run_planted('sh', '-c', 'uname', path_prefix=':')[1])
+
+    def test_every_python_call_of_the_root_scripts_is_isolated(self):
+        import re
+        for name in self.SCRIPTS:
+            calls = [line.strip() for line in (ROOT / name).read_text().splitlines()
+                     if re.search(r"(?:^|[ $('\"])python3['\"]?(?:,)? ['\"$/-]", line) and 'sudo python3' not in line and 'command -v' not in line]
+            self.assertGreater(len(calls), 3)
+            for line in calls:
+                with self.subTest(script=name, line=line):
+                    self.assertRegex(line, r"python3 -I (-|-c) |python3 -E -s |'python3', '-E', '-s'")
+
+

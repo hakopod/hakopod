@@ -3,6 +3,15 @@
 set -eu
 set +x
 umask 077
+unset BASH_ENV ENV CDPATH
+# Root must not run a program from the current directory: drop relative and empty PATH entries.
+clean_path='' rest=$PATH:
+while [ -n "$rest" ]; do
+  case "$rest" in /*) clean_path=${clean_path:+$clean_path:}${rest%%:*};; esac
+  rest=${rest#*:}
+done
+PATH=${clean_path:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+export PATH
 
 hakopod_prerequisites() {
   bootstrap_dry_run=false
@@ -91,7 +100,8 @@ hakopod_bootstrap() {
   bootstrap_status=0
   hakopod_prerequisites "$@" || bootstrap_status=$?
   case "$bootstrap_status" in 0) ;; 2) return 0;; *) return "$bootstrap_status";; esac
-  python3 - "$@" <<'HAKOPOD_BOOTSTRAP_PY'
+  # -I ignores PYTHON* variables and never imports from the current directory.
+  python3 -I - "$@" <<'HAKOPOD_BOOTSTRAP_PY'
 import argparse
 import gzip
 import hashlib
@@ -352,7 +362,7 @@ def main(argv=None):
             download(base + kit_name, directory / kit_name, 16 * MIB, hashes[kit_name])
             extract_kit(directory / (kit + '.tar.gz'), directory / 'kit', kit)
             helper = directory / 'kit' / kit / 'installer/web.py'
-            setup_page = ['python3', str(helper), '--artifact-dir', str(directory), '--arch', arch,
+            setup_page = ['python3', '-E', '-s', str(helper), '--artifact-dir', str(directory), '--arch', arch,
                           '--version', selected, '--web-port', str(args.web_port)]
             if web and not helper.is_file():
                 if unfinished:
@@ -376,7 +386,7 @@ def main(argv=None):
                 download(base + 'upgrade.json', directory / 'upgrade.json', 65536, hashes['upgrade.json'])
                 # Older verified kits perform the same validation during --upgrade.
                 if "'--check-upgrade'" in helper.read_text():
-                    checked = subprocess.run(['python3', str(helper), '--check-upgrade', selected,
+                    checked = subprocess.run(['python3', '-E', '-s', str(helper), '--check-upgrade', selected,
                                               '--manifest', str(directory / 'upgrade.json')], check=False)
                     if checked.returncode:
                         return checked.returncode
@@ -389,7 +399,7 @@ def main(argv=None):
                     print('Upgrade to ' + selected + ': stop API/dashboard, back up PostgreSQL/configuration, then restart. Applications keep running. Type upgrade ' + selected + ' to continue:', flush=True)
                     if terminal.readline().strip() != 'upgrade ' + selected:
                         raise ValueError('Upgrade cancelled')
-                return subprocess.run(['python3', str(helper), '--upgrade', selected], check=False).returncode
+                return subprocess.run(['python3', '-E', '-s', str(helper), '--upgrade', selected], check=False).returncode
             # Upgrade helpers fetch and verify these themselves after preflight.
             # Fresh installs still receive the complete verified artifact set.
             for name in ('hakopod_' + selected + '_linux_' + arch + '.tar.gz',
