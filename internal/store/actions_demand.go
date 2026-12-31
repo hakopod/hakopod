@@ -25,12 +25,15 @@ type ActionsJobEvent struct {
 // connection can only wake pools in its own project and environment.
 func (s *Store) RecordActionsJobEvent(ctx context.Context, e ActionsJobEvent) error {
 	owner, _, _ := strings.Cut(e.Repository, "/")
-	rows, err := s.Pool.Query(ctx, `SELECT application_id,service,config FROM actions_pools
+	// The limit counts per project, so the pools of one project cannot push out
+	// those of another that waits for the same repository.
+	rows, err := s.Pool.Query(ctx, `SELECT application_id,service,config FROM (SELECT application_id,service,config,
+ row_number() OVER (PARTITION BY project,environment ORDER BY application_id,service) AS place FROM actions_pools
  WHERE NOT removed AND COALESCE(config->'actions'->>'provider','') IN ('','github')
  AND COALESCE((config->'actions'->>'idle_seconds')::bigint,0)>0
  AND (lower(config->'actions'->>'repository')=lower($1) OR lower(config->'actions'->>'organization')=lower($2))
  AND ($3='' OR (project=$3 AND environment=$4))
- ORDER BY application_id,service LIMIT 50`, e.Repository, owner, e.Project, e.Environment)
+ ) pools WHERE place<=50 ORDER BY place,application_id,service`, e.Repository, owner, e.Project, e.Environment)
 	if err != nil {
 		return err
 	}
