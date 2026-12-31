@@ -1,7 +1,7 @@
 {
   "contract_sha256": "f3ec3bd9d3e23b414231065a7e5a99f3e56f24ee044da0a7e30d9b2d33e16cc1",
   "contract_operation_count": 463,
-  "literal_dashboard_call_count": 496,
+  "literal_dashboard_call_count": 500,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -2484,7 +2484,9 @@
       "operation": "deleteHuggingFaceToken",
       "method": "DELETE",
       "path": "/models/hugging-face/token",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/model-hugging-face.tsx:471"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -2998,7 +3000,7 @@
       "method": "POST",
       "path": "/models",
       "dashboard_calls": [
-        "web/src/components/model-deploy.tsx:102"
+        "web/src/components/model-deploy.tsx:156"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3024,7 +3026,7 @@
       "method": "POST",
       "path": "/models/{id}/deploy",
       "dashboard_calls": [
-        "web/src/components/model-change.tsx:88"
+        "web/src/components/model-change.tsx:89"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4611,7 +4613,9 @@
       "operation": "getHuggingFaceModel",
       "method": "GET",
       "path": "/models/hugging-face",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/lib/models.ts:120"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -4633,7 +4637,9 @@
       "operation": "getHuggingFaceToken",
       "method": "GET",
       "path": "/models/hugging-face/token",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/lib/models.ts:138"
+      ],
       "current_interface": "generic scoped invocation",
       "policy": {
         "boundary": "project",
@@ -5158,7 +5164,7 @@
       "method": "GET",
       "path": "/models/{id}",
       "dashboard_calls": [
-        "web/src/lib/models.ts:66"
+        "web/src/lib/models.ts:70"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5184,7 +5190,7 @@
       "method": "GET",
       "path": "/model-gateway",
       "dashboard_calls": [
-        "web/src/lib/models.ts:93"
+        "web/src/lib/models.ts:97"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7033,7 +7039,7 @@
       "method": "GET",
       "path": "/models/catalog",
       "dashboard_calls": [
-        "web/src/lib/models.ts:46"
+        "web/src/lib/models.ts:50"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7057,7 +7063,7 @@
       "method": "GET",
       "path": "/models/{id}/connections",
       "dashboard_calls": [
-        "web/src/lib/models.ts:77"
+        "web/src/lib/models.ts:81"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7083,7 +7089,7 @@
       "method": "GET",
       "path": "/models/{id}/keys",
       "dashboard_calls": [
-        "web/src/lib/models.ts:86"
+        "web/src/lib/models.ts:90"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7109,7 +7115,7 @@
       "method": "GET",
       "path": "/models",
       "dashboard_calls": [
-        "web/src/lib/models.ts:56"
+        "web/src/lib/models.ts:60"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7186,7 +7192,7 @@
       "dashboard_calls": [
         "web/src/components/service-execution-fields.tsx:76",
         "web/src/components/managed-actions-form.tsx:224",
-        "web/src/components/model-deploy.tsx:130",
+        "web/src/components/model-deploy.tsx:184",
         "web/src/routes/applications.$applicationId.services.new.tsx:39"
       ],
       "current_interface": "generic scoped invocation",
@@ -8219,7 +8225,7 @@
       "method": "POST",
       "path": "/models/plan",
       "dashboard_calls": [
-        "web/src/components/model-deploy.tsx:99"
+        "web/src/components/model-deploy.tsx:153"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8245,7 +8251,7 @@
       "method": "POST",
       "path": "/models/{id}/plan",
       "dashboard_calls": [
-        "web/src/components/model-change.tsx:81"
+        "web/src/components/model-change.tsx:82"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -9866,7 +9872,7 @@
       "method": "POST",
       "path": "/models/{id}/retry",
       "dashboard_calls": [
-        "web/src/components/model-detail.tsx:302"
+        "web/src/components/model-detail.tsx:311"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -10626,7 +10632,9 @@
       "operation": "saveHuggingFaceToken",
       "method": "PUT",
       "path": "/models/hugging-face/token",
-      "dashboard_calls": [],
+      "dashboard_calls": [
+        "web/src/components/model-hugging-face.tsx:406"
+      ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
         "boundary": "project",

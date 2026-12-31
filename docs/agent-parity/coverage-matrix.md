@@ -1,6 +1,6 @@
 # Interface coverage inventory
 
-Contract operations: 463. Literal dashboard calls: 496.
+Contract operations: 463. Literal dashboard calls: 500.
 
 This is source coverage. It is not runtime verification. Dynamic and alternate transports require manual review.
 
@@ -98,7 +98,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | deleteEmptyProject | DELETE /projects/{id} | separate installation invocation | web/src/components/delete-resource.tsx:75 |
 | deleteExternalDatabase | DELETE /external-databases/{id} | generic scoped invocation | web/src/routes/databases.external.$externalDatabaseId.tsx:164 |
 | deleteGitConnection | DELETE /git/connections/{id} | generic scoped invocation | web/src/components/git-connections.tsx:802 |
-| deleteHuggingFaceToken | DELETE /models/hugging-face/token | generic scoped invocation | No literal typed call |
+| deleteHuggingFaceToken | DELETE /models/hugging-face/token | generic scoped invocation | web/src/components/model-hugging-face.tsx:471 |
 | deleteManagedDatabase | DELETE /databases/{id} | generic scoped invocation | web/src/components/database-workspace.tsx:495 |
 | deleteModel | DELETE /models/{id} | generic scoped invocation | web/src/components/model-delete.tsx:59 |
 | deleteModelKey | DELETE /models/{id}/keys/{key_id} | generic scoped invocation | web/src/components/model-keys.tsx:305 |
@@ -117,8 +117,8 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | deleteWorkloadSecret | DELETE /secrets/{name} | generic scoped invocation | web/src/components/application-secrets.tsx:179 |
 | denyAgentApproval | POST /agent-approvals/{id}/deny | human or protocol prerequisite | No literal typed call |
 | deployApplicationDraft | POST /applications/{id}/draft/deploy | generic scoped invocation | web/src/components/draft-review.tsx:68 |
-| deployModel | POST /models | generic scoped invocation | web/src/components/model-deploy.tsx:102 |
-| deployModelChange | POST /models/{id}/deploy | generic scoped invocation | web/src/components/model-change.tsx:88 |
+| deployModel | POST /models | generic scoped invocation | web/src/components/model-deploy.tsx:156 |
+| deployModelChange | POST /models/{id}/deploy | generic scoped invocation | web/src/components/model-change.tsx:89 |
 | deployModelGateway | POST /model-gateway/deploy | separate installation invocation | web/src/components/model-gateway.tsx:88 |
 | deploySource | POST /applications/{id}/source/deploy | dedicated workflow | web/src/components/application-source.tsx:232 |
 | deploySourceBuild | POST /builds/{id}/runs/{run}/deploy | dedicated workflow | web/src/components/build-run.tsx:446 |
@@ -181,8 +181,8 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getGitConnection | GET /git/connections/{id} | generic scoped invocation | web/src/components/git-connections.tsx:154 |
 | getGitProviderSetup | GET /git/setup | generic scoped invocation | web/src/lib/git-connections.ts:72 |
 | getHostAccess | GET /host-access | separate installation invocation | web/src/routes/settings.host-access.tsx:28<br>web/src/routes/infrastructure.nodes.$node.terminal.tsx:14 |
-| getHuggingFaceModel | GET /models/hugging-face | generic scoped invocation | No literal typed call |
-| getHuggingFaceToken | GET /models/hugging-face/token | generic scoped invocation | No literal typed call |
+| getHuggingFaceModel | GET /models/hugging-face | generic scoped invocation | web/src/lib/models.ts:120 |
+| getHuggingFaceToken | GET /models/hugging-face/token | generic scoped invocation | web/src/lib/models.ts:138 |
 | getIdempotentDeployment | GET /idempotency/{key} | dedicated workflow | No literal typed call |
 | getIdentity | GET /me | separate installation invocation | web/src/components/shell.tsx:69 |
 | getInstallationAccess | GET /installation/access | separate installation invocation | web/src/lib/access-policy.ts:20 |
@@ -203,8 +203,8 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getManagedPlatformOperation | GET /managed-platform-operations/{id} | generic scoped invocation | No literal typed call |
 | getManagedPlatformPublicTrust | GET /managed-platforms/{id}/trust | generic scoped invocation | web/src/components/platform-security.tsx:31 |
 | getManagedPlatformRecoveryOperation | GET /managed-platform-recovery-operations/{id} | generic scoped invocation | No literal typed call |
-| getModel | GET /models/{id} | generic scoped invocation | web/src/lib/models.ts:66 |
-| getModelGateway | GET /model-gateway | generic scoped invocation | web/src/lib/models.ts:93 |
+| getModel | GET /models/{id} | generic scoped invocation | web/src/lib/models.ts:70 |
+| getModelGateway | GET /model-gateway | generic scoped invocation | web/src/lib/models.ts:97 |
 | getOnboarding | GET /auth/onboarding | human or protocol prerequisite | web/src/routes/login.onboarding.tsx:16 |
 | getOrganizationSecurity | GET /organization/security | separate installation invocation | web/src/components/pro-access.tsx:286 |
 | getPlatformMigration | GET /migrations/{id} | generic scoped invocation | web/src/routes/applications.migrate.tsx:404 |
@@ -277,13 +277,13 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | listManagedPlatformRecoveryOperations | GET /managed-platforms/{id}/recovery-operations | generic scoped invocation | web/src/lib/managed-platforms.ts:84 |
 | listManagedPlatforms | GET /managed-platforms | generic scoped invocation | web/src/lib/managed-platforms.ts:32 |
 | listMigrationSourceProjects | POST /migrations/projects | human or protocol prerequisite | web/src/routes/applications.migrate.tsx:141 |
-| listModelCatalog | GET /models/catalog | generic scoped invocation | web/src/lib/models.ts:46 |
-| listModelConnections | GET /models/{id}/connections | generic scoped invocation | web/src/lib/models.ts:77 |
-| listModelKeys | GET /models/{id}/keys | generic scoped invocation | web/src/lib/models.ts:86 |
-| listModels | GET /models | generic scoped invocation | web/src/lib/models.ts:56 |
+| listModelCatalog | GET /models/catalog | generic scoped invocation | web/src/lib/models.ts:50 |
+| listModelConnections | GET /models/{id}/connections | generic scoped invocation | web/src/lib/models.ts:81 |
+| listModelKeys | GET /models/{id}/keys | generic scoped invocation | web/src/lib/models.ts:90 |
+| listModels | GET /models | generic scoped invocation | web/src/lib/models.ts:60 |
 | listNodeEnrollments | GET /nodes/enrollments | separate installation invocation | web/src/components/node-controls.tsx:216 |
 | listNodes | GET /nodes | separate installation invocation | web/src/components/node-controls.tsx:142<br>web/src/routes/infrastructure.tsx:224 |
-| listPlacementNodes | GET /placement/nodes | generic scoped invocation | web/src/components/service-execution-fields.tsx:76<br>web/src/components/managed-actions-form.tsx:224<br>web/src/components/model-deploy.tsx:130<br>web/src/routes/applications.$applicationId.services.new.tsx:39 |
+| listPlacementNodes | GET /placement/nodes | generic scoped invocation | web/src/components/service-execution-fields.tsx:76<br>web/src/components/managed-actions-form.tsx:224<br>web/src/components/model-deploy.tsx:184<br>web/src/routes/applications.$applicationId.services.new.tsx:39 |
 | listPlatformMigrations | GET /migrations | generic scoped invocation | web/src/routes/applications.migrate.tsx:360 |
 | listPrivateEgressBindings | GET /admin/private-egress-bindings | separate installation invocation | web/src/components/private-destinations.tsx:44 |
 | listProjectGitConnections | GET /git/project-connections | generic scoped invocation | web/src/lib/git-connections.ts:54 |
@@ -322,8 +322,8 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | planBackupRestore | POST /backup-artifacts/{id}/restore-plan | generic scoped invocation | web/src/routes/backups.artifacts.$artifactId.restore.tsx:362 |
 | planDatabaseCapacity | POST /database-capacity-plan | generic scoped invocation | web/src/components/database-form.tsx:124<br>web/src/components/database-create.tsx:123 |
 | planDeployment | POST /plan | dedicated workflow | web/src/components/backend-certificate-form.tsx:96<br>web/src/components/delete-service-dialog.tsx:57<br>web/src/components/service-environment-form.tsx:113<br>web/src/components/deploy-dialog.tsx:331<br>web/src/components/deploy-dialog.tsx:380<br>web/src/components/virtual-network-connect.tsx:151<br>web/src/components/managed-actions-form.tsx:513<br>web/src/routes/applications.$applicationId.domains.tsx:154 |
-| planModel | POST /models/plan | generic scoped invocation | web/src/components/model-deploy.tsx:99 |
-| planModelChange | POST /models/{id}/plan | generic scoped invocation | web/src/components/model-change.tsx:81 |
+| planModel | POST /models/plan | generic scoped invocation | web/src/components/model-deploy.tsx:153 |
+| planModelChange | POST /models/{id}/plan | generic scoped invocation | web/src/components/model-change.tsx:82 |
 | planModelConnection | POST /models/{id}/connection-plan | generic scoped invocation | web/src/components/model-connect.tsx:146 |
 | planModelGateway | POST /model-gateway/plan | separate installation invocation | web/src/components/model-gateway.tsx:85 |
 | planServiceMove | POST /applications/{id}/services/{service}/move-plan | generic scoped invocation | web/src/components/move-service-dialog.tsx:72 |
@@ -383,7 +383,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | resumeGitHubAppSetup | POST /git/connections/{id}/github/setup | human or protocol prerequisite | web/src/components/git-app-setup.tsx:102 |
 | resumeService | POST /applications/{id}/services/{service}/resume | generic scoped invocation | No literal typed call |
 | retryManagedDatabaseResize | POST /databases/{id}/resize-retry | generic scoped invocation | web/src/routes/databases.$databaseId.resize-retry.tsx:72 |
-| retryModel | POST /models/{id}/retry | generic scoped invocation | web/src/components/model-detail.tsx:302 |
+| retryModel | POST /models/{id}/retry | generic scoped invocation | web/src/components/model-detail.tsx:311 |
 | retryOracleDatabaseSwitchover | POST /databases/{id}/switchover-retry | generic scoped invocation | web/src/routes/databases.$databaseId.switchover.tsx:80 |
 | retryServiceVolumeCleanup | POST /deployments/{id}/volume-cleanup | generic scoped invocation | web/src/routes/deployments.$deploymentId.tsx:308 |
 | revealDatabaseCredentials | POST /databases/{id}/credentials | generic scoped invocation | web/src/routes/databases.$databaseId.tsx:437 |
@@ -412,7 +412,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | rotateSiteCheckURL | POST /site-checks/{id}/check-in-url | generic scoped invocation | web/src/components/site-check-detail.tsx:324 |
 | runSourceBuild | POST /builds/{id}/run | generic scoped invocation | web/src/routes/builds.$buildId.tsx:642 |
 | saveAgentPolicyDraft | PUT /agent-policies/{id}/draft | human or protocol prerequisite | web/src/lib/agent-policies.ts:92 |
-| saveHuggingFaceToken | PUT /models/hugging-face/token | human or protocol prerequisite | No literal typed call |
+| saveHuggingFaceToken | PUT /models/hugging-face/token | human or protocol prerequisite | web/src/components/model-hugging-face.tsx:406 |
 | scaleService | POST /applications/{id}/services/{service}/scale | generic scoped invocation | No literal typed call |
 | setAppearance | PATCH /settings/appearance | separate installation invocation | No literal typed call |
 | setPlatformMigrationVariables | PUT /migrations/{id}/variables | human or protocol prerequisite | web/src/routes/applications.migrate.tsx:469 |
