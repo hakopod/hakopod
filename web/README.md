@@ -262,16 +262,16 @@ primitive and Hatch styling while retaining empty values, disabled options, and 
 Keep numeric state conversions at the call site. Do not introduce native selects or another
 selection component.
 
-## Upstream decisions (checked 2026-09-12)
+## Upstream decisions (checked 2026-09-12, versions updated 2026-12-31)
 
 - [TanStack Start build-from-scratch](https://tanstack.com/start/latest/docs/framework/react/build-from-scratch),
   [server routes](https://tanstack.com/start/latest/docs/framework/react/guide/server-routes),
   and [hosting](https://tanstack.com/start/latest/docs/framework/react/guide/hosting)
-  were checked against current upstream sources. Start 1.168.52 and its matching
-  Router 1.170.35 require a modern Node/Vite toolchain. Current Vite 8.3.0 and
+  were checked against current upstream sources. Start 1.168.61 and its matching
+  Router 1.170.42 require a modern Node/Vite toolchain. Current Vite 8.3.8 and
   React plugin 6.1.1 build successfully on Node 22.13.1. TypeScript is pinned to
   5.9.3 because openapi-typescript 7.13.0 declares a TypeScript 5 peer requirement.
-- Current Start supports a fetch-style server entry. A small srvx 1.0.4 adapter
+- Current Start supports a fetch-style server entry. A small srvx 1.0.11 adapter
   serves that entry and static assets, avoiding an additional deployment framework.
   The current Nitro distribution was a beta; it was unnecessary for this Node
   target. The package lock pins all resolved dependencies.

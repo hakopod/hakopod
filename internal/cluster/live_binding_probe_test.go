@@ -77,7 +77,7 @@ func TestLiveApplicationBindingConnection(t *testing.T) {
 	client := spec.Service{Image: pythonImage, Command: []string{"python", "-B", "-c", "import time; time.sleep(1200)"}, Bindings: bindings, RunAsUser: 12345, RunAsGroup: 23456, FSGroup: 23456, ReadOnlyRootFilesystem: true, Size: "small"}
 	app, err := spec.Normalize(spec.Application{Name: "binding-probe-development-fixture", Services: map[string]spec.Service{
 		"client": client,
-		"postgres": {Image: "docker.io/library/postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73", Port: 5432, Size: "medium", RunAsUser: 70, RunAsGroup: 70, FSGroup: 70,
+		"postgres": {Image: "docker.io/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325", Port: 5432, Size: "medium", RunAsUser: 70, RunAsGroup: 70, FSGroup: 70,
 			Volume: &spec.Volume{MountPath: "/var/lib/postgresql/data", SizeGiB: 1}, Env: map[string]string{"PGDATA": "/var/lib/postgresql/data/pgdata", "POSTGRES_DB": "fixture", "POSTGRES_USER": "fixture", "POSTGRES_INITDB_ARGS": "--auth-host=scram-sha-256"}, Secrets: map[string]spec.SecretRef{"POSTGRES_PASSWORD": {Ref: "fixture-password"}},
 			Args: []string{"postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20", "-c", "ssl=on", "-c", "ssl_cert_file=/certificates/database/tls.crt", "-c", "ssl_key_file=/certificates/database/tls.key"}},
 		"redis": {Image: "docker.io/library/redis:8.6.6-alpine@sha256:75934ddb37bfaebe3b4082ba673cac39f66495244134f33dd0a502ce03cdcd36", Port: 6379, Size: "small", RunAsUser: 999, RunAsGroup: 999, FSGroup: 999,

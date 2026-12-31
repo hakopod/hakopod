@@ -93,11 +93,11 @@ source "$ROOT/deploy/local/versions.env"
 "$ROOT/scripts/local-tools.sh"
 K3D="$ROOT/.local/bin/k3d"
 case "$GOARCH" in
-  amd64) kubectl_sha=874d5e72dbb819f43cff16bcd1e4f8bac5b7f2361fe1e55049b0a6c676fb0cbf ;;
-  arm64) kubectl_sha=cc749967b62f4422260bc9c0aa7a7c55f45175ae38cb8d95767b5d2b7e04c1fd ;;
+  amd64) kubectl_sha=8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6 ;;
+  arm64) kubectl_sha=5b00a68918f73c03b370264504ba5d378b39493d3267130b69f29cab0e019569 ;;
 esac
 curl --fail --silent --show-error --location --retry 3 \
-  "https://dl.k8s.io/release/v1.35.8/bin/linux/$GOARCH/kubectl" \
+  "https://dl.k8s.io/release/v1.35.12/bin/linux/$GOARCH/kubectl" \
   -o "$ROOT/.local/downloads/kubectl"
 python3 - "$ROOT" "$kubectl_sha" <<'PY'
 import hashlib, pathlib, sys

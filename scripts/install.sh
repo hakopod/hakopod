@@ -346,7 +346,7 @@ if [ "$cfg_acme" != off ] || [ "$cfg_dashboard_certificate" = letsencrypt ]; the
   crd_owner=$(kubectl get crd certificates.cert-manager.io --ignore-not-found -o 'jsonpath={.metadata.annotations.meta\.helm\.sh/release-name}')
   if [ -n "$crd_owner" ] && [ "$crd_owner" != hakopod-cert-manager ]; then die 'Existing cert-manager belongs to another release'; fi
   (cd "$bundle_root/deploy/cert-manager" && sha256sum --check checksums.sha256)
-  helm upgrade --install hakopod-cert-manager "$bundle_root/deploy/cert-manager/cert-manager-v1.21.2.tgz" \
+  helm upgrade --install hakopod-cert-manager "$bundle_root/deploy/cert-manager/cert-manager-v1.21.4.tgz" \
     --namespace cert-manager --values "$bundle_root/deploy/cert-manager/values.yaml" --wait --timeout 3m
   kubectl wait --for=condition=Established crd/clusterissuers.cert-manager.io --timeout=30s
   if [ "$cfg_acme" != off ]; then

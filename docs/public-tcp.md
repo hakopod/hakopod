@@ -99,7 +99,7 @@ managed TCP listeners or unacknowledged removals. Changing an environment
 variable does not close host ports, alter cloud firewalls or retire an external
 SMTP deployment.
 
-The supported controller is HAProxy Technologies Kubernetes Ingress 3.2.15,
+The supported controller is HAProxy Technologies Kubernetes Ingress 3.2.23,
 installed as `hakopod-ingress` in `haproxy-controller`, with one to eight ready
 replicas. Larger deployments are rejected during preflight because runtime
 reload inspection is bounded to eight ingress pods. TCP-services ConfigMaps and

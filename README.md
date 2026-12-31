@@ -159,7 +159,7 @@ happened. Remove credentials and private application data from any logs you shar
 
 ## Run locally
 
-Requires Docker, Go 1.26.8, Python 3, kubectl, Helm 3, Node >=22.12 and pnpm.
+Requires Docker, Go 1.26.12, Python 3, kubectl, Helm 3, Node >=22.12 and pnpm.
 The development script pins and verifies its local k3d download. It creates an
 isolated `hakopod-dev` cluster without changing your Kubernetes default context.
 

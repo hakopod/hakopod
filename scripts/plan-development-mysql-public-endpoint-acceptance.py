@@ -51,9 +51,9 @@ ROUTER_CPU_MILLIS = 100
 ROUTER_MEMORY_BYTES = 128 * 1024 ** 2
 PROBE_CPU_MILLIS = 100
 PROBE_MEMORY_BYTES = 96 * 1024 ** 2
-HAPROXY_CHART_SHA256 = 'cf1869175352e87866b2caf8c58c31fda32bf763d7e87734e229fba14ecee9ca'
-HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.15@sha256:'
-                 '6185ab228aa6a8f56fd8909e55fa4bbf82f6c765a28fe7e6cea69a7668f487e8')
+HAPROXY_CHART_SHA256 = 'a92c4706c93edfce0bc79b91b112c58e098e25a347394b14b7b9b97c48fa6ef4'
+HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.23@sha256:'
+                 '396eff75bab3a82fe6a979686184fdfc0f3245025b6ffd30718210484e730dfb')
 MYSQL_SERVER_IMAGE = ('container-registry.oracle.com/mysql/community-server:8.4.12@sha256:'
                       '7dcc4add9183664de3a214daf85a50c3ba6cccfd7534f700b6561bf5b41885be')
 MYSQL_OPERATOR_IMAGE = ('container-registry.oracle.com/mysql/community-operator:26.7.0-2.3.0@sha256:'
@@ -186,7 +186,7 @@ def validate_config(path, root, source):
             raise ValueError('server and fault proxy binaries must be owned regular files inside the isolated source snapshot')
     chart = Path(config['haproxy_chart']).resolve()
     if chart_input.is_symlink() or not chart.is_relative_to(source) or file_hash(chart) != HAPROXY_CHART_SHA256:
-        raise ValueError('HAProxy chart is not the reviewed 1.54.0 archive')
+        raise ValueError('HAProxy chart is not the reviewed 1.54.4 archive')
     config['haproxy_chart'] = str(chart)
     for name, maximum in (('postgres_admin_url_file', 8192), ('kubeconfig', 1024 * 1024),
                           ('host_budget_file', 1024 * 1024)):

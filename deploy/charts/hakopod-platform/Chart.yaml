@@ -7,5 +7,5 @@ appVersion: 0.1.0
 kubeVersion: ">=1.35.0-0 <1.36.0-0"
 dependencies:
   - name: kubernetes-ingress
-    version: 1.54.0
+    version: 1.54.4
     repository: https://haproxytech.github.io/helm-charts

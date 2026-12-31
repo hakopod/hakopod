@@ -92,15 +92,15 @@ MAX_SOURCE_FILES = 4096
 FIXTURE_LABEL = 'hakopod.io/development-fixture'
 IMAGE = re.compile(r'^[A-Za-z0-9._:/-]+@sha256:[a-f0-9]{64}$')
 RUN_ID = re.compile(r'^pe-[a-f0-9]{16}$')
-HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.15@sha256:'
-                 '6185ab228aa6a8f56fd8909e55fa4bbf82f6c765a28fe7e6cea69a7668f487e8')
+HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.23@sha256:'
+                 '396eff75bab3a82fe6a979686184fdfc0f3245025b6ffd30718210484e730dfb')
 CLICKHOUSE_SERVER_IMAGE = ('docker.io/clickhouse/clickhouse-server:26.3.33.24@sha256:'
                           '810861a2e2d0188744f5f23b2d3ec9ff95812bcb9ddbb8fed13a377a7f305893')
 CLICKHOUSE_OPERATOR_IMAGE = ('docker.io/altinity/clickhouse-operator:0.27.4@sha256:'
                             'c60c872fedd85017f843167dfdd2b900bb06b668a3deaf02b21782e59af859e3')
 CLICKHOUSE_KEEPER_IMAGE = ('docker.io/clickhouse/clickhouse-keeper:26.3.33.24@sha256:'
                           '3fd59d9efb8c9e9136c3c924ceaa004f65c0b14699f34e4eae4eb63e2f860803')
-HAPROXY_CHART_SHA256 = 'cf1869175352e87866b2caf8c58c31fda32bf763d7e87734e229fba14ecee9ca'
+HAPROXY_CHART_SHA256 = 'a92c4706c93edfce0bc79b91b112c58e098e25a347394b14b7b9b97c48fa6ef4'
 CONFIG_FIELDS = (
     'schema_version', 'postgres_admin_url_file', 'psql', 'kubeconfig', 'kubectl', 'server_binary', 'fault_proxy_binary',
     'probe_image', 'probe_command', 'app_domain', 'public_address', 'public_domain', 'public_port',

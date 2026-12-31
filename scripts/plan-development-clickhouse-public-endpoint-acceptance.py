@@ -59,9 +59,9 @@ RUNNER_CPU_MILLIS = capacity.RUNNER_CPU_MILLIS
 RUNNER_MEMORY_BYTES = capacity.RUNNER_MEMORY_BYTES
 CONTROL_POSTGRES_CPU_MILLIS = capacity.CONTROL_POSTGRES_CPU_MILLIS
 CONTROL_POSTGRES_MEMORY_BYTES = capacity.CONTROL_POSTGRES_MEMORY_BYTES
-HAPROXY_CHART_SHA256 = 'cf1869175352e87866b2caf8c58c31fda32bf763d7e87734e229fba14ecee9ca'
-HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.15@sha256:'
-                 '6185ab228aa6a8f56fd8909e55fa4bbf82f6c765a28fe7e6cea69a7668f487e8')
+HAPROXY_CHART_SHA256 = 'a92c4706c93edfce0bc79b91b112c58e098e25a347394b14b7b9b97c48fa6ef4'
+HAPROXY_IMAGE = ('docker.io/haproxytech/kubernetes-ingress:3.2.23@sha256:'
+                 '396eff75bab3a82fe6a979686184fdfc0f3245025b6ffd30718210484e730dfb')
 CLICKHOUSE_SERVER_IMAGE = ('docker.io/clickhouse/clickhouse-server:26.3.33.24@sha256:'
                           '810861a2e2d0188744f5f23b2d3ec9ff95812bcb9ddbb8fed13a377a7f305893')
 CLICKHOUSE_OPERATOR_IMAGE = ('docker.io/altinity/clickhouse-operator:0.27.4@sha256:'
@@ -195,7 +195,7 @@ def validate_config(path, root, source):
             raise ValueError('server and fault proxy binaries must be owned regular files inside the isolated source snapshot')
     chart = Path(config['haproxy_chart']).resolve()
     if chart_input.is_symlink() or not chart.is_relative_to(source) or file_hash(chart) != HAPROXY_CHART_SHA256:
-        raise ValueError('HAProxy chart is not the reviewed 1.54.0 archive')
+        raise ValueError('HAProxy chart is not the reviewed 1.54.4 archive')
     config['haproxy_chart'] = str(chart)
     for name, maximum in (('postgres_admin_url_file', 8192), ('kubeconfig', 1024 * 1024),
                           ('host_budget_file', 1024 * 1024)):

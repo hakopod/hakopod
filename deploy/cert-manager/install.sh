@@ -18,7 +18,7 @@ fi
   cd "$module_dir"
   shasum -a 256 -c checksums.sha256
 )
-helm upgrade --install hakopod-cert-manager "$module_dir/cert-manager-v1.21.2.tgz" \
+helm upgrade --install hakopod-cert-manager "$module_dir/cert-manager-v1.21.4.tgz" \
   --kubeconfig "$task_kubeconfig" --kube-context "$task_context" \
   --namespace cert-manager --create-namespace --values "$module_dir/values.yaml" \
   --wait --timeout 3m

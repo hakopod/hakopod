@@ -73,7 +73,7 @@ helm dependency build "$ROOT/deploy/charts/hakopod-platform" --skip-refresh
 python3 - "$ROOT" <<'PY'
 import hashlib, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-name = 'kubernetes-ingress-1.54.0.tgz'
+name = 'kubernetes-ingress-1.54.4.tgz'
 expected = next(line.split()[0] for line in (root/'deploy/local/checksums.sha256').read_text().splitlines() if line and not line.startswith('#') and line.split()[-1] == name)
 actual = hashlib.sha256((root/'deploy/charts/hakopod-platform/charts'/name).read_bytes()).hexdigest()
 if actual != expected:

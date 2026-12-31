@@ -1,6 +1,6 @@
 module github.com/hakopod/hakopod/agent/hakopod-vpn
 
-go 1.26.8
+go 1.26.12
 
 require golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10
 

@@ -4,7 +4,7 @@ This path runs real K3s, HAProxy and PostgreSQL on Docker. It is a development e
 
 ## Start
 
-Requirements: Docker with at least 4 GiB available, Python 3, curl, kubectl 1.35, Helm 3, Go 1.26.8, pnpm as pinned by `web/package.json`, and Node satisfying that file's engine range. Tested infrastructure host: macOS arm64 with OrbStack, 8 GiB Docker VM. amd64 OCI manifests were checked but an amd64 cluster was not run here.
+Requirements: Docker with at least 4 GiB available, Python 3, curl, kubectl 1.35, Helm 3, Go 1.26.12, pnpm as pinned by `web/package.json`, and Node satisfying that file's engine range. Tested infrastructure host: macOS arm64 with OrbStack, 8 GiB Docker VM. amd64 OCI manifests were checked but an amd64 cluster was not run here.
 
 ```sh
 scripts/local-up.sh

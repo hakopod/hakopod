@@ -1,6 +1,6 @@
 {
   "controller": {
-    "digest": "sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8",
+    "digest": "sha256:797e6681925f16de9db1661c1aa59404ee47588e0a0a2ab2223a5747bc81a287",
     "platforms": [
       {
         "architecture": "amd64",
@@ -27,7 +27,7 @@
     ]
   },
   "cainjector": {
-    "digest": "sha256:c85268c64f2e0e76684bf5fe8906caff34b82523561c6affe0fae3546bd87562",
+    "digest": "sha256:453ca3e493397081a3331ae22109eda02c37cda0f6798d6117c2645f3127f520",
     "platforms": [
       {
         "architecture": "amd64",
@@ -54,7 +54,7 @@
     ]
   },
   "webhook": {
-    "digest": "sha256:a60e2dac46dbb8a7f3df95c54ce941012f54c2fe022f0ee55aaa1ab40ed957ae",
+    "digest": "sha256:28d1af89de94754473c10924624a9089cf6eaaf5881e119ec2ea89a53ce71924",
     "platforms": [
       {
         "architecture": "amd64",
@@ -81,7 +81,7 @@
     ]
   },
   "acmesolver": {
-    "digest": "sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503",
+    "digest": "sha256:f057492e8473fdb09018bd534fa293dfe554356a90a0e753b3bdd3b680a7c3fa",
     "platforms": [
       {
         "architecture": "amd64",

@@ -20,7 +20,7 @@ OWNER = "io.hakopod.rabbit-mount-owner"
 HELPER_CLUSTER = "io.hakopod.fixture-cluster"
 CLUSTER = "hakopod-dev"
 CONTEXT = "k3d-hakopod-dev"
-K3S = "rancher/k3s:v1.35.8-k3s1@sha256:59fe491fd3b73204e499e40b325240d85c42c7189c3ae50150d37b78243f3b32"
+K3S = "rancher/k3s:v1.35.12-k3s1@sha256:e3b28e9af06f7e25ca4a056d340ef52ca43d47f85b68455b723d72ef4e96a49a"
 TOOLS = "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:f18c1e21aba123fe6ff315c514a0feffc005f587aa3db773e89489c2118842dd"
 IDENTIFIER = re.compile(r"[a-f0-9]{64}")
 

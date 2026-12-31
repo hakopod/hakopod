@@ -235,7 +235,7 @@ have deadlines and are removed on close. Commands and output are not stored in
 the audit log.
 
 The optional [certificate-controller module](../deploy/cert-manager/README.md)
-vendors cert-manager v1.21.2 with digest-pinned images and a combined 384 MiB
+vendors cert-manager v1.21.4 with digest-pinned images and a combined 384 MiB
 controller memory limit. It is not installed in the default profile. The dashboard
 can create HTTP-01 issuers, defaulting to Let's Encrypt staging; production issuance
 must be selected explicitly. Wildcard DNS-01 issuance is not implemented.

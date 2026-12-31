@@ -63,7 +63,7 @@ runuser -u hakopod-dashboard -- sh -c 'test -r /opt/hakopod/current/dashboard/se
 /opt/hakopod/tools/helm version --short
 /opt/hakopod/tools/node/bin/node --version
 systemd-analyze verify /work/rendered/hakopod-k3s.service /work/rendered/hakopod-api.service /work/rendered/hakopod-dashboard.service
-/opt/hakopod/tools/helm template hakopod-ingress "$KIT_ROOT/deploy/charts/hakopod-platform" --namespace haproxy-controller --kube-version v1.35.8 --values /work/rendered/haproxy.json > /work/ingress.yaml
+/opt/hakopod/tools/helm template hakopod-ingress "$KIT_ROOT/deploy/charts/hakopod-platform" --namespace haproxy-controller --kube-version v1.35.12 --values /work/rendered/haproxy.json > /work/ingress.yaml
 python3 /repo/release/smoke-installer-runtime.py
 '''
 

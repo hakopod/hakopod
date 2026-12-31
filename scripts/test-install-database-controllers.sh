@@ -9,7 +9,7 @@
 # cluster or kubeconfig is used.
 set -euo pipefail
 version=${HAKOPOD_TEST_VERSION:-0.1.0-alpha.91}
-k3s_image=rancher/k3s:v1.35.8-k3s1
+k3s_image=rancher/k3s:v1.35.12-k3s1
 runner_image=python:3.12-bookworm
 cnpg_image=ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1@sha256:923c267ec29636db3bee20f993d0ec4973fa22998e1adad37da79e4d32b5bc07
 here=$(cd "$(dirname "$0")" && pwd)
