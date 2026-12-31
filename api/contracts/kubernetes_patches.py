@@ -2,8 +2,8 @@
 PATCH = {"type": "string", "maxLength": 16384}
 schemas["KubernetesPatches"] = obj({
     "deployment": {**PATCH, "description": "Strategic-merge patch, as YAML, applied to the generated Deployment."},
-    "service": {**PATCH, "description": "Strategic-merge patch, as YAML, applied to the generated ClusterIP Service. Requires a port."},
-    "ingress": {**PATCH, "description": "Strategic-merge patch, as YAML, applied to the generated Ingress. Requires public with a port; only haproxy.org/ annotations may change."},
+    "service": {**PATCH, "description": "Strategic-merge patch, as YAML, applied to the generated ClusterIP Service. Requires a port. HAProxy annotations follow the same rules as on the Ingress."},
+    "ingress": {**PATCH, "description": "Strategic-merge patch, as YAML, applied to the generated Ingress. Requires public with a port; only allowed haproxy.org/ annotations may change."},
 })
 schemas["KubernetesPatches"]["description"] = "Opt-in patches on the objects Hakopod generates for a long-running service. Protected fields are refused. Adding or changing a patch needs the installation setting and kubernetes:patch. See docs/kubernetes-patches.md."
 schemas["Service"]["properties"]["kubernetes"] = ref("KubernetesPatches")

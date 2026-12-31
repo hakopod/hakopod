@@ -420,12 +420,12 @@
       "service": {
         "type": "string",
         "maxLength": 16384,
-        "description": "Strategic-merge patch, as YAML, applied to the generated ClusterIP Service. Requires a port."
+        "description": "Strategic-merge patch, as YAML, applied to the generated ClusterIP Service. Requires a port. HAProxy annotations follow the same rules as on the Ingress."
       },
       "ingress": {
         "type": "string",
         "maxLength": 16384,
-        "description": "Strategic-merge patch, as YAML, applied to the generated Ingress. Requires public with a port; only haproxy.org/ annotations may change."
+        "description": "Strategic-merge patch, as YAML, applied to the generated Ingress. Requires public with a port; only allowed haproxy.org/ annotations may change."
       }
     },
     "required": [],

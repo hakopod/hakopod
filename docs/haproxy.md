@@ -194,10 +194,13 @@ a `kubernetes.ingress` patch, but only where an administrator has enabled
 [Kubernetes patches](kubernetes-patches.md) and the person deploying holds
 `kubernetes:patch`. Such a patch may add or override `haproxy.org/` annotations
 on that one service's ingress and nothing else: annotations outside the prefix,
-the ingress spec, and the HAProxy annotations that inject configuration (any
+the ingress spec, values that would not stay inside their own directive, and the
+HAProxy annotations that inject configuration (any
 `*-snippet`), reference Secrets or custom resources, or change what Hakopod Edge
 sees before its rules run (`src-ip-header`, `ssl-passthrough`, `route-acl`,
-`path-rewrite`, `set-host` and the others listed there) are refused. Installation-
+`path-rewrite`, `set-host` and the others listed there) are refused. The controller
+reads the same annotations from the Service, so a `kubernetes.service` patch
+follows the same rules. Installation-
 wide settings stay in this editor, which still cannot set annotations or
 arbitrary directives.
 

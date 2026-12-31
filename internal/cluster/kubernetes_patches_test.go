@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
+	"sigs.k8s.io/yaml"
 )
 
 func patchedTarget(t *testing.T, patches spec.KubernetesPatches) (Target, spec.Service) {
@@ -346,5 +347,137 @@ func TestRenderManifestsShowsPatchedObjectsWithoutSecrets(t *testing.T) {
 	var refused *KubernetesPatchError
 	if err := c.validateKubernetesPatches(ctx, target); !errors.As(err, &refused) {
 		t.Fatalf("delivery validation must refuse a protected-field patch before applying: %v", err)
+	}
+}
+
+func annotationPatch(t *testing.T, annotations map[string]string) string {
+	t.Helper()
+	out, err := yaml.Marshal(map[string]any{"metadata": map[string]any{"annotations": annotations}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+// The ingress controller reads its annotations from the Service before the
+// Ingress, under two more prefixes and with no prefix at all.
+func TestKubernetesServicePatchHAProxyAnnotations(t *testing.T) {
+	target, svc := patchedTarget(t, spec.KubernetesPatches{})
+	apply := func(key, value string) (string, error) {
+		svc.Kubernetes = &spec.KubernetesPatches{Service: annotationPatch(t, map[string]string{key: value})}
+		s, err := patchService("web", svc, serviceObject(target, "web", svc))
+		if err != nil {
+			return "", err
+		}
+		return s.Annotations[key], nil
+	}
+	for _, name := range append([]string{"backend-config-snippet", "global-config-snippet", "cr-backend", "not-an-annotation"}, refusedHAProxyAnnotations...) {
+		for _, prefix := range []string{"haproxy.org/", "haproxy.com/", "ingress.kubernetes.io/", ""} {
+			if prefix == "" && name == "not-an-annotation" {
+				continue // Without a prefix it means nothing to the controller.
+			}
+			var refused *KubernetesPatchError
+			if _, err := apply(prefix+name, "true"); !errors.As(err, &refused) {
+				t.Errorf("a Service patch may set %q: %v", prefix+name, err)
+			}
+		}
+	}
+	for _, key := range []string{"backend.haproxy.org/anything", "frontend.haproxy.com/anything"} {
+		if _, err := apply(key, "true"); err == nil {
+			t.Errorf("a Service patch may set %q", key)
+		}
+	}
+	for key, value := range map[string]string{
+		"example.com/scrape":             "true",
+		"prometheus.io/path":             "/metrics#main",
+		"team":                           "payments",
+		"haproxy.org/load-balance":       "leastconn",
+		"haproxy.com/timeout-server":     "120s",
+		"haproxy.org/check-http":         "HEAD /livez HTTP/1.1",
+		"load-balance":                   "hdr(X-Tenant) use_domain_only",
+		"haproxy.org/scale-server-slots": "10",
+	} {
+		if got, err := apply(key, value); err != nil || got != value {
+			t.Errorf("%s=%q: got %q, %v", key, value, got, err)
+		}
+	}
+}
+
+// The controller copies some values into the configuration every tenant shares,
+// so a value must not end its own directive or the condition that scopes it.
+func TestKubernetesPatchHAProxyAnnotationValues(t *testing.T) {
+	target, svc := patchedTarget(t, spec.KubernetesPatches{})
+	c := &Client{options: Options{AppDomain: "apps.example.test", IngressClass: "haproxy"}}
+	generated, err := c.ingressObject(context.Background(), target, "web", svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingress := func(name, value string) error {
+		svc.Kubernetes = &spec.KubernetesPatches{Ingress: annotationPatch(t, map[string]string{"haproxy.org/" + name: value})}
+		_, err := patchIngress("web", svc, generated)
+		return err
+	}
+	service := func(name, value string) error {
+		svc.Kubernetes = &spec.KubernetesPatches{Service: annotationPatch(t, map[string]string{"haproxy.org/" + name: value})}
+		_, err := patchService("web", svc, serviceObject(target, "web", svc))
+		return err
+	}
+	for _, c := range []struct{ name, value string }{
+		{"cors-allow-origin", "x }\n  http-request deny"},
+		{"cors-allow-origin", "x } or { always_true"},
+		{"cors-allow-origin", `https://example\.com\`},
+		{"cors-allow-headers", `X-A"#`},
+		{"request-set-header", `X-A 1" #`},
+		{"request-set-header", `X-A "1" #"`},
+		{"request-set-header", `X-A abc\`},
+		{"request-set-header", `X-A# abc`},
+		{"request-set-header", "X-A abc\n if"},
+		{"response-set-header", "X-A a\rb"},
+		{"request-capture", "req.hdr(Authorization) len 128 #"},
+		{"request-capture", "req.hdr(Authorization),lower#"},
+		{"request-redirect", "example.com #"},
+		{"request-redirect", "example.com\nhttp-request deny"},
+		{"deny-list", "patterns/x } or { always_true"},
+		{"allow-list", "patterns/x }\n  http-request deny"},
+		{"blacklist", "patterns/../certs/frontend"},
+		{"rate-limit-whitelist", "10.0.0.0/8, patterns/x } or { always_true"},
+		{"cookie-persistence", "name#"},
+		{"check-http", "BREW /"},
+		{"check-http", "/ HTTP/1.1"},
+		{"scale-server-slots", "100000000"},
+		{"timeout-server", "30s\n  http-request deny"},
+	} {
+		if ingress(c.name, c.value) == nil {
+			t.Errorf("an Ingress patch may set %s=%q", c.name, c.value)
+		}
+		if service(c.name, c.value) == nil {
+			t.Errorf("a Service patch may set %s=%q", c.name, c.value)
+		}
+	}
+	for _, c := range []struct{ name, value string }{
+		{"cors-enable", "true"},
+		{"cors-allow-origin", `^https?://(www\.)?example[0-9]{1,2}\.com$`},
+		{"cors-allow-origin", "*"},
+		{"cors-allow-methods", "GET, POST"},
+		{"cors-allow-headers", "X-A, X-B"},
+		{"request-set-header", "X-A 12345\nX-Color #fff\nX-Client %[src]\n"},
+		{"response-set-header", `Cache-Control "no-store,no-cache,private"`},
+		{"response-set-header", `Content-Security-Policy default-src 'self'; img-src *`},
+		{"request-capture", "cookie(my-cookie)\nreq.hdr(User-Agent),lower"},
+		{"request-redirect", "https://example.com"},
+		{"allow-list", "10.0.0.0/8, 2001:db8::/32"},
+		{"whitelist", "patterns/office"},
+		{"rate-limit-whitelist", "192.0.2.1, patterns/office"},
+		{"rate-limit-requests", "100"},
+		{"cookie-persistence", "SRV"},
+		{"check-http", "/livez"},
+		{"check-http", "HEAD /livez HTTP/1.1"},
+		{"load-balance", "leastconn"},
+		{"timeout-server", "300s"},
+		{"ssl-redirect", "false"},
+	} {
+		if err := ingress(c.name, c.value); err != nil {
+			t.Errorf("harmless %s=%q refused: %v", c.name, c.value, err)
+		}
 	}
 }
