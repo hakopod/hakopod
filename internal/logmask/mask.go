@@ -34,7 +34,7 @@ var userinfo = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^\s/@]+@`)
 var privateBegin = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----`)
 var privateEnd = regexp.MustCompile(`-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----`)
 var ansi = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))`)
-var controls = regexp.MustCompile(`[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]`)
+var controls = regexp.MustCompile(`[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x{9f}]`)
 var gitlabSection = regexp.MustCompile(`^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z )?section_(?:start:[0-9]{1,13}:[A-Za-z0-9_.-]{1,255}(?:\[collapsed=(?:true|false)\])?\r[^\r\n]*|end:[0-9]{1,13}:[A-Za-z0-9_.-]{1,255}\r)\r?$`)
 
 type Masker struct {
@@ -248,10 +248,11 @@ func (m *Masker) redactText(line string) string {
 	return line
 }
 
-// hasControl reports whether controls could match: \x00-\x08, \x0b, \x0c, \x0e-\x1f, \x7f.
+// hasControl reports whether controls could match: \x00-\x08, \x0b, \x0c,
+// \x0e-\x1f, \x7f, and U+0080 to U+009F, which are \xc2 and one more byte.
 func hasControl(s string) bool {
 	for i := 0; i < len(s); i++ {
-		if c := s[i]; c < 0x20 && c != '\t' && c != '\n' && c != '\r' || c == 0x7f {
+		if c := s[i]; c < 0x20 && c != '\t' && c != '\n' && c != '\r' || c == 0x7f || c == 0xc2 && i+1 < len(s) && s[i+1] < 0xa0 {
 			return true
 		}
 	}
