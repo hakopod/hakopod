@@ -1,37 +1,38 @@
-Hakopod 0.1.0-alpha.104 closes the two gaps in network isolation that alpha.103 left open. Security fix; earlier releases are affected.
+Hakopod 0.1.0-alpha.105 sets up a new server from a page in your browser. Existing installations work as before.
 
-- **Isolated from the first moment.** K3s adds the network rules of a pod only after it starts, so an application could reach blocked addresses for up to about a second. Services, jobs and invocations now start only once their rules are in force. Runner pods already waited; their check now also withstands a reload of the cluster DNS.
-- **Control ports of public servers are closed.** If a server has a public address, applications with internet access could connect to its Kubernetes API, kubelet, etcd and Flannel ports. The first three still required credentials. These ports are now blocked on every address of your servers that Hakopod knows.
+- **Setup page.** The installer now prints a link to a page on port 3000 of your server. Enter your settings there, review the plan, the DNS records and the firewall ports, and follow the installation. After a failure, the page says what to do and can retry.
+- **Closing the browser is safe.** An installation continues when the browser or the SSH session closes.
+- **The terminal still works.** Add `--terminal` to answer the questions there. `--config`, `--yes`, `--resume`, `--upgrade` and `--dry-run` never open the page.
 
-**After the upgrade:**
+**Before you install:**
 
-- Deploy each application once more, so that its pods start with the wait. The control ports are closed for running applications within a minute, without a deployment.
-- Each node downloads a small `busybox` image from Docker Hub once. If a node cannot reach Docker Hub, set up a mirror first. See "Helper image" in docs/cockpit.md.
-- If you have not yet set the K3s report interval from alpha.103 on every machine, do that too. See "Network rules after a restart" in docs/cockpit.md.
+- Allow TCP port 3000 from your own address in the firewall or security group, and close it after the setup. If you do not want to open it, use the `ssh -L` command that the installer prints.
+- The browser warns about the certificate, because your server has just made it. Compare its fingerprint with the one in the terminal.
+- The link contains a setup code that works once. Do not share it.
 
 **Good to know:**
 
-- Every start takes about 2 to 3 seconds longer, including cold starts of services that scale to zero. If you gave pods access to the Kubernetes API with a policy of your own, it is about 20 seconds.
-- Sandbox sessions with `egress_proxy` can still reach blocked addresses for about their first second. Pods that run databases and platform helpers do not wait either.
-- A worker's public address is covered only if Kubernetes lists it. Set `node-external-ip` on such a worker. See docs/threat-model.md.
-- Kubernetes patches cannot change the new `wait-for-isolation` container.
+- If you choose an SSH tunnel for the dashboard on the setup page, the dashboard uses port 3001, because the page itself uses 3000.
+- The page closes after 30 minutes without use, and 15 minutes after a successful installation.
+- If port 3000 is busy, the installer stops and says so. Choose another port with `--web-port`.
+- We tested complete installations through the page with a dashboard behind an SSH tunnel. A dashboard with a Let's Encrypt certificate uses the same installer, but we have not yet tested it through the page.
 
-This release has no database migrations. Hakopod Cloud does not have these changes yet. If you upgrade from alpha.97 or older, deploy each existing model once more, so it gets the memory fix from alpha.98.
+See "Setup page" in installer/README.md. This release has no database migrations. If you upgrade from alpha.103 or older, also read the steps in the alpha.104 release notes: applications need one more deployment for the full network isolation.
 
 Install this prerelease:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.104/installer.sh -o installer.sh &&
-sudo sh installer.sh --version 0.1.0-alpha.104
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.105/installer.sh -o installer.sh &&
+sudo sh installer.sh --version 0.1.0-alpha.105
 ```
 
-Upgrade an alpha.102 or alpha.103 installation:
+Upgrade an alpha.103 or alpha.104 installation:
 
 ```sh
 curl --fail --location \
-  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.104/installer.sh -o installer.sh &&
-sudo sh installer.sh --upgrade --version 0.1.0-alpha.104
+  https://github.com/hakopod/hakopod/releases/download/v0.1.0-alpha.105/installer.sh -o installer.sh &&
+sudo sh installer.sh --upgrade --version 0.1.0-alpha.105
 ```
 
 Older installations need a supported intermediate release. The upgrade backs up PostgreSQL and configuration before it restarts the management API and dashboard. Keep these backups. Replacing binaries does not reverse database migrations.
