@@ -183,8 +183,8 @@ func run() error {
 	only := fs.String("only", "", "with --dir, comma-separated folder or application names to include")
 	noNetwork := fs.Bool("no-network", false, "with --dir, validate network.toml locally but do not plan or apply it")
 	image := fs.String("image", "", "set-image: the new image reference, ideally pinned by digest")
-	secretFromFile := fs.String("from-file", "", "secret set: read the value from this file")
-	secretFromStdin := fs.Bool("stdin", false, "secret set: read the value from redirected stdin")
+	secretFromFile := fs.String("from-file", "", "secret set and model token set: read the value from this file")
+	secretFromStdin := fs.Bool("stdin", false, "secret set and model token set: read the value from redirected stdin")
 	model := addModelFlags(fs)
 	// Standard flags accept options before an identifier. Move ordinary positionals
 	// to the end so `status APP --json` and `--json APP` behave consistently.
@@ -435,6 +435,7 @@ func run() error {
 		return databaseCommand(ctx, c, cfg.Project, cfg.Environment, fs.Args(), *file, *idem, *reviewID, *artifactID, *name, *revision, databaseConnectionFlags{ApplicationID: *databaseApplication, Service: *service, Variable: *databaseVariable, Endpoint: *databaseEndpoint, Username: *databaseUsername, Database: *databaseName, PasswordSecret: *databasePasswordSecret, SSLMode: *databaseSSLMode, HistoryRange: *databaseHistoryRange, JobID: *databaseRecoveryJob, TargetMember: *databaseTargetMember, OperationID: *databaseOperation, PublicEndpointID: *databasePublicEndpointID, PublicEndpointPurpose: *databasePublicEndpointPurpose, PublicEndpointCertificate: *databasePublicEndpointCertificate, PublicEndpointCIDRs: *databasePublicEndpointCIDRs, PublicEndpointRevision: *databasePublicEndpointRevision, PublicEndpointMaxConnections: *databasePublicEndpointMaxConnections, ClusterAware: *databaseClusterAware, Inspected: *databaseInspected, Import: databaseImportFlags{*importDestination, *importEngine, *importVersion, *importCaptured}})
 	case "model":
 		model.Name, model.ApplicationID, model.Service, model.IdempotencyKey, model.Wait, model.JSON = *name, *databaseApplication, *service, *idem, *wait, *outputJSON
+		model.FromFile, model.FromStdin = *secretFromFile, *secretFromStdin
 		return modelCommand(ctx, c, cfg, fs.Args(), *model, os.Stdout, os.Stderr)
 	case "platform":
 		return managedPlatformCommand(ctx, c, cfg.Project, cfg.Environment, fs.Args(), *file, *idem, *name)
@@ -1150,6 +1151,9 @@ func help() {
   hakopod model catalog                                   models you can run, and whether they fit your servers
   hakopod model plan CATALOG_ID [--quant QUANT] [--context 8192] [--accelerator auto|cpu|gpu] --project demo --environment development
   hakopod model deploy CATALOG_ID --name MODEL_NAME [--plan-digest DIGEST] [--accept-unknown-fit] --wait
+  hakopod model inspect hf.co/OWNER/NAME                     what a Hugging Face model offers, and whether it fits
+  hakopod model plan|deploy hf.co/OWNER/NAME[:QUANT] --name MODEL_NAME [--model-revision BRANCH] [--model-commit COMMIT]
+  hakopod model token show|set|delete                     Hugging Face token of an environment; set asks for it, or reads --stdin
   hakopod model plan|deploy MODEL_ID [--context 16384]    change a model, or start a stopped one
   hakopod model list
   hakopod model show MODEL                                status, endpoint and how to call it

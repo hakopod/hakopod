@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ const refusedPlan = `{"request":{"project":"demo","environment":"production","na
 
 type modelCall struct {
 	route, key string
+	query      url.Values
 	body       map[string]any
 }
 
@@ -41,7 +43,7 @@ type modelCall struct {
 func runModel(t *testing.T, routes map[string]string, args ...string) (stdout, notes string, calls []modelCall, err error) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		call := modelCall{route: r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v1"), key: r.Header.Get("Idempotency-Key")}
+		call := modelCall{route: r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v1"), key: r.Header.Get("Idempotency-Key"), query: r.URL.Query()}
 		_ = json.NewDecoder(r.Body).Decode(&call.body)
 		calls = append(calls, call)
 		answer, ok := routes[call.route]
@@ -67,6 +69,8 @@ func runModel(t *testing.T, routes map[string]string, args ...string) (stdout, n
 	fs.StringVar(&f.IdempotencyKey, "idempotency-key", "", "")
 	fs.BoolVar(&f.Wait, "wait", false, "")
 	fs.BoolVar(&f.JSON, "json", false, "")
+	fs.BoolVar(&f.FromStdin, "stdin", false, "")
+	fs.StringVar(&f.FromFile, "from-file", "", "")
 	if err := fs.Parse(reorder(args)); err != nil {
 		t.Fatal(err)
 	}

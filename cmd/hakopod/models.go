@@ -19,10 +19,14 @@ import (
 	"github.com/hakopod/hakopod/internal/models"
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/hakopod/hakopod/internal/store"
+	"golang.org/x/term"
 )
 
 const modelUsage = `usage: hakopod model catalog | list | show MODEL
        hakopod model plan|deploy CATALOG_ID [--name NAME] [--quant QUANT] [--context TOKENS] [--parallel-requests 1|2|4] [--accelerator auto|cpu|gpu] [--node SERVER]
+       hakopod model inspect hf.co/OWNER/NAME [--model-revision BRANCH]   see what a Hugging Face model offers
+       hakopod model plan|deploy hf.co/OWNER/NAME[:QUANT] [--model-revision BRANCH] [--model-commit COMMIT] [the options above]
+       hakopod model token show | set [--stdin | --from-file FILE] | delete   the Hugging Face token of an environment
        hakopod model plan|deploy MODEL_ID [--context TOKENS] [--parallel-requests 1|2|4]   change a model, or start a stopped one
        hakopod model retry MODEL [--accept-digest DIGEST] [--wait]
        hakopod model delete MODEL --confirm NAME --weights keep|delete
@@ -32,20 +36,24 @@ const modelUsage = `usage: hakopod model catalog | list | show MODEL
 
 type modelFlags struct {
 	Quant, Accelerator, Node, Public, PlanDigest string
+	Revision, Commit                             string
 	Confirm, Weights, AcceptDigest               string
 	URLVariable, KeyVariable, ModelVariable      string
 	Context, ParallelRequests, RequestsPerMinute int64
 	AcceptUnknownFit, Disconnect                 bool
 	WaitTimeout                                  time.Duration
 	Name, ApplicationID, Service, IdempotencyKey string // shared flags, set by run
-	Wait, JSON                                   bool
+	FromFile                                     string
+	Wait, JSON, FromStdin                        bool
 	names                                        []string
 }
 
 func addModelFlags(fs *flag.FlagSet) *modelFlags {
 	f := &modelFlags{}
 	own := func(name string) string { f.names = append(f.names, name); return name }
-	fs.StringVar(&f.Quant, own("quant"), "", "model quantization from the catalog; omit for the default")
+	fs.StringVar(&f.Quant, own("quant"), "", "model quantization; omit for the default")
+	fs.StringVar(&f.Revision, own("model-revision"), "", "Hugging Face model: the branch or tag to use; omit for main")
+	fs.StringVar(&f.Commit, own("model-commit"), "", "Hugging Face model: the exact commit of a reviewed plan")
 	fs.Int64Var(&f.Context, own("context"), 0, "model context size in tokens; omit for the default")
 	fs.Int64Var(&f.ParallelRequests, own("parallel-requests"), 0, "requests the model answers at once: 1, 2 or 4; omit to let the fit check choose, or to keep a deployed model's number")
 	fs.StringVar(&f.Accelerator, own("accelerator"), "", "run the model on auto, cpu or gpu")
@@ -80,6 +88,7 @@ func (f *modelFlags) misused(fs *flag.FlagSet) string {
 var (
 	modelPoll            = 3 * time.Second
 	modelInput io.Reader = os.Stdin
+	readHidden           = func() ([]byte, error) { return term.ReadPassword(int(os.Stdin.Fd())) }
 )
 
 var (
@@ -108,15 +117,17 @@ type modelPlan struct {
 }
 
 type modelCatalog struct {
-	GatewayStatus      string `json:"gateway_status"`
-	InventoryAvailable bool   `json:"inventory_available"`
-	Items              []struct {
-		models.Entry
-		Quants []struct {
-			models.Quant
-			Fit *models.FitResult `json:"fit"`
-		} `json:"quants"`
-	} `json:"items"`
+	GatewayStatus      string         `json:"gateway_status"`
+	InventoryAvailable bool           `json:"inventory_available"`
+	Items              []catalogModel `json:"items"`
+}
+
+type catalogModel struct {
+	models.Entry
+	Quants []struct {
+		models.Quant
+		Fit *models.FitResult `json:"fit"`
+	} `json:"quants"`
 }
 
 // modelCLI carries one command's client, scope and output. Results go to out;
@@ -145,6 +156,10 @@ func modelCommand(ctx context.Context, c *client, cfg config, args []string, f m
 		return m.list(ctx)
 	case action == "show" && len(args) == 2:
 		return m.show(ctx, args[1])
+	case action == "inspect" && len(args) == 2:
+		return m.inspect(ctx, args[1])
+	case action == "token" && len(args) == 2:
+		return m.token(ctx, args[1])
 	case (action == "plan" || action == "deploy") && len(args) == 2:
 		return m.deploy(ctx, args[1], action == "deploy")
 	case action == "retry" && len(args) == 2:
@@ -224,16 +239,7 @@ func (m modelCLI) catalog(ctx context.Context) error {
 			if q.Name == e.DefaultQuant {
 				quant += " *"
 			}
-			fit := "not checked"
-			if q.Fit != nil {
-				fit = map[string]string{models.Fits: "yes", models.DoesNotFit: "no"}[q.Fit.Verdict]
-				if fit == "" {
-					fit = "unknown"
-				} else if fit == "yes" {
-					fit += ", " + strings.ToUpper(q.Fit.Accelerator)
-				}
-			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", e.ID, e.Kind, e.Parameters, quant, modelBytes(q.DownloadBytes), modelBytes(q.MinimumRAM), e.DefaultContext, fit, e.License)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", e.ID, e.Kind, e.Parameters, quant, modelBytes(q.DownloadBytes), modelBytes(q.MinimumRAM), e.DefaultContext, fitsHere(q.Fit), e.License)
 		}
 	}
 	if err := w.Flush(); err != nil {
@@ -244,6 +250,18 @@ func (m modelCLI) catalog(ctx context.Context) error {
 		fmt.Fprintln(m.notes, "Hakopod could not read the servers, so nothing was checked for fit. Check that Kubernetes is reachable, then try again.")
 	}
 	return nil
+}
+
+func fitsHere(fit *models.FitResult) string {
+	switch {
+	case fit == nil:
+		return "not checked"
+	case fit.Verdict == models.Fits:
+		return "yes, " + strings.ToUpper(fit.Accelerator)
+	case fit.Verdict == models.DoesNotFit:
+		return "no"
+	}
+	return "unknown"
 }
 
 func (m modelCLI) list(ctx context.Context) error {
@@ -284,6 +302,9 @@ func (m modelCLI) show(ctx context.Context, ref string) error {
 	s := v.Selection
 	fmt.Fprintf(m.out, "%s  %s/%s  %s\n", v.Name, v.Project, v.Environment, modelState(v))
 	fmt.Fprintf(m.out, "  ID           %s\n  Catalog      %s, %s, %d tokens of context, %s\n  Runs on      %s, %s of memory reserved\n  Application  %s\n", v.ID, s.CatalogID, s.Quant, s.Context, atOnce(s), runsOn(s.Accelerator, s.Node), modelBytes(s.MemoryMiB<<20), v.Application)
+	if s.HuggingFace != nil {
+		fmt.Fprintf(m.out, "  Commit       %s\n  License      %s\n", s.HuggingFace.Commit, statedLicense(s.HuggingFace.License))
+	}
 	printModelProblem(m.out, v)
 	if v.Status == models.StatusStopped {
 		fmt.Fprintf(m.out, "\nThe model is stopped and its weights are on the disk. Start it: hakopod model deploy %s\n", v.ID)
@@ -335,14 +356,26 @@ func (m modelCLI) request(ctx context.Context, catalogID string) (models.Request
 	if !slices.Contains([]string{models.AcceleratorAuto, models.AcceleratorCPU, models.AcceleratorGPU}, r.Accelerator) {
 		return r, &exitError{2, "--accelerator must be auto, cpu or gpu"}
 	}
+	hub := strings.Contains(catalogID, "/")
+	if !hub && (m.f.Revision != "" || m.f.Commit != "") {
+		return r, &exitError{2, "--model-revision and --model-commit are only for a model from Hugging Face, such as hf.co/OWNER/NAME"}
+	}
+	if hub {
+		r.Revision, r.Commit = m.f.Revision, m.f.Commit
+	}
+	if r.Name == "" && hub {
+		if r.Name = hubModelName(catalogID); r.Name == "" {
+			return r, &exitError{2, "give the model a name with --name; clients send it"}
+		}
+	}
 	if r.Name == "" {
 		r.Name = strings.ReplaceAll(catalogID, ".", "-")
 	}
 	if !modelNamePattern.MatchString(r.Name) {
 		return r, &exitError{2, "--name must start with a lowercase letter and use at most 40 lowercase letters, digits and hyphens"}
 	}
-	if r.Quant != "" {
-		return r, nil
+	if r.Quant != "" || hub {
+		return r, nil // Hakopod chooses the version of a Hugging Face model
 	}
 	var c modelCatalog
 	if err := m.c.request(ctx, "GET", "/models/catalog", nil, "", &c); err != nil {
@@ -382,22 +415,16 @@ func (m modelCLI) deploy(ctx context.Context, ref string, deploy bool) error {
 			return err
 		}
 		in, body["request"] = r, r
-		command += " --name " + r.Name + " --quant " + r.Quant + " --accelerator " + r.Accelerator
-		if r.Context != 0 {
-			command += fmt.Sprintf(" --context %d", r.Context)
-		}
-		if r.ParallelRequests != 0 {
-			command += fmt.Sprintf(" --parallel-requests %d", r.ParallelRequests)
-		}
-		if r.Node != "" {
-			command += " --node " + r.Node
-		}
-		command += " --project " + r.Project + " --environment " + r.Environment
+		command = deployCommand(r)
 	}
 	if !deploy || m.f.PlanDigest == "" {
 		plan, err := m.review(ctx, planPath, in, !deploy)
 		if err != nil {
-			return err
+			return hubHint(err)
+		}
+		if plan.Selection.HuggingFace != nil && body["request"] != nil {
+			// The plan names the exact commit and version that were reviewed.
+			body["request"], command = plan.Request, deployCommand(plan.Request)
 		}
 		if plan.Fit != nil && plan.Fit.Verdict == models.DoesNotFit {
 			return &exitError{4, "model_does_not_fit: " + fitProblem(*plan.Fit) + " Nothing was created."}
@@ -431,6 +458,25 @@ func (m modelCLI) deploy(ctx context.Context, ref string, deploy bool) error {
 		body["acknowledge_unknown_fit"] = true
 	}
 	return m.submit(ctx, deployPath, body)
+}
+
+func deployCommand(r models.Request) string {
+	command := "hakopod model deploy " + r.CatalogID + " --name " + r.Name
+	for _, option := range [][2]string{{"--quant", r.Quant}, {"--accelerator", r.Accelerator}, {"--model-revision", r.Revision}, {"--model-commit", r.Commit}} {
+		if option[1] != "" {
+			command += " " + option[0] + " " + option[1]
+		}
+	}
+	if r.Context != 0 {
+		command += fmt.Sprintf(" --context %d", r.Context)
+	}
+	if r.ParallelRequests != 0 {
+		command += fmt.Sprintf(" --parallel-requests %d", r.ParallelRequests)
+	}
+	if r.Node != "" {
+		command += " --node " + r.Node
+	}
+	return command + " --project " + r.Project + " --environment " + r.Environment
 }
 
 // submit sends a model change and, with --wait, follows it to the end.
@@ -823,6 +869,9 @@ func printModelPlan(w io.Writer, p modelPlan) {
 	case p.Fit != nil:
 		s := p.Selection
 		fmt.Fprintf(w, "%s: %s, %s, %d tokens of context, %s\n\n", p.Request.Name, s.CatalogID, s.Quant, s.Context, atOnce(s))
+		if s.HuggingFace != nil {
+			printHubSource(w, *s.HuggingFace)
+		}
 		printModelFit(w, *p.Fit)
 	case p.ApplicationName != "":
 		fmt.Fprintf(w, "%s and %s\n", p.ApplicationName, p.ModelName)
