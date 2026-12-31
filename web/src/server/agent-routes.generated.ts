@@ -291,14 +291,14 @@ export const agentRoutes = [
     "id": "createTeamInvite",
     "method": "POST",
     "path": "/teams/{id}/invites",
-    "category": "admin",
+    "category": "credentials",
     "boundary": "installation"
   },
   {
     "id": "createProjectInvite",
     "method": "POST",
     "path": "/projects/{project}/invites",
-    "category": "admin",
+    "category": "credentials",
     "boundary": "installation"
   },
   {

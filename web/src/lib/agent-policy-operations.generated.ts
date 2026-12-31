@@ -368,7 +368,7 @@ export const policyOperations = [
     "id": "createProjectInvite",
     "method": "POST",
     "path": "/projects/{project}/invites",
-    "category": "admin",
+    "category": "credentials",
     "summary": "Create an invitation to the project."
   },
   {
@@ -424,7 +424,7 @@ export const policyOperations = [
     "id": "createTeamInvite",
     "method": "POST",
     "path": "/teams/{id}/invites",
-    "category": "admin",
+    "category": "credentials",
     "summary": "Create an invitation to the team."
   },
   {

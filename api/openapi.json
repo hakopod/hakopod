@@ -5815,23 +5815,17 @@
         },
         "x-hakopod-agent": {
           "boundary": "installation",
-          "category": "admin",
+          "category": "credentials",
+          "credential_required": true,
           "exposure": "installation",
           "permissions": [
             "admin",
-            "agent:admin"
+            "agent:admin",
+            "agent:credentials"
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": [
-            "credentials",
-            "password",
-            "token",
-            "api_key",
-            "private_key",
-            "client_secret",
-            "secret"
-          ]
+          "sensitive_fields": []
         },
         "summary": "Create an invitation to the team."
       }
@@ -5899,23 +5893,17 @@
         },
         "x-hakopod-agent": {
           "boundary": "installation",
-          "category": "admin",
+          "category": "credentials",
+          "credential_required": true,
           "exposure": "installation",
           "permissions": [
             "admin",
-            "agent:admin"
+            "agent:admin",
+            "agent:credentials"
           ],
           "prerequisite": "",
           "review": "canonical",
-          "sensitive_fields": [
-            "credentials",
-            "password",
-            "token",
-            "api_key",
-            "private_key",
-            "client_secret",
-            "secret"
-          ]
+          "sensitive_fields": []
         },
         "summary": "Create an invitation to the project."
       }

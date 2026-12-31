@@ -194,6 +194,9 @@ func (s *Server) putLoginProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	clientID, issuer := strings.TrimSpace(in.ClientID), strings.TrimSpace(in.IssuerURL)
 	moved := clientID != p.ClientID || issuer != p.IssuerURL
+	if !agentInstallationCredentials(w, r, moved) {
+		return
+	}
 	p.Enabled, p.ClientID, p.IssuerURL = in.Enabled, clientID, issuer
 	if in.ClearSecret {
 		p.ClientSecret = ""

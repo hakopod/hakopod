@@ -147,6 +147,16 @@ func decodeSMTP(w http.ResponseWriter, r *http.Request, value any) bool {
 	return true
 }
 
+// sameSender compares the addresses that replies and undeliverable mail go to.
+func sameSender(a, b string) bool {
+	if a == "" || b == "" {
+		return a == b
+	}
+	a, errA := store.NormalizeEmail(a)
+	b, errB := store.NormalizeEmail(b)
+	return errA == nil && errB == nil && a == b
+}
+
 func (s *Server) putInstallationSMTP(w http.ResponseWriter, r *http.Request) {
 	if !s.smtpAdministrator(w, r) {
 		return
@@ -196,6 +206,9 @@ func (s *Server) putInstallationSMTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if config.FromEmail != "" {
 		config.FromEmail, _ = store.NormalizeEmail(config.FromEmail)
+	}
+	if !agentInstallationCredentials(w, r, !old.SameDestination(config) || !sameSender(old.FromEmail, config.FromEmail)) {
+		return
 	}
 	password := in.Password
 	if !in.ClearPassword && password == "" {
