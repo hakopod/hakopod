@@ -148,9 +148,13 @@ func validHubRepository(repository string) bool {
 	return ok && valid(owner) && valid(name)
 }
 
-func validHubRevision(revision string) bool {
+// ValidHubRevision accepts a branch, a tag or a commit.
+func ValidHubRevision(revision string) bool {
 	return hubRevision.MatchString(revision) && !strings.Contains(revision, "..") && !strings.Contains(revision, "//") && !strings.HasSuffix(revision, "/")
 }
+
+// ValidHubCommit accepts a full commit.
+func ValidHubCommit(commit string) bool { return hubCommit.MatchString(commit) }
 
 func validHubPath(path string) bool {
 	return len(path) <= 255 && hubVersion.MatchString(path) && !slices.ContainsFunc(strings.Split(path, "/"), func(part string) bool {
@@ -213,7 +217,7 @@ func ParseHubReference(text string) (HubReference, error) {
 	if len(parts) == 3 {
 		return ref, nil
 	}
-	if ref.Revision, _ = url.PathUnescape(parts[3]); !validHubRevision(ref.Revision) {
+	if ref.Revision, _ = url.PathUnescape(parts[3]); !ValidHubRevision(ref.Revision) {
 		return HubReference{}, invalid
 	}
 	if len(parts) > 4 && parts[2] != "tree" {
@@ -398,6 +402,17 @@ func (h *Hub) accepted(ctx context.Context, token string) bool {
 	return response.StatusCode != http.StatusUnauthorized
 }
 
+// CheckToken refuses only a token that Hugging Face says is wrong. When it does
+// not answer, the token can still be saved.
+func (h *Hub) CheckToken(ctx context.Context, token string) error {
+	call, cancel := context.WithTimeout(ctx, hubTimeout)
+	defer cancel()
+	if !h.accepted(call, token) {
+		return hubError(HubTokenRefused, "Hugging Face does not accept this token. Copy the whole token, or create a new one with read access.")
+	}
+	return nil
+}
+
 // as tries without the token first, so reading a public model never uses one.
 func (h *Hub) as(token string, do func(token string) error) (used bool, err error) {
 	err = do("")
@@ -439,7 +454,7 @@ func (h *Hub) Model(ctx context.Context, repository, revision, token string) (Hu
 	if revision == "" {
 		revision = "main"
 	}
-	if !validHubRepository(repository) || !validHubRevision(revision) {
+	if !validHubRepository(repository) || !ValidHubRevision(revision) {
 		return HubModel{}, hubError(HubInvalid, "Enter a Hugging Face model as owner/name, or paste its huggingface.co address.")
 	}
 	var out struct {
@@ -645,22 +660,17 @@ func (m HubModel) Choose(version, file string) (HubVersion, error) {
 	return HubVersion{}, hubError(HubNotFound, "%s has no version %s. Look at the model again and choose a listed version.", m.Repository, version)
 }
 
-// Source reads the GGUF header of a version and returns everything a plan needs.
-// With whole it reads every part and refuses a file that is cut off. Without it,
-// only the first part is read, which is enough to compare versions.
-func (h *Hub) Source(ctx context.Context, m HubModel, v HubVersion, token string, whole bool) (HuggingFace, error) {
+// Source reads the GGUF header of every part of a version, returns everything a
+// plan needs, and refuses a file that is cut off or that the engine cannot load.
+func (h *Hub) Source(ctx context.Context, m HubModel, v HubVersion, token string) (HuggingFace, error) {
 	if len(v.Files) == 0 {
 		return HuggingFace{}, hubError(HubNoGGUF, "%s has no GGUF files, and the model engine runs only GGUF.", m.Repository)
 	}
-	files := v.Files
-	if !whole {
-		files = files[:1]
-	}
-	headers, used, err := h.readHeaders(ctx, m.Repository, m.Commit, files, token)
+	headers, used, err := h.readHeaders(ctx, m.Repository, m.Commit, v.Files, token)
 	if err != nil {
 		return HuggingFace{}, err
 	}
-	found, err := describeGGUF(headers, whole)
+	found, err := describeGGUF(headers)
 	if err != nil {
 		return HuggingFace{}, unsupported(m.Repository, v.Name, err)
 	}
@@ -852,7 +862,8 @@ func (s HuggingFace) Digest() string {
 	return hex.EncodeToString(list.Sum(nil))
 }
 
-func (s HuggingFace) bytes() (total int64) {
+// Bytes is the size of the whole download.
+func (s HuggingFace) Bytes() (total int64) {
 	for _, f := range s.Files {
 		total += f.Bytes
 	}
@@ -967,5 +978,5 @@ func (c *Catalog) ForModel(s Selection) *Catalog {
 	if s.HuggingFace == nil {
 		return c
 	}
-	return c.With(s.HuggingFace.Entry([]HubVersion{{Name: s.Quant, Bytes: s.HuggingFace.bytes(), Files: s.HuggingFace.Files}}))
+	return c.With(s.HuggingFace.Entry([]HubVersion{{Name: s.Quant, Bytes: s.HuggingFace.Bytes(), Files: s.HuggingFace.Files}}))
 }

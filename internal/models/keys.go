@@ -65,6 +65,49 @@ func OpenKey(secret []byte, id string, sealed []byte) (string, error) {
 
 func keyLabel(id string) []byte { return []byte("hakopod-model-key-v1:" + id) }
 
+// SealHubToken and OpenHubToken encrypt a Hugging Face token. The project and
+// environment are bound to it, so a row copied to another one cannot be opened.
+func SealHubToken(secret []byte, project, environment, token string) ([]byte, error) {
+	if len(secret) != 32 {
+		return nil, errors.New("the encryption key for saved tokens is unavailable")
+	}
+	if project == "" || environment == "" || !ValidHubToken(token) {
+		return nil, errors.New("the Hugging Face token is invalid")
+	}
+	gcm, err := keyCipher(secret)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, []byte(token), hubTokenLabel(project, environment)), nil
+}
+
+func OpenHubToken(secret []byte, project, environment string, sealed []byte) (string, error) {
+	if len(secret) != 32 {
+		return "", errors.New("the encryption key for saved tokens is unavailable")
+	}
+	gcm, err := keyCipher(secret)
+	if err != nil {
+		return "", err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return "", errors.New("the saved Hugging Face token is invalid")
+	}
+	plain, err := gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], hubTokenLabel(project, environment))
+	if err != nil {
+		return "", errors.New("the saved Hugging Face token cannot be decrypted; save it again")
+	}
+	return string(plain), nil
+}
+
+// Names of projects and environments have no slash.
+func hubTokenLabel(project, environment string) []byte {
+	return []byte("hakopod-hugging-face-token-v1:" + project + "/" + environment)
+}
+
 func keyCipher(secret []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(secret)
 	if err != nil {

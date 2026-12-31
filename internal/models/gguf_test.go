@@ -17,7 +17,7 @@ func ggufDescribe(data []byte, size int) (ggufModel, error) {
 	if err != nil {
 		return ggufModel{}, err
 	}
-	return describeGGUF([]*ggufHeader{h}, true)
+	return describeGGUF([]*ggufHeader{h})
 }
 
 func TestGGUFReadsAModel(t *testing.T) {
