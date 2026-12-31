@@ -163,9 +163,10 @@ internet. Key values are encrypted in Hakopod's database. An access key is retur
 once, and an application's key only ever reaches its own container.
 
 Known open item: a workflow step can print many `::add-mask::` commands, and each new
-value rebuilds the list of masked values. The work is bounded, because masking stops
-the output after 4,096 values, but it costs the server more time than ordinary log
-lines: 800 commands took about half a second in a test.
+value rebuilds the list of masked values. The work is bounded, because a log is
+withheld once it has more than 4,096 masked forms, which is about 800 values with
+their encodings. It still costs the server more time than ordinary log lines: 800
+commands took about half a second in a test.
 
 A plan shows people who are not administrators the server their model would run on
 and what the model needs, not free capacity or other servers. The gateway's limited

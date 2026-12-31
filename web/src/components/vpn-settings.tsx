@@ -17,13 +17,15 @@ import {
   type AccessPolicy,
   type AccessSecrets,
 } from '../lib/access-policy'
-import type { SecretAction } from '../lib/installation-settings'
+import { CredentialError, type SecretAction } from '../lib/installation-settings'
 import { wireguardKeyPair, wireguardProfile } from '../lib/wireguard'
 import { FormPage, FormSection } from './form-page'
 import { InstallationAccess } from './installation-access'
 import {
   InstallationCredential,
   InstallationReviewRows,
+  credentialSummary,
+  useCredentialFocus,
   useInstallationFormFocus,
 } from './installation-form-fields'
 import { GuidedEmpty } from './resource-card'
@@ -421,7 +423,9 @@ function TaskForm({
   review: boolean
   setReview: (value: boolean) => void
   reviewRows: [string, ReactNode][]
-  validate: () => string
+  // A message for the form, '' when it is ready for review, or null when the
+  // problem is already shown at its field.
+  validate: () => string | null
   save: () => Promise<Access>
   saveLabel: string
   children: ReactNode
@@ -443,8 +447,8 @@ function TaskForm({
           if (busy) return
           if (!review) {
             const problem = validate()
-            setError(problem)
-            if (!problem) setReview(true)
+            setError(problem || '')
+            if (problem === '') setReview(true)
             return
           }
           setBusy(true)
@@ -628,6 +632,7 @@ function ConnectorForm({ current }: { current: Access }) {
   const [ipNetworks, setIPNetworks] = useState((policy.ipsec?.remote_networks || []).join(' '))
   const [action, setAction] = useState<SecretAction>('keep')
   const [secret, setSecret] = useState('')
+  const [problem, setProblem] = useState<CredentialError | null>(null)
   const [review, setReview] = useState(false)
   const stored = {
     tailscale: current.connector_secrets_set?.tailscale_auth_key,
@@ -651,13 +656,8 @@ function ConnectorForm({ current }: { current: Access }) {
         ? 'openvpn_profile'
         : 'ipsec_psk'
   const needsSecret = type === 'tailscale' || type === 'openvpn' || type === 'ipsec'
-  const secretSummary = !needsSecret
-    ? undefined
-    : action === 'replace'
-      ? 'Replace with the new value'
-      : stored[type as 'tailscale' | 'openvpn' | 'ipsec']
-        ? 'Keep the stored value'
-        : 'Missing'
+  const secretStored = needsSecret && Boolean(stored[type as 'tailscale' | 'openvpn' | 'ipsec'])
+  const profileRef = useCredentialFocus<HTMLDivElement>(type === 'openvpn' ? problem : null)
 
   // One connector at a time: clear all four, then set the chosen one.
   const cleared: Partial<AccessPolicy> = {
@@ -724,7 +724,9 @@ function ConnectorForm({ current }: { current: Access }) {
                     ['Identities', `${ipLocalID} → ${ipRemoteID}`],
                     ['Remote networks', lines(ipNetworks).join(', ')],
                   ] as [string, ReactNode][])),
-          ...(secretSummary ? ([['Secret', secretSummary]] as [string, ReactNode][]) : []),
+          ...(needsSecret
+            ? ([['Secret', credentialSummary(action, secretStored)]] as [string, ReactNode][])
+            : []),
           ...(changingType && connectorOf(policy)
             ? ([['Replaces', connectorNames[connectorOf(policy)!]]] as [string, ReactNode][])
             : []),
@@ -737,13 +739,20 @@ function ConnectorForm({ current }: { current: Access }) {
       review={review}
       setReview={setReview}
       reviewRows={reviewRows}
-      validate={() =>
-        needsSecret && action !== 'replace' && !stored[type as 'tailscale' | 'openvpn' | 'ipsec']
-          ? 'Add the secret for this connector.'
-          : moved && action !== 'replace'
-            ? 'Enter the key again. The stored one belongs to the previous server.'
-            : ''
-      }
+      validate={() => {
+        const missing =
+          !needsSecret || action === 'replace'
+            ? ''
+            : !secretStored
+              ? type === 'openvpn'
+                ? 'Add the client profile for this connector.'
+                : 'Add the key for this connector.'
+              : moved
+                ? 'Enter the key again. The stored one belongs to the previous server.'
+                : ''
+        setProblem(missing ? new CredentialError(missing) : null)
+        return missing ? null : ''
+      }}
       saveLabel={type === 'none' ? 'Disconnect' : 'Save connector'}
       save={() => savePolicy(current, change, { secrets })}
     >
@@ -757,6 +766,7 @@ function ConnectorForm({ current }: { current: Access }) {
               setType(value as ConnectorType | 'none')
               setAction('keep')
               setSecret('')
+              setProblem(null)
             }}
             options={[
               { value: 'wireguard', label: 'WireGuard' },
@@ -841,7 +851,10 @@ function ConnectorForm({ current }: { current: Access }) {
               value={tsLogin}
               placeholder="Empty for Tailscale, https://… for Headscale"
               spellCheck={false}
-              onChange={(e) => setTSLogin(e.target.value)}
+              onChange={(e) => {
+                setTSLogin(e.target.value)
+                setProblem(null)
+              }}
             />
             <small className="field-help">
               The server joins without changing its firewall, DNS or routes.
@@ -871,7 +884,10 @@ function ConnectorForm({ current }: { current: Access }) {
               value={ipRemote}
               placeholder="vpn.example.com"
               spellCheck={false}
-              onChange={(e) => setIPRemote(e.target.value)}
+              onChange={(e) => {
+                setIPRemote(e.target.value)
+                setProblem(null)
+              }}
             />
           </label>
           <div className="form-grid-two">
@@ -890,7 +906,10 @@ function ConnectorForm({ current }: { current: Access }) {
                 value={ipRemoteID}
                 placeholder="vpn.example.com"
                 spellCheck={false}
-                onChange={(e) => setIPRemoteID(e.target.value)}
+                onChange={(e) => {
+                  setIPRemoteID(e.target.value)
+                  setProblem(null)
+                }}
               />
             </label>
           </div>
@@ -911,8 +930,13 @@ function ConnectorForm({ current }: { current: Access }) {
             label={type === 'tailscale' ? 'Auth key' : 'Pre-shared key'}
             configured={Boolean(stored[type])}
             moved={Boolean(moved)}
+            clearable={false}
+            problem={problem}
             action={action}
-            onAction={setAction}
+            onAction={(next) => {
+              setAction(next)
+              setProblem(null)
+            }}
             value={secret}
             onValue={setSecret}
             maxLength={type === 'tailscale' ? 512 : 256}
@@ -921,24 +945,28 @@ function ConnectorForm({ current }: { current: Access }) {
       )}
       {type === 'openvpn' && (
         <FormSection title="Client profile">
-          <label>
-            Profile
-            <SelectField
-              label="Profile action"
-              value={action === 'clear' ? 'keep' : action}
-              onValueChange={(value) => {
-                setAction(value as SecretAction)
-                setSecret('')
-              }}
-              options={[
-                {
-                  value: 'keep',
-                  label: stored.openvpn ? 'Keep stored profile' : 'No stored profile',
-                },
-                { value: 'replace', label: stored.openvpn ? 'Replace profile' : 'Add profile' },
-              ]}
-            />
-          </label>
+          <div ref={profileRef}>
+            <label>
+              Profile
+              <SelectField
+                label="Profile action"
+                value={action}
+                error={problem?.message}
+                onValueChange={(value) => {
+                  setAction(value as SecretAction)
+                  setSecret('')
+                  setProblem(null)
+                }}
+                options={[
+                  {
+                    value: 'keep',
+                    label: stored.openvpn ? 'Keep stored profile' : 'No stored profile',
+                  },
+                  { value: 'replace', label: stored.openvpn ? 'Replace profile' : 'Add profile' },
+                ]}
+              />
+            </label>
+          </div>
           {action === 'replace' && (
             <label>
               Profile (.ovpn)
