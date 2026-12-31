@@ -327,7 +327,7 @@ Migration `116_models.sql`:
 - **`model_keys`**: kind (`application` or `access`), application ID, name, sealed
   key and its hash, allowed models, request limit.
 
-Migration `120_model_hugging_face.sql` adds `model_hugging_face_tokens`: one sealed token
+Migration `124_model_hugging_face.sql` adds `model_hugging_face_tokens`: one sealed token
 per project and environment.
 
 Keys are sealed like managed-database credentials. Hakopod's database is the
@@ -513,7 +513,16 @@ five attempts with a clear error, and one retry finished the download once the
 connection was back. `scripts/run-development-models-acceptance.py` does not cover
 this; it was a manual run.
 
-Still to prove: a download resumes when the engine's pod restarts too, and
+Proven on 2027-01-01 with files from huggingface.co and the engine of the pinned arm64
+image, in a container without internet: the plan came from the real GGUF header, a
+download that was stopped at 44.0 of 88.2 MB continued from the same byte, the
+SHA-256 matched, and the engine loaded `bartowski/SmolLM2-135M-Instruct-GGUF` and
+answered a chat request. The same run with `CompendiumLabs/bge-small-en-v1.5-gguf`
+returned embeddings. This ran the real download code over `docker exec`, without
+Kubernetes. The streaming over Kubernetes exec has its own tests against a local server.
+
+Still to prove: a download resumes when the engine's pod restarts too, a Hugging Face
+download on a real cluster, a private or gated repository with a real token, and
 everything about GPUs.
 
 ## Out of scope for v1
