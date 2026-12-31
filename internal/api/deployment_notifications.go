@@ -352,38 +352,6 @@ func notificationClient() *http.Client {
 			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
 		}}}
 }
-func (s *Server) RunNotifications(ctx context.Context) {
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	client := notificationClient()
-	defer client.CloseIdleConnections()
-	for {
-		s.deliverNotifications(ctx, client)
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-func (s *Server) deliverNotifications(parent context.Context, client *http.Client) {
-	cleanup, cancel := context.WithTimeout(parent, 3*time.Second)
-	_ = s.Store.PruneNotifications(cleanup)
-	cancel()
-	for i := 0; i < 2 && parent.Err() == nil; i++ {
-		ctx, cancel := context.WithTimeout(parent, 15*time.Second)
-		d, err := s.Store.ClaimNotification(ctx)
-		if err != nil || d == nil {
-			cancel()
-			return
-		}
-		outcome, message := s.deliverNotification(ctx, client, *d)
-		cancel()
-		finish, stop := context.WithTimeout(parent, 3*time.Second)
-		_ = s.Store.FinishNotification(finish, *d, outcome, message)
-		stop()
-	}
-}
 func (s *Server) deliverNotification(ctx context.Context, client *http.Client, d store.NotificationDelivery) (string, string) {
 	var payload map[string]any
 	if json.Unmarshal(d.Payload, &payload) != nil {
@@ -440,7 +408,7 @@ func (s *Server) deliverNotification(ctx context.Context, client *http.Client, d
 		if !s.smtpMailAvailable(ctx) {
 			return "pending", "SMTP delivery is not configured or enabled."
 		}
-		if err := s.sendAuthMail(ctx, secret.Destination, subject, text); err != nil {
+		if err := s.sendBackgroundMail(ctx, secret.Destination, subject, text); err != nil {
 			return "pending", "Email delivery failed; retry scheduled."
 		}
 		return "sent", ""

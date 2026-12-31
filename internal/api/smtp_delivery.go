@@ -15,7 +15,24 @@ import (
 	"github.com/hakopod/hakopod/internal/store"
 )
 
-var authMailSlots = make(chan struct{}, 2)
+// Account mail has its own connections: alarms and notifications, which a
+// project can cause in any number, must not keep a sign-in message from leaving.
+var (
+	authMailSlots       = make(chan struct{}, 2)
+	backgroundMailSlots = make(chan struct{}, 2)
+)
+
+// sendBackgroundMail sends an alarm or a notification. It waits for its turn
+// for as long as ctx allows.
+func (s *Server) sendBackgroundMail(ctx context.Context, recipient, subject, body string) error {
+	select {
+	case backgroundMailSlots <- struct{}{}:
+		defer func() { <-backgroundMailSlots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return s.deliverAuthMail(ctx, recipient, subject, body)
+}
 
 func (s *Server) sendAuthMail(ctx context.Context, recipient, subject, body string) error {
 	config, err := s.effectiveSMTP(ctx)

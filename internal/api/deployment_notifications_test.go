@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -211,12 +212,15 @@ func TestDeploymentNotificationsQueueDeliveryAndAuthorization(t *testing.T) {
 		t.Fatal("duplicate deliveries", count)
 	}
 	seen := map[string]int{}
+	var seenLock sync.Mutex
 	fake := &http.Client{Transport: notificationRoundTrip(func(r *http.Request) (*http.Response, error) {
 		body, _ := io.ReadAll(r.Body)
 		var data map[string]any
 		if json.Unmarshal(body, &data) != nil {
 			t.Fatal("not JSON")
 		}
+		seenLock.Lock()
+		defer seenLock.Unlock()
 		if strings.Contains(string(body), "nginx") || strings.Contains(string(body), "spec") {
 			t.Fatal("spec data included")
 		}
@@ -247,8 +251,11 @@ func TestDeploymentNotificationsQueueDeliveryAndAuthorization(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
 	})}
-	s.deliverNotifications(ctx, fake)
-	s.deliverNotifications(ctx, fake)
+	sender := newNotificationSender()
+	for range 2 {
+		s.deliverNotifications(ctx, fake, sender)
+		sender.running.Wait()
+	}
 	for _, kind := range []string{"slack", "discord", "webhook"} {
 		if seen[kind] != 1 {
 			t.Fatal(seen)
@@ -285,7 +292,7 @@ func TestDeploymentNotificationsQueueDeliveryAndAuthorization(t *testing.T) {
 	// Tests are durable, rate limited and honour revisions.
 	call("POST", "/"+target.ID+"/test", token, map[string]int64{"expected_revision": target.Revision}, 202)
 	call("POST", "/"+target.ID+"/test", token, map[string]int64{"expected_revision": target.Revision}, 400)
-	job, err := db.ClaimNotification(ctx)
+	job, err := db.ClaimNotification(ctx, nil)
 	if err != nil || job == nil {
 		t.Fatal(err)
 	}
@@ -389,7 +396,9 @@ func TestNotificationEmailUsesConfiguredSMTP(t *testing.T) {
 	if _, err = db.TestNotification(ctx, p, app, target.ID, target.Revision); err != nil {
 		t.Fatal(err)
 	}
-	s.deliverNotifications(ctx, nil)
+	sender := newNotificationSender()
+	s.deliverNotifications(ctx, nil, sender)
+	sender.running.Wait()
 	select {
 	case body := <-received:
 		if !strings.Contains(body, "recipient@example.test") || !strings.Contains(body, "email-app") {
