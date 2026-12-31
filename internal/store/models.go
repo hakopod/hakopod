@@ -141,19 +141,23 @@ func checkModelPlacement(ctx context.Context, tx pgx.Tx, m models.Model, seen []
 // every running model as published. Nothing that only removes calls it, so a
 // removal always succeeds and always finds a configuration that can be applied.
 func checkGatewayBudget(ctx context.Context, tx pgx.Tx, project string, access bool) error {
-	if err := lockModelGateway(ctx, tx); err != nil {
+	if err := checkGatewaySize(ctx, tx, access); err != nil {
 		return err
 	}
+	// Stopped models count towards the shares: they can start again, and
+	// stopping one must not be a way to get more than a share.
 	var names, others, own []string
+	var shared bool
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(name),'{}'),COALESCE(array_agg(name) FILTER(WHERE project<>$1),'{}'),
- ARRAY(SELECT k.id FROM model_keys k LEFT JOIN applications a ON a.id=k.application_id LEFT JOIN models m ON m.id=k.model_id WHERE COALESCE(a.project,m.project)=$1)
- FROM models WHERE desired='running' AND deleted_at IS NULL`, project).Scan(&names, &others, &own); err != nil {
+ ARRAY(SELECT k.id FROM model_keys k LEFT JOIN applications a ON a.id=k.application_id LEFT JOIN models m ON m.id=k.model_id WHERE COALESCE(a.project,m.project)=$1),
+ EXISTS(SELECT 1 FROM applications WHERE project NOT IN ($1,$2))
+ FROM models WHERE desired<>'deleted' AND deleted_at IS NULL`, project, models.GatewayProject).Scan(&names, &others, &own, &shared); err != nil || !shared {
 		return err
 	}
 	var keys, otherKeys [2][]models.GatewayKey
 	for i, kind := range []string{"application", "access"} {
 		var err error
-		if keys[i], err = gatewayKeys(ctx, tx, "k.kind='"+kind+"'", "true"); err != nil {
+		if keys[i], err = gatewayKeys(ctx, tx, "k.kind='"+kind+"'", "m.desired<>'deleted'"); err != nil {
 			return err
 		}
 		for _, k := range keys[i] {
@@ -170,17 +174,41 @@ func checkGatewayBudget(ctx context.Context, tx pgx.Tx, project string, access b
 	if err != nil {
 		return err
 	}
-	if access && share > models.GatewayAccessBudget {
-		return fmt.Errorf("%w: the access keys of all projects already use all the space the model gateway has for them; delete access keys that are no longer used, then try again", ErrConflict)
-	}
 	if access && models.GatewayShareExceeded(share, otherShare, models.GatewayAccessBudget) {
 		return fmt.Errorf("%w: this project's access keys use more than their share of the model gateway, and the space that is left is kept for other projects; delete access keys that are no longer used, then try again", ErrConflict)
 	}
-	if total > models.GatewayBudget {
-		return fmt.Errorf("%w: the model gateway has no space for more models or keys: this change needs %d of %d KiB; delete unused access keys, disconnect applications or delete models, then try again", ErrConflict, (total+1023)>>10, models.GatewayBudget>>10)
-	}
 	if models.GatewayShareExceeded(total, otherTotal, models.GatewayBudget) {
 		return fmt.Errorf("%w: this project uses more than its share of the model gateway, and the space that is left is kept for other projects; delete unused access keys, disconnect applications or delete models of this project, then try again", ErrConflict)
+	}
+	return nil
+}
+
+// checkGatewaySize is the part of the budget that also holds for a stopped model
+// that starts again: the configuration of all running models has to fit.
+func checkGatewaySize(ctx context.Context, tx pgx.Tx, access bool) error {
+	if err := lockModelGateway(ctx, tx); err != nil {
+		return err
+	}
+	var names []string
+	if err := tx.QueryRow(ctx, "SELECT COALESCE(array_agg(name),'{}') FROM models WHERE desired='running' AND deleted_at IS NULL").Scan(&names); err != nil {
+		return err
+	}
+	var keys [2][]models.GatewayKey
+	for i, kind := range []string{"application", "access"} {
+		var err error
+		if keys[i], err = gatewayKeys(ctx, tx, "k.kind='"+kind+"'", "m.desired='running'"); err != nil {
+			return err
+		}
+	}
+	total, share, err := models.GatewaySize(names, keys[0], keys[1])
+	if err != nil {
+		return err
+	}
+	if access && share > models.GatewayAccessBudget {
+		return fmt.Errorf("%w: the access keys of all projects already use all the space the model gateway has for them; delete access keys that are no longer used, then try again", ErrConflict)
+	}
+	if total > models.GatewayBudget {
+		return fmt.Errorf("%w: the model gateway has no space for more models or keys: this change needs %d of %d KiB; delete unused access keys, disconnect applications or delete models, then try again", ErrConflict, (total+1023)>>10, models.GatewayBudget>>10)
 	}
 	return nil
 }
@@ -189,7 +217,7 @@ func checkGatewayBudget(ctx context.Context, tx pgx.Tx, project string, access b
 // constants of this package.
 func gatewayKeys(ctx context.Context, tx pgx.Tx, which, routed string) ([]models.GatewayKey, error) {
 	rows, err := tx.Query(ctx, `SELECT k.id,k.key_hash,COALESCE(array_agg(m.name ORDER BY m.name) FILTER(WHERE m.name IS NOT NULL),'{}'),k.requests_per_minute FROM model_keys k LEFT JOIN applications a ON a.id=k.application_id
- LEFT JOIN models m ON `+routed+` AND m.desired='running' AND m.deleted_at IS NULL AND (k.kind='access' AND m.id=k.model_id OR k.kind='application' AND m.project=a.project AND m.name=ANY(k.models)) WHERE `+which+` GROUP BY k.id ORDER BY k.id`)
+ LEFT JOIN models m ON `+routed+` AND m.deleted_at IS NULL AND (k.kind='access' AND m.id=k.model_id OR k.kind='application' AND m.project=a.project AND m.name=ANY(k.models)) WHERE `+which+` GROUP BY k.id ORDER BY k.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +386,7 @@ func (s *Store) changeModel(ctx context.Context, tx pgx.Tx, p Principal, next mo
 		return saved, err
 	}
 	if starts { // its name returns to the gateway configuration
-		if err = checkGatewayBudget(ctx, tx, saved.Project, false); err != nil {
+		if err = checkGatewaySize(ctx, tx, false); err != nil {
 			return saved, err
 		}
 	}
@@ -1284,7 +1312,7 @@ func (s *Store) ModelGatewayInputs(ctx context.Context) ([]models.Model, []model
 	if err != nil {
 		return nil, nil, err
 	}
-	keys, err := gatewayKeys(ctx, tx, "true", "m.published")
+	keys, err := gatewayKeys(ctx, tx, "true", "m.published AND m.desired='running'")
 	return published, keys, err
 }
 
