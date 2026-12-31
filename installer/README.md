@@ -68,7 +68,7 @@ as answers. For an unattended installation, pass an explicit `--config` and
 `--dry-run` or `--yes`. The config version must match `--version`; when omitted, the bootstrap
 uses the version in the config. `--resume --config /etc/hakopod/config.json`
 downloads that same version and delegates to the existing ownership checks.
-Resume does not upgrade or replace installation inputs. The separate `--upgrade` path and owner-only dashboard controls are described in [installation maintenance](../docs/installation-maintenance.md). Alpha.4 does not yet contain that protocol.
+Resume does not upgrade or replace installation inputs. The separate `--upgrade` path and owner-only dashboard controls are described in [installation maintenance](../docs/installation-maintenance.md). Alpha.4 does not yet contain that protocol. `--update` replaces Node, Helm and the maintenance helper, K3s, HAProxy, cert-manager or PostgreSQL with the versions of the installed release; see [update the runtime](../docs/installation-maintenance.md#update-the-runtime).
 
 Checksums downloaded with the archive establish consistency, not publisher
 identity. Releases also publish GitHub provenance attestations. For an
@@ -94,7 +94,7 @@ printed `ssh -L` command. If neither is possible, use `--terminal`.
 | --- | --- |
 | no options, `--version`, `--web`, `--web-port` | Setup page |
 | `--terminal` | Questions in the terminal |
-| `--config`, `--yes`, `--resume`, `--upgrade`, `--dry-run` | As before; never the setup page |
+| `--config`, `--yes`, `--resume`, `--upgrade`, `--update`, `--dry-run` | As before; never the setup page |
 
 `--web` and `--web-port` cannot be combined with the options in the other two rows.
 A busy port stops the installer; it never picks another port by itself. A release
@@ -449,8 +449,7 @@ review. Failures stop
 without deleting already installed objects; prepare a fresh plan to resume.
 
 Use the new release kit for a controller upgrade and review its changes. Normal
-API/dashboard maintenance does not upgrade controllers or replace an existing
-privileged maintenance helper. Keep the prior kit and plan. Controller changes
+API/dashboard maintenance does not upgrade controllers. Keep the prior kit and plan. Controller changes
 may affect active databases; take required database backups and use an operator
 maintenance window. A rollback of an API binary is not a controller rollback.
 

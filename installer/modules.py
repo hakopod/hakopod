@@ -86,6 +86,26 @@ CONFIG=Path('/etc/hakopod/config.json')
 API_ENV=Path('/etc/hakopod/api.env')
 HELM=['/opt/hakopod/tools/helm','--kubeconfig=/etc/hakopod/admin-kubeconfig']
 
+INGRESS='hakopod-ingress-kubernetes-ingress'
+
+def ingress_values(read_json, output):
+    """The values of the installed HAProxy release and its live settings, which
+    Hakopod and administrators change without Helm."""
+    values=json.loads(output([*HELM,'-n','haproxy-controller','get','values','hakopod-ingress','-o','json'],timeout=30,text=True)) or {}
+    live=read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {}
+    controller=values.setdefault('kubernetes-ingress',{}).setdefault('controller',{})
+    controller['config']=live
+    controller['replicaCount']=read_json('-n','haproxy-controller','get','deployment',INGRESS)['spec']['replicas']
+    return values,live
+
+def keep_ingress_config(live, read_json, run_command):
+    """Put the settings back after Helm ran. Helm adds missing defaults, and a
+    rollback removes everything it did not install, traffic rules included."""
+    if (read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {})==live:return
+    with tempfile.TemporaryDirectory(prefix='hakopod-ingress-') as tmp:
+        patch=Path(tmp)/'patch.json';patch.write_text(json.dumps([{'op':'add','path':'/data','value':live}]))
+        run_command(*KUBE,'-n','haproxy-controller','patch','configmap',INGRESS,'--type=json','--patch-file',str(patch))
+
 def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=None, run_command=None, read_json=None, port_free=None, output=None):
     """Change the public TCP allowlist of a completed installation: HAProxy host
     ports, the API's HAKOPOD_PUBLIC_TCP_PORTS and config.json move together.
@@ -112,11 +132,12 @@ def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=N
         return
     if not (chart/'Chart.yaml').is_file():
         raise ValueError('Run this from the installer kit of the installed release: its deploy/charts directory is missing')
-    values=json.loads(output([*HELM,'-n','haproxy-controller','get','values','hakopod-ingress','-o','json'],timeout=30,text=True))
-    values.setdefault('kubernetes-ingress',{}).setdefault('controller',{}).setdefault('service',{})['tcpPorts']=[{'name':'tcp-'+str(port),'port':port,'targetPort':port} for port in ports]
+    values,live=ingress_values(read_json,output)
+    values['kubernetes-ingress']['controller'].setdefault('service',{})['tcpPorts']=[{'name':'tcp-'+str(port),'port':port,'targetPort':port} for port in ports]
     with tempfile.TemporaryDirectory(prefix='hakopod-tcp-') as tmp:
         path=Path(tmp)/'haproxy.json';path.write_text(json.dumps(values))
-        run_command(*HELM,'upgrade','hakopod-ingress',str(chart),'--namespace','haproxy-controller','--values',str(path),'--wait','--timeout','3m')
+        try:run_command(*HELM,'upgrade','hakopod-ingress',str(chart),'--namespace','haproxy-controller','--values',str(path),'--wait','--timeout','3m')
+        finally:keep_ingress_config(live,read_json,run_command)
     listed=','.join(map(str,ports))
     lines=[line for line in api_env.read_text().splitlines() if not line.startswith('HAKOPOD_PUBLIC_TCP_PORTS=')]
     host.write(api_env,'\n'.join(lines+['HAKOPOD_PUBLIC_TCP_PORTS='+json.dumps(listed)])+'\n')

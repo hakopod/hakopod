@@ -54,18 +54,21 @@ New installs include `hakopod-maintenance`, a root-owned service accessible only
 through a local Unix socket. The API service can request fixed log/status/upgrade
 operations; it cannot choose a shell command, unit, repository or download URL.
 On alpha.4, a supported bootstrap upgrade installs this service before starting
-the new dashboard. A running maintenance helper is not replaced by a binary
-upgrade. Helper and runtime migrations need a separate reviewed procedure.
+the new dashboard. The upgrade itself never replaces a running maintenance helper,
+Node or Helm. A command-line upgrade does that in a separate step right after it; see
+[update the runtime](#update-the-runtime).
 
 Updates checks the official GitHub release API and caches results for 15 minutes.
 Stable installs stay on stable releases; alpha installs include prereleases.
 Checks inspect at most 30 release records and eight candidate manifests, newest
 first, within the current major/minor series. A release must provide an
 `upgrade.json` compatibility manifest and checksummed binary/dashboard assets.
-The manifest must explicitly name the installed source version and match the
-supported runtime pins. The updater also checks installed K3s and the retained
-Helm/Node download checksums. Missing cache or changed runtime pins require
-administrator inspection. A network failure is shown as unavailable.
+The manifest must explicitly name the installed source version and the installed
+runtime pins (Node, Helm, K3s and helper). The updater also checks installed K3s
+and the retained Helm/Node download checksums. A release can name several runtimes,
+so an installation with an older runtime can still upgrade. If a release does not
+name the installed one, the check says so and nothing is stopped. A network failure
+is shown as unavailable.
 
 The upgrade:
 
@@ -112,8 +115,8 @@ Older helpers, including alpha.10, checked HTTPS against
 failure while the dashboard and API remain operational. The updated check uses
 the same configured certificate generation as the dashboard, retaining hostname
 and certificate verification. Do not disable TLS verification or rerun setup to
-work around this error. Binary upgrades retain existing privileged helpers, so
-use the updated helper from a verified installer kit when diagnosing that case.
+work around this error. [Update the runtime](#update-the-runtime) to replace the
+installed helper.
 
 Release builders list candidate source versions in `release/upgrade-paths.json`.
 Tagged releases refuse to build without an explicit policy entry, preventing an
@@ -131,6 +134,62 @@ Alpha.9 shipped an empty compatibility list. Attempting an upgrade to it stops
 before management services or application data change. Use a newer release whose
 manifest names your installed version, rather than bypassing the check. The
 installed version is the target of `readlink /opt/hakopod/current`.
+
+### Update the runtime
+
+Hakopod runs on Node, Helm, K3s, HAProxy, cert-manager, PostgreSQL and a privileged
+maintenance helper. Each release pins the versions it was built with. An upgrade
+replaces only the API and dashboard, so newer versions of the rest need these steps.
+
+`installer.sh --upgrade` updates Node, Helm and the helper itself, after the upgrade
+has finished. If that step fails, the upgraded Hakopod keeps running with the old
+runtime and the command to retry is printed.
+
+An upgrade from the dashboard does not. Updates then shows a note until you run this
+on the server, with `installer.sh` downloaded [as above](#upgrades):
+
+```sh
+sudo sh installer.sh --update runtime
+```
+
+The other parts are separate because each interrupts something. The upgrade and the
+runtime update list the ones that have a newer version:
+
+| Command | What it interrupts |
+| --- | --- |
+| `sudo sh installer.sh --update runtime` | The dashboard restarts. The API, K3s and applications keep running. |
+| `sudo sh installer.sh --update k3s` | Kubernetes stops answering for about a minute. Running applications keep serving, but nothing new starts. On a slow or busy server public traffic can stop until K3s is back, and Kubernetes can restart applications that do not answer it in time. Choose a quiet moment; an overloaded server is refused. The cluster's DNS pod is replaced too. |
+| `sudo sh installer.sh --update ingress` | Public HTTP, HTTPS and TCP traffic stops for up to about a minute while HAProxy is replaced. Open connections close. |
+| `sudo sh installer.sh --update cert-manager` | New certificates wait. Certificates in use stay valid. |
+| `sudo sh installer.sh --update database` | The API and dashboard stop for up to a minute. Only for the PostgreSQL pod that Hakopod manages; application databases are not touched. |
+
+Run `runtime` first; the others need its helper. Each command:
+
+- uses the installer kit of the installed release, checked against `SHA256SUMS`, and
+  the versions pinned in it. It never changes the Hakopod version.
+- says what it interrupts and asks you to type `update` and the name. `--yes` accepts
+  that; `--dry-run` changes nothing and lists the parts with a newer version.
+- downloads and checks first, then makes the change and checks the result. If a check
+  fails or you stop the command, it puts the previous version back and says so.
+- does not restart applications itself.
+
+After a runtime update the previous Node, Helm and helper stay next to the new ones
+in `/opt/hakopod`, with names ending in `.previous`. After a K3s update so does the
+old binary, and `/var/lib/hakopod/maintenance/backup-k3s-*` holds a copy of the K3s
+datastore from before it. A database update keeps a backup in
+`/var/lib/hakopod/maintenance/backup-*`. Remove these when you no longer need them.
+Files edited by hand in `/opt/hakopod/maintenance` or `hakopod-maintenance.service`
+are replaced; use systemd drop-ins for your own settings.
+
+HAProxy settings saved in the dashboard are kept. The new controller reads some
+application annotations more strictly; see [HAProxy](haproxy.md#stricter-annotations).
+K3s updates cover this server only. Update workers that you joined yourself with the
+same K3s version afterwards.
+
+Alpha.105 and older cannot update their runtime. Upgrade first, from the dashboard or
+with `installer.sh --upgrade`. Their helper keeps working with newer releases as long
+as its own Node, Helm and K3s are unchanged, so do not replace files in
+`/opt/hakopod/tools` or `/var/lib/hakopod/downloads` by hand.
 
 ### Git and registry credential storage
 
@@ -152,7 +211,7 @@ sudo python3 /path/to/verified-installer/installer/credentials.py
 ```
 
 This repair needs no service restart and changes only the missing namespace label.
-Run it from the verified kit: a binary upgrade deliberately preserves the existing
+Run it from the verified kit: a dashboard upgrade preserves the existing
 privileged maintenance helper. Dashboard upgrades through an older helper do not
 run this new repair, so use the new bootstrap or the explicit repair command for
 an affected host. If the label is already correct, inspect Kubernetes connectivity

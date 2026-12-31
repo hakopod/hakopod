@@ -207,6 +207,20 @@ export function InstallationUpdates() {
               <p>{operation.message}</p>
             </div>
           )}
+          {status.data.runtime_update_command && !running && (
+            <Note>
+              This server still runs an older Node, Helm or maintenance helper. To update them, run{' '}
+              <code>{status.data.runtime_update_command}</code> on the server with the{' '}
+              <a
+                href="https://github.com/hakopod/hakopod/blob/main/docs/installation-maintenance.md#update-the-runtime"
+                target="_blank"
+                rel="noreferrer"
+              >
+                installer script
+              </a>
+              . The dashboard restarts; your applications keep running.
+            </Note>
+          )}
           {status.data.update_available && (
             <Button
               variant="primary"

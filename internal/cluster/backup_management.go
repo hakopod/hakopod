@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -16,7 +17,14 @@ import (
 	"k8s.io/client-go/tools/remotecommand"
 )
 
-const managedBackupImage = "postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73"
+// managedBackupImages are the installer's PostgreSQL pins, newest first. An
+// application upgrade does not replace the management database, so the pins of
+// earlier releases stay accepted.
+var managedBackupImages = []string{
+	"postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+	"postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73",
+}
+
 const installationLabel = "hakopod.com/installation"
 
 // ManagedBackupPod is reserved for explicitly configured installer mode. It
@@ -56,7 +64,7 @@ func (c *Client) ManagedBackupPod(ctx context.Context) (string, types.UID, strin
 	if rs.UID != pod.OwnerReferences[0].UID || len(rs.OwnerReferences) != 1 || rs.OwnerReferences[0].Kind != "Deployment" || rs.OwnerReferences[0].UID != deployment.UID || rs.OwnerReferences[0].Name != deployment.Name || rs.Labels[installationLabel] != id || rs.OwnerReferences[0].Controller == nil || !*rs.OwnerReferences[0].Controller {
 		return "", "", "", fmt.Errorf("management database controller chain changed")
 	}
-	if len(pod.Spec.Containers) != 1 || pod.Spec.Containers[0].Name != "postgres" || pod.Spec.Containers[0].Image != managedBackupImage {
+	if len(pod.Spec.Containers) != 1 || pod.Spec.Containers[0].Name != "postgres" || !slices.Contains(managedBackupImages, pod.Spec.Containers[0].Image) {
 		return "", "", "", fmt.Errorf("management database image differs from the verified installer pin")
 	}
 	ready := false

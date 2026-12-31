@@ -327,6 +327,44 @@ exec '{sys.executable}' "$@"
         for port in ('', '0', '3000x', '-1', '123456', '--web'):
             self.assertNotEqual(subprocess.run(['sh', str(SCRIPT), '--web-port', port], capture_output=True, timeout=10).returncode, 0, port)
 
+    def test_update_uses_the_kit_of_the_installed_release(self):
+        installed = '0.1.0-alpha.106'
+        for arguments, supported, message in (
+                (['--yes'], True, None), (['--dry-run'], True, None), (['--yes', '--version', installed], True, None),
+                (['--yes', '--version', '0.1.0-alpha.107'], True, 'uses the installed release, ' + installed),
+                (['--yes'], False, 'nothing was changed. Upgrade first')):
+            with self.subTest(arguments=arguments, supported=supported), contextlib.ExitStack() as stack:
+                def extract(source, destination, root):
+                    folder = destination / root / 'installer'
+                    folder.mkdir(parents=True)
+                    for name in ('maintenance.py', *(['updates.py'] if supported else [])): (folder / name).touch()
+                stack.enter_context(patch.object(bootstrap, 'installed_version', return_value=installed))
+                stack.enter_context(patch.object(bootstrap, 'architecture', return_value='amd64'))
+                stack.enter_context(patch.object(bootstrap.os, 'geteuid', return_value=0))
+                stack.enter_context(patch.object(bootstrap.shutil, 'which', return_value='/bin/bash'))
+                downloads = stack.enter_context(patch.object(bootstrap, 'download'))
+                stack.enter_context(patch.object(bootstrap, 'checksums', return_value={f'hakopod_{installed}_installer.tar.gz': 'a' * 64}))
+                stack.enter_context(patch.object(bootstrap, 'extract_kit', side_effect=extract))
+                stack.enter_context(patch.object(bootstrap, 'open_terminal', return_value=io.StringIO()))
+                run = stack.enter_context(patch.object(bootstrap.subprocess, 'run', return_value=types.SimpleNamespace(returncode=3)))
+                stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                if message:
+                    with self.assertRaisesRegex(ValueError, message): bootstrap.main(['--update', 'k3s', *arguments])
+                    run.assert_not_called()
+                    continue
+                self.assertEqual(bootstrap.main(['--update', 'k3s', *arguments]), 3)
+                command = run.call_args.args[0]
+                self.assertEqual((command[-3:], command[1:3]), (['--update', 'k3s', arguments[0]], ['-E', '-s']))
+                self.assertTrue(all(installed in call.args[0] for call in downloads.call_args_list))
+
+    def test_update_arguments_are_checked_before_any_work(self):
+        for arguments, message in ((('--update',), 'requires a value'), (('--update', 'helm'), '--update takes'), (('--update', '--yes'), 'requires a value'),
+                                   (('--update', 'runtime', '--upgrade'), 'cannot be combined'), (('--upgrade', '--update', 'runtime'), 'cannot be combined'),
+                                   (('--web', '--update', 'runtime'), 'cannot be combined')):
+            result = subprocess.run(['sh', str(SCRIPT), *arguments], capture_output=True, text=True, timeout=10)
+            self.assertEqual((result.returncode, result.stdout), (1, ''), arguments)
+            self.assertIn(message, result.stderr)
+
     def test_unfinished_installation_selects_its_own_release(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -387,8 +425,6 @@ exec '{sys.executable}' "$@"
                 os.close(master)
 
 
-if __name__ == '__main__':
-    unittest.main()
 class IsolationTest(unittest.TestCase):
     """Root scripts must not load or run anything from the current directory or PYTHON* variables."""
     SCRIPTS = ('scripts/installer.sh', 'scripts/install.sh', 'scripts/install-database-controllers.sh')
@@ -435,3 +471,5 @@ class IsolationTest(unittest.TestCase):
                     self.assertRegex(line, r"python3 -I (-|-c) |python3 -E -s |'python3', '-E', '-s'")
 
 
+if __name__ == '__main__':
+    unittest.main()

@@ -16,15 +16,16 @@ export PATH
 hakopod_prerequisites() {
   bootstrap_dry_run=false
   bootstrap_help=false
-  bootstrap_web='' bootstrap_terminal=false bootstrap_existing=''
+  bootstrap_web='' bootstrap_terminal=false bootstrap_existing='' bootstrap_update='' bootstrap_upgrade=false
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --dry-run) bootstrap_dry_run=true; bootstrap_existing=$1; shift;;
       --help|-h) bootstrap_help=true; shift;;
-      --resume|--yes|--upgrade) bootstrap_existing=$1; shift;;
+      --upgrade) bootstrap_upgrade=true; bootstrap_existing=$1; shift;;
+      --resume|--yes) bootstrap_existing=$1; shift;;
       --web) bootstrap_web=$1; shift;;
       --terminal) bootstrap_terminal=true; shift;;
-      --config|--version|--web-port)
+      --config|--version|--web-port|--update)
         if [ "$#" -lt 2 ] || [ -z "$2" ]; then
           printf '%s requires a value\n' "$1" >&2; return 1
         fi
@@ -35,6 +36,9 @@ hakopod_prerequisites() {
           --web-port)
             case "$2" in *[!0-9]*|0*|??????*) printf '%s\n' '--web-port must be a port number, such as 3000.' >&2; return 1;; esac
             bootstrap_web=$1;;
+          --update)
+            case "$2" in runtime|k3s|ingress|cert-manager|database) ;; *) printf '%s\n' '--update takes runtime, k3s, ingress, cert-manager or database.' >&2; return 1;; esac
+            bootstrap_update=$2; bootstrap_existing=$1;;
           --config) bootstrap_existing=$1;;
         esac
         shift 2;;
@@ -45,12 +49,19 @@ hakopod_prerequisites() {
     printf '%s\n' 'Usage: sh installer.sh [--version VERSION] [--web-port PORT]' \
       '       sh installer.sh --terminal [--version VERSION]' \
       '       sh installer.sh --config FILE [--version VERSION] [--dry-run] [--resume] [--yes]' \
-      '       sh installer.sh --upgrade [--version VERSION] [--dry-run] [--yes]' '' \
+      '       sh installer.sh --upgrade [--version VERSION] [--dry-run] [--yes]' \
+      '       sh installer.sh --update runtime|k3s|ingress|cert-manager|database [--dry-run] [--yes]' '' \
       'Installs missing Linux prerequisites and verifies prebuilt Hakopod. Without options it' \
       'opens a setup page on port 3000 of this server; --web-port chooses another port.' \
-      '--terminal asks the questions here instead. --config, --dry-run, --resume, --yes and' \
-      '--upgrade never open the setup page.'
+      '--terminal asks the questions here instead. --config, --dry-run, --resume, --yes,' \
+      '--upgrade and --update never open the setup page.' '' \
+      '--upgrade installs a newer Hakopod, then updates Node, Helm and the maintenance helper.' \
+      '--update changes one part of the server to the version that belongs to the installed' \
+      'Hakopod, and says first what it interrupts.'
     return 2
+  fi
+  if [ -n "$bootstrap_update" ] && "$bootstrap_upgrade"; then
+    printf '%s\n' '--update cannot be combined with --upgrade' >&2; return 1
   fi
   if [ -n "$bootstrap_web" ] && "$bootstrap_terminal"; then
     printf '%s cannot be combined with --terminal\n' "$bootstrap_web" >&2; return 1
@@ -292,6 +303,11 @@ def unfinished_config(root=Path('/etc/hakopod')):
     # The verified kit explains a finished installation.
     return {} if not isinstance(marker, dict) or marker.get('completed') else read_config(root / 'config.json')
 
+def installed_version(current=Path('/opt/hakopod/current')):
+    if not current.is_symlink():
+        raise ValueError('No Hakopod installation was found on this server')
+    return version(Path(os.readlink(current)).name)
+
 def open_terminal():
     terminal = None
     try:
@@ -311,6 +327,7 @@ def main(argv=None):
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--upgrade', action='store_true', help='Upgrade an installer-owned host; never rerun first-time setup')
+    parser.add_argument('--update', choices=('runtime', 'k3s', 'ingress', 'cert-manager', 'database'), help='Update one part of the server to the version of the installed release')
     parser.add_argument('--yes', action='store_true', help='Accept the host plan; requires --config')
     parser.add_argument('--terminal', action='store_true', help='Ask the installation questions in this terminal')
     parser.add_argument('--web', action='store_true', help='Open the setup page on this server; this is the default')
@@ -321,15 +338,22 @@ def main(argv=None):
     arch = architecture(platform.system(), platform.machine())
     if not shutil.which('bash'):
         raise ValueError('Bash is required to run the verified host installer')
-    if args.yes and not args.config and not args.upgrade:
+    if args.yes and not args.config and not args.upgrade and not args.update:
         raise ValueError('--yes requires an explicit --config file')
     if args.resume and not args.config:
         raise ValueError('--resume requires the original --config file, usually /etc/hakopod/config.json')
     if args.upgrade and (args.resume or args.config):
         raise ValueError('--upgrade cannot be combined with --resume or --config')
-    web = not (args.terminal or args.config or args.dry_run or args.resume or args.upgrade or args.yes)
+    if args.update and (args.upgrade or args.resume or args.config):
+        raise ValueError('--update cannot be combined with --upgrade, --resume or --config')
+    web = not (args.terminal or args.config or args.dry_run or args.resume or args.upgrade or args.update or args.yes)
     config = read_config(args.config) if args.config else {}
     selected = version(args.version or config['version']) if args.version or 'version' in config else None
+    if args.update:
+        installed = installed_version()
+        if selected not in (None, installed):
+            raise ValueError('--update uses the installed release, ' + installed + '; use --upgrade for another one')
+        selected = installed
     if config.get('version', selected) != selected:
         raise ValueError('--version differs from the configuration; resume must use the original version')
     if not args.dry_run and os.geteuid() != 0:
@@ -344,7 +368,7 @@ def main(argv=None):
         # Leave no downloads behind when the terminal closes or the process is stopped.
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, lambda received, _: sys.exit(128 + received))
-    if not web and ((not args.upgrade and not args.config) or (not args.yes and not args.dry_run)):
+    if not web and ((not args.upgrade and not args.update and not args.config) or (not args.yes and not args.dry_run)):
         terminal = open_terminal()
     try:
         with tempfile.TemporaryDirectory(prefix='hakopod-bootstrap-') as temporary:
@@ -376,6 +400,13 @@ def main(argv=None):
                 checked = subprocess.run([*setup_page, '--check'], stdin=subprocess.DEVNULL, check=False)
                 if checked.returncode:
                     return checked.returncode
+            if args.update:
+                helper = directory / 'kit' / kit / 'installer/maintenance.py'
+                if not (directory / 'kit' / kit / 'installer/updates.py').is_file():
+                    raise ValueError('Hakopod ' + selected + ' cannot update parts of the server; nothing was changed. Upgrade first: sudo sh installer.sh --upgrade')
+                command = ['python3', '-E', '-s', str(helper), '--update', args.update]
+                command += [flag for flag, given in (('--yes', args.yes), ('--dry-run', args.dry_run)) if given]
+                return subprocess.run(command, stdin=terminal or subprocess.DEVNULL, check=False).returncode
             if args.upgrade:
                 helper = directory / 'kit' / kit / 'installer/maintenance.py'
                 if not helper.is_file():
@@ -396,7 +427,7 @@ def main(argv=None):
                     print('Verified installer kit and upgrade compatibility manifest. No services were stopped. The actual upgrade verifies server/dashboard artifacts and installed runtime, backs up PostgreSQL/configuration, then restarts API/dashboard.')
                     return
                 if not args.yes:
-                    print('Upgrade to ' + selected + ': stop API/dashboard, back up PostgreSQL/configuration, then restart. Applications keep running. Type upgrade ' + selected + ' to continue:', flush=True)
+                    print('Upgrade to ' + selected + ': stop API/dashboard, back up PostgreSQL/configuration, then restart. Then update Node, Helm and the maintenance helper, which restarts the dashboard once more. Applications keep running. Type upgrade ' + selected + ' to continue:', flush=True)
                     if terminal.readline().strip() != 'upgrade ' + selected:
                         raise ValueError('Upgrade cancelled')
                 return subprocess.run(['python3', '-E', '-s', str(helper), '--upgrade', selected], check=False).returncode
