@@ -382,6 +382,11 @@ func (s *Server) authSetProjectMember(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]bool{"updated": true})
 }
 func (s *Server) authCreateInvite(w http.ResponseWriter, r *http.Request) {
+	// An invitation is a way to sign in to a browser session, which no agent
+	// grant limits.
+	if !agentInstallationCredentials(w, r, true) {
+		return
+	}
 	var in struct {
 		Email   string `json:"email"`
 		Role    string `json:"role"`

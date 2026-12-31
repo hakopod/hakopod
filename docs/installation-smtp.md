@@ -19,8 +19,13 @@ and require TLS 1.2 or later. An omitted or empty password retains the current
 password, including the operator password on the first save. The saved password is
 only ever sent to the server it was saved for: when the host, port, security or
 username changes, `PUT` needs the password again, or clear_password, and answers
-400 without it. This applies to everyone, also to an agent that can change
-settings but may not use credentials. Set clear_password
+400 without it.
+
+Whoever runs the mail server reads password reset links and invitations, also when
+the server needs no password. A CLI or machine credential therefore needs the
+`agent:credentials` permission to set or change the host, port, security, username
+or sender address, and gets 403 without it. It can still turn delivery on and off
+and send a test. Set clear_password
 to true to remove it; do not also supply a new password. Passwords are limited
 to 4096 bytes and cannot contain NUL, CR or LF. JSON requests are capped at 16 KiB.
 A stale revision returns 409 without changing settings.

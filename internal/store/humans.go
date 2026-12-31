@@ -416,9 +416,14 @@ func (s *Store) UpdateUser(ctx context.Context, p Principal, id string, disabled
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var owner bool
-	if err = tx.QueryRow(ctx, "SELECT owner FROM identities WHERE id=$1 AND email IS NOT NULL FOR UPDATE", id).Scan(&owner); err != nil {
+	var owner, active bool
+	if err = tx.QueryRow(ctx, "SELECT owner,admin AND NOT disabled FROM identities WHERE id=$1 AND email IS NOT NULL FOR UPDATE", id).Scan(&owner, &active); err != nil {
 		return err
+	}
+	// An administrator in a browser is not held to an agent's grants, so an agent
+	// needs the credentials grant to make one.
+	if admin && !active && p.CredentialType != "browser" && !contains(p.Permissions, "agent:credentials") {
+		return fmt.Errorf("%w: making an administrator needs the agent:credentials permission", ErrForbidden)
 	}
 	if owner && (disabled || !admin) {
 		return fmt.Errorf("%w: installer owner cannot be disabled or demoted", ErrInput)

@@ -51,7 +51,15 @@ A stored secret is only ever sent to the destination it was saved for. When the
 host, port, TLS mode, issuer, client, account or URL of a saved SMTP password, login
 provider secret, VPN connector key or webhook signing secret changes, the caller has
 to supply the secret again. This holds for administrators and for agents, so the
-right to change settings does not also give away the secret. An administrator who
+right to change settings does not also give away the secret. A private-access policy
+that nobody confirms goes back together with the secrets it had before.
+
+An agent also needs `agent:credentials` for a change that decides who can sign in:
+the mail server and sender address, a login provider's issuer or client, creating an
+invitation and making an administrator. Without this rule an agent could receive a
+password reset, or invite and promote an account of its own, and act as an owner or
+administrator in a browser. An administrator in a browser session can do all of this
+and is trusted like an owner in this respect. An administrator who
 can supply a client secret still chooses which issuer the installation trusts, and
 that issuer can sign in as any account whose verified email address it asserts.
 
@@ -154,10 +162,16 @@ request, holds only SHA-256 hashes of 256-bit random keys, and has no route to t
 internet. Key values are encrypted in Hakopod's database. An access key is returned
 once, and an application's key only ever reaches its own container.
 
+Known open item: a workflow step can print many `::add-mask::` commands, and each new
+value rebuilds the list of masked values. The work is bounded, because masking stops
+the output after 4,096 values, but it costs the server more time than ordinary log
+lines: 800 commands took about half a second in a test.
+
 A plan shows people who are not administrators the server their model would run on
 and what the model needs, not free capacity or other servers. The gateway's limited
-configuration keeps a quarter for projects below their share, so one project cannot
-take it all.
+configuration keeps its last quarter for projects that use less than a quarter, as
+soon as more than one project has applications. That quarter is shared, not
+guaranteed to each of them.
 
 Any valid key can read the names of all models through `/v1/models`, across
 projects, but can call only the models it was issued for. The public endpoint is

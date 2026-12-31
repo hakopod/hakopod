@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -99,7 +100,11 @@ func TestSavedSMTPPasswordStaysWithItsServer(t *testing.T) {
 						t.Fatalf("%s: changed host accepted without the password", name)
 					}
 				}
-				if code != 400 || !strings.Contains(message, "password") || strings.Contains(message, password) {
+				want, word := 400, "password"
+				if name == "agent" {
+					want, word = 403, "agent:credentials"
+				}
+				if code != want || !strings.Contains(message, word) || strings.Contains(message, password) {
 					t.Fatalf("%s: changed host = %d %q", name, code, message)
 				}
 			}
@@ -111,7 +116,7 @@ func TestSavedSMTPPasswordStaysWithItsServer(t *testing.T) {
 				}
 			}
 			// The rest of the form can still be edited without the password.
-			h.call("PUT", "/installation/smtp", h.installationAgent(owner), with(base, map[string]any{"from_email": "renamed@example.test"}), 200)
+			h.call("PUT", "/installation/smtp", h.installationAgent(owner, "agent:credentials"), with(base, map[string]any{"from_email": "renamed@example.test"}), 200)
 			h.call("POST", "/installation/smtp/test", owner, map[string]any{"expected_revision": revision + 1}, 200)
 			if m := nextSMTP(t, trusted); m.password != password {
 				t.Fatal("the unchanged server lost its password")
@@ -248,7 +253,11 @@ func TestSavedLoginClientSecretStaysWithItsIssuer(t *testing.T) {
 					user, _ := session["user"].(map[string]any)
 					t.Fatalf("%s: a changed issuer received the saved client secret (%t) and signed in as the owner (%d, %t)", name, len(other.secrets) == 1 && other.secrets[0] == secret, signedIn, user["owner"] == true)
 				}
-				if code != 400 || !strings.Contains(message, "client secret") {
+				want, word := 400, "client secret"
+				if name == "agent" {
+					want, word = 403, "agent:credentials"
+				}
+				if code != want || !strings.Contains(message, word) {
 					t.Fatalf("%s: changed issuer = %d %q", name, code, message)
 				}
 			}
@@ -355,4 +364,109 @@ func TestSavedWebhookSigningSecretStaysWithItsURL(t *testing.T) {
 		t.Fatalf("signing secret kept for a new URL: %d %q", code, message)
 	}
 	h.call("PUT", path, owner, with(in, map[string]any{"destination": "https://two.example.com/hook", "signing_secret": strings.Repeat("n", 32)}), 200)
+}
+
+// Password resets go wherever the mail settings point, also when the server
+// takes mail without a password.
+func TestMailDestinationNeedsCredentialsGrant(t *testing.T) {
+	trusted, other := settingsSMTP(t, "starttls"), settingsSMTP(t, "starttls")
+	h := newAuthHarness(t, func(c *api.AuthConfig) { c.SMTPRootCAs = trusted.roots })
+	owner := h.owner()
+	agent, trustedAgent := h.installationAgent(owner), h.installationAgent(owner, "agent:credentials")
+	relay := func(address string, revision int64) map[string]any {
+		return with(smtpInput(address, "starttls", revision), map[string]any{"username": ""})
+	}
+	// Choosing the first server decides it as much as replacing one.
+	if code, _ := h.status("PUT", "/installation/smtp", agent, relay(other.address, 0)); code != 403 {
+		t.Fatalf("an agent without the credentials grant chose the first mail server: %d", code)
+	}
+	h.call("PUT", "/installation/smtp", owner, relay(trusted.address, 0), 200)
+	if code, _ := h.status("PUT", "/installation/smtp", agent, relay(other.address, 1)); code == 200 {
+		h.call("POST", "/auth/password/forgot", "", map[string]string{"email": "owner@example.test"}, 202)
+		token := regexp.MustCompile(`token=(\S+)`).FindStringSubmatch(nextSMTP(t, other).body)
+		if token == nil {
+			t.Fatal("an agent without the credentials grant moved the mail server")
+		}
+		raw, _ := url.QueryUnescape(token[1])
+		code, _ = h.status("POST", "/auth/password/reset", "", map[string]string{"token": raw, "password": "chosen-by-the-agent"})
+		t.Fatalf("an agent without the credentials grant received the owner's reset link and used it: %d", code)
+	} else if code != 403 {
+		t.Fatalf("moved relay = %d", code)
+	}
+	base := relay(trusted.address, 1)
+	for field, value := range map[string]any{"port": 2525, "security": "tls", "username": "someone", "from_email": "else@example.test"} {
+		if code, message := h.status("PUT", "/installation/smtp", agent, with(base, map[string]any{field: value, "enabled": false})); code != 403 || !strings.Contains(message, "agent:credentials") {
+			t.Fatalf("changed %s without the credentials grant: %d %q", field, code, message)
+		}
+	}
+	// Turning delivery off and on keeps the destination.
+	h.call("PUT", "/installation/smtp", agent, with(base, map[string]any{"enabled": false}), 200)
+	h.call("PUT", "/installation/smtp", agent, with(base, map[string]any{"expected_revision": 2}), 200)
+	h.call("PUT", "/installation/smtp", trustedAgent, relay(other.address, 3), 200)
+}
+
+// A provider without a stored secret still decides who is asked for one next,
+// and who can sign in afterwards.
+func TestLoginProviderIssuerNeedsCredentialsGrant(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	agent, trustedAgent := h.installationAgent(owner), h.installationAgent(owner, "agent:credentials")
+	path := "/installation/login-providers/oidc"
+	in := map[string]any{"enabled": false, "client_id": "client", "issuer_url": "https://issuer.example.test", "expected_revision": 0}
+	if code, message := h.status("PUT", path, agent, in); code != 403 || !strings.Contains(message, "agent:credentials") {
+		t.Fatalf("an agent without the credentials grant chose the issuer: %d %q", code, message)
+	}
+	h.call("PUT", path, trustedAgent, in, 200)
+	h.call("PUT", path, agent, with(in, map[string]any{"expected_revision": 1}), 200)
+}
+
+// An invitation is a way to sign in, and an administrator in a browser is not
+// held to an agent's grants.
+func TestAgentNeedsCredentialsGrantToCreateSignIns(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	testProLicense(t, h.db)
+	agent, trustedAgent := h.installationAgent(owner), h.installationAgent(owner, "agent:credentials")
+	invite := map[string]string{"email": "invited@example.test", "role": "viewer"}
+	accept := func(created map[string]any) map[string]any {
+		t.Helper()
+		u, err := url.Parse(created["invite_url"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.call("POST", "/auth/invites/accept", "", map[string]string{"token": u.Query().Get("token"), "name": "Invited", "password": "correct-horse-battery-staple"}, 200)
+	}
+	code, message := h.status("POST", "/projects/demo/invites", agent, invite)
+	if code == 201 {
+		session := accept(h.call("POST", "/projects/demo/invites", agent, map[string]string{"email": "second@example.test", "role": "viewer"}, 201))
+		user := session["user"].(map[string]any)["id"].(string)
+		promoted, _ := h.status("PATCH", "/users/"+user, agent, map[string]any{"admin": true, "disabled": false})
+		moved, _ := h.status("PUT", "/installation/smtp", session["token"].(string), smtpInput("other.example.test:587", "starttls", 0))
+		t.Fatalf("an agent without the credentials grant invited itself; promotion = %d, mail server changed in its browser session = %d", promoted, moved)
+	}
+	if code != 403 || !strings.Contains(message, "agent:credentials") {
+		t.Fatalf("invitation = %d %q", code, message)
+	}
+	team := h.call("POST", "/teams", agent, map[string]string{"name": "Agents"}, 201)
+	h.call("POST", "/teams/"+team["id"].(string)+"/invites", agent, map[string]string{"email": "team@example.test", "role": "member"}, 403)
+
+	session := accept(h.call("POST", "/projects/demo/invites", trustedAgent, invite, 201))
+	path := "/users/" + session["user"].(map[string]any)["id"].(string)
+	update := func(token string, admin, disabled bool, want int) {
+		t.Helper()
+		if code, message := h.status("PATCH", path, token, map[string]any{"admin": admin, "disabled": disabled}); code != want {
+			t.Fatalf("admin=%t disabled=%t = %d %q, want %d", admin, disabled, code, message, want)
+		}
+	}
+	update(agent, true, false, 403)
+	update(agent, true, true, 403)
+	update(agent, false, true, 200)
+	update(agent, false, false, 200)
+	update(trustedAgent, true, false, 200)
+	// An administrator who stays one is no new sign-in; a disabled one is.
+	update(agent, true, false, 200)
+	update(agent, true, true, 200)
+	update(agent, true, false, 403)
+	update(owner, true, false, 200)
+	update(agent, false, false, 200)
 }
