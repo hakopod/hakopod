@@ -315,7 +315,7 @@ def preflight(c, arch, resume, directory):
         for user in ('hakopod-api', 'hakopod-dashboard'):
             if subprocess.run(['getent', 'passwd', user], stdout=subprocess.DEVNULL).returncode == 0: fail('Refusing existing service account: ' + user)
         for port in (80, 443, 6443, 8080, 8082, 10250, c['dashboard_port'], *c['public_tcp_ports']):
-            if not port_free(port): fail(f'Port{port} is already in use')
+            if not port_free(port): fail(f'Port {port} is already in use')
         routes = json.loads(subprocess.check_output(['ip', '-j', 'route', 'show', 'table', 'all'], text=True))
         for route in routes:
             if route.get('dst', 'default') == 'default': continue

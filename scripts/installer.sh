@@ -7,27 +7,47 @@ umask 077
 hakopod_prerequisites() {
   bootstrap_dry_run=false
   bootstrap_help=false
+  bootstrap_web='' bootstrap_terminal=false bootstrap_existing=''
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --dry-run) bootstrap_dry_run=true; shift;;
+      --dry-run) bootstrap_dry_run=true; bootstrap_existing=$1; shift;;
       --help|-h) bootstrap_help=true; shift;;
-      --resume|--yes|--upgrade) shift;;
-      --config|--version)
+      --resume|--yes|--upgrade) bootstrap_existing=$1; shift;;
+      --web) bootstrap_web=$1; shift;;
+      --terminal) bootstrap_terminal=true; shift;;
+      --config|--version|--web-port)
         if [ "$#" -lt 2 ] || [ -z "$2" ]; then
           printf '%s requires a value\n' "$1" >&2; return 1
         fi
         case "$2" in --*) printf '%s requires a value\n' "$1" >&2; return 1;; esac
-        if [ "$1" = --version ]; then
-          case "$2" in *[!A-Za-z0-9.-]*|v*|[!0-9]*) printf '%s\n' 'Use an explicit release version without v.' >&2; return 1;; esac
-        fi
+        case "$1" in
+          --version)
+            case "$2" in *[!A-Za-z0-9.-]*|v*|[!0-9]*) printf '%s\n' 'Use an explicit release version without v.' >&2; return 1;; esac;;
+          --web-port)
+            case "$2" in *[!0-9]*|0*|??????*) printf '%s\n' '--web-port must be a port number, such as 3000.' >&2; return 1;; esac
+            bootstrap_web=$1;;
+          --config) bootstrap_existing=$1;;
+        esac
         shift 2;;
       *) printf 'Unknown installer argument: %s\n' "$1" >&2; return 1;;
     esac
   done
   if "$bootstrap_help"; then
-    printf '%s\n' 'Usage: sh installer.sh [--version VERSION] [--config FILE] [--dry-run] [--resume] [--yes] [--upgrade]'
-    printf '%s\n' 'Installs missing Linux prerequisites, verifies prebuilt Hakopod, then reviews the host plan.'
+    printf '%s\n' 'Usage: sh installer.sh [--version VERSION] [--web-port PORT]' \
+      '       sh installer.sh --terminal [--version VERSION]' \
+      '       sh installer.sh --config FILE [--version VERSION] [--dry-run] [--resume] [--yes]' \
+      '       sh installer.sh --upgrade [--version VERSION] [--dry-run] [--yes]' '' \
+      'Installs missing Linux prerequisites and verifies prebuilt Hakopod. Without options it' \
+      'opens a setup page on port 3000 of this server; --web-port chooses another port.' \
+      '--terminal asks the questions here instead. --config, --dry-run, --resume, --yes and' \
+      '--upgrade never open the setup page.'
     return 2
+  fi
+  if [ -n "$bootstrap_web" ] && "$bootstrap_terminal"; then
+    printf '%s cannot be combined with --terminal\n' "$bootstrap_web" >&2; return 1
+  fi
+  if [ -n "$bootstrap_web" ] && [ -n "$bootstrap_existing" ]; then
+    printf '%s cannot be combined with %s\n' "$bootstrap_web" "$bootstrap_existing" >&2; return 1
   fi
   # Prepared hosts skip package management. This phase can run before Python,
   # Bash or system CA certificates exist on a minimal cloud image.
@@ -251,6 +271,29 @@ def read_config(path):
         raise ValueError('Configuration must be a JSON object')
     return value
 
+def unfinished_config(root=Path('/etc/hakopod')):
+    """The saved inputs when an earlier installation on this host did not finish."""
+    try:
+        marker = json.loads((root / 'installation.json').read_text())
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        raise ValueError('Cannot read the installation record in ' + str(root) + ': ' + str(error)) from None
+    # The verified kit explains a finished installation.
+    return {} if not isinstance(marker, dict) or marker.get('completed') else read_config(root / 'config.json')
+
+def open_terminal():
+    terminal = None
+    try:
+        terminal = open('/dev/tty', 'r')
+        if not os.isatty(terminal.fileno()):
+            raise OSError('not a terminal')
+        return terminal
+    except OSError:
+        if terminal:
+            terminal.close()
+        raise ValueError('Interactive installation needs /dev/tty; use --config with --dry-run or --yes without a terminal') from None
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Download and verify a prebuilt Hakopod release, then review its installation plan.')
     parser.add_argument('--version', help='Exact release without v; otherwise use the config version or newest complete stable GitHub release (prerelease if no stable release is listed)')
@@ -259,6 +302,9 @@ def main(argv=None):
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--upgrade', action='store_true', help='Upgrade an installer-owned host; never rerun first-time setup')
     parser.add_argument('--yes', action='store_true', help='Accept the host plan; requires --config')
+    parser.add_argument('--terminal', action='store_true', help='Ask the installation questions in this terminal')
+    parser.add_argument('--web', action='store_true', help='Open the setup page on this server; this is the default')
+    parser.add_argument('--web-port', type=int, default=3000, help='Port of the setup page')
     args = parser.parse_args(argv)
     if sys.version_info < (3, 10):
         raise ValueError('Python 3.10 or newer is required')
@@ -271,20 +317,21 @@ def main(argv=None):
         raise ValueError('--resume requires the original --config file, usually /etc/hakopod/config.json')
     if args.upgrade and (args.resume or args.config):
         raise ValueError('--upgrade cannot be combined with --resume or --config')
+    web = not (args.terminal or args.config or args.dry_run or args.resume or args.upgrade or args.yes)
     config = read_config(args.config) if args.config else {}
     selected = version(args.version or config['version']) if args.version or 'version' in config else None
     if config.get('version', selected) != selected:
         raise ValueError('--version differs from the configuration; resume must use the original version')
     if not args.dry_run and os.geteuid() != 0:
         raise ValueError('Run the installer as root on a dedicated Linux host, or use --dry-run to review it')
+    unfinished = unfinished_config() if web else {}
+    if unfinished and not selected:
+        # Only the release that started an installation can finish it.
+        selected = version(unfinished.get('version'))
+        print('An unfinished installation of Hakopod ' + selected + ' was found; continuing with that release.', flush=True)
     terminal = None
-    if (not args.upgrade and not args.config) or (not args.yes and not args.dry_run):
-        try:
-            terminal = open('/dev/tty', 'r')
-            if not os.isatty(terminal.fileno()):
-                raise OSError('not a terminal')
-        except OSError:
-            raise ValueError('Interactive installation needs /dev/tty; use --config with --dry-run or --yes without a terminal') from None
+    if not web and ((not args.upgrade and not args.config) or (not args.yes and not args.dry_run)):
+        terminal = open_terminal()
     try:
         with tempfile.TemporaryDirectory(prefix='hakopod-bootstrap-') as temporary:
             directory = Path(temporary)
@@ -300,6 +347,19 @@ def main(argv=None):
                 raise ValueError('Release checksum inventory is missing ' + kit_name)
             download(base + kit_name, directory / kit_name, 16 * MIB, hashes[kit_name])
             extract_kit(directory / (kit + '.tar.gz'), directory / 'kit', kit)
+            helper = directory / 'kit' / kit / 'installer/web.py'
+            setup_page = ['python3', str(helper), '--artifact-dir', str(directory), '--arch', arch,
+                          '--version', selected, '--web-port', str(args.web_port)]
+            if web and not helper.is_file():
+                if unfinished:
+                    raise ValueError('Hakopod ' + selected + ' has no setup page. Finish its installation with: --resume --config /etc/hakopod/config.json')
+                print('Hakopod ' + selected + ' has no setup page, so the questions follow in this terminal.', flush=True)
+                web, terminal = False, open_terminal()
+            if web:
+                # Report a busy port or an existing installation before the large downloads.
+                checked = subprocess.run([*setup_page, '--check'], stdin=subprocess.DEVNULL, check=False)
+                if checked.returncode:
+                    return checked.returncode
             if args.upgrade:
                 helper = directory / 'kit' / kit / 'installer/maintenance.py'
                 if not helper.is_file():
@@ -331,6 +391,11 @@ def main(argv=None):
                 if name not in hashes:
                     raise ValueError('Release checksum inventory is missing ' + name)
                 download(base + name, directory / name, 128 * MIB, hashes[name])
+            if web:
+                # The setup page handles Ctrl+C and outlives this terminal. Keep its kit until it ends.
+                signal.signal(signal.SIGINT, signal.SIG_IGN)
+                signal.signal(signal.SIGHUP, signal.SIG_IGN)
+                return subprocess.run(setup_page, stdin=subprocess.DEVNULL, check=False).returncode
             command = ['bash', str(directory / 'kit' / kit / 'scripts/install.sh'), '--artifact-dir', str(directory),
                        '--arch', arch, '--version', selected]
             if args.config:

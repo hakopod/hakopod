@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>Hakopod setup</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="/favicon.svg" alt="" width="24" height="24">
+    <strong>Hakopod setup</strong>
+    <ol id="progress" aria-label="Setup steps" hidden>
+      <li data-stage="form">Settings</li>
+      <li data-stage="review">Review</li>
+      <li data-stage="install">Install</li>
+    </ol>
+  </header>
+  <main>
+    <noscript><p class="notice error">This page needs JavaScript. Turn it on, or use the --terminal option of the installer.</p></noscript>
+    <p id="connection" class="notice warning" role="status" hidden>The connection to the server is lost. A running installation continues. Trying again.</p>
+
+    <section data-screen="unlock" hidden>
+      <h1 tabindex="-1">Enter the setup code</h1>
+      <p id="unlock-note">The installer printed this code in your terminal. It proves that you control this server.</p>
+      <form id="unlock-form" novalidate>
+        <div class="field">
+          <label for="code">Setup code</label>
+          <input id="code" name="code" type="text" class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <button class="primary" type="submit">Continue</button>
+      </form>
+    </section>
+
+    <section data-screen="form" hidden>
+      <h1 tabindex="-1">Set up Hakopod</h1>
+      <form id="settings" novalidate>
+        <p id="form-error" class="notice error" role="alert" hidden></p>
+        <div class="card">
+          <div class="field">
+            <label for="app_domain">Application domain</label>
+            <input id="app_domain" name="app_domain" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="apps.example.com" aria-describedby="app_domain-help" required>
+            <p class="help" id="app_domain-help">A domain you own. Each application gets a name below it, such as shop.apps.example.com.</p>
+          </div>
+          <fieldset class="field" id="node_ip" tabindex="-1">
+            <legend>Address of this server</legend>
+            <div id="addresses" class="choices"></div>
+            <p class="help">On most cloud servers this is a private address. That is fine.</p>
+          </fieldset>
+          <fieldset class="field">
+            <legend>How do you want to open the dashboard?</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="dashboard_mode" value="https" checked>
+                <span><b>On my own domain</b> <em>Recommended</em><small>Open it from anywhere over HTTPS. Let's Encrypt provides the certificate.</small></span></label>
+              <label class="choice"><input type="radio" name="dashboard_mode" value="ssh">
+                <span><b>Through an SSH tunnel</b><small>Only people with SSH access to this server can open it. Needs no second domain.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="field" data-when="dashboard_mode=https">
+            <label for="dashboard_host">Dashboard address</label>
+            <input id="dashboard_host" name="dashboard_host" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="hakopod.example.com" aria-describedby="dashboard_host-help" required>
+            <p class="help" id="dashboard_host-help">A name outside the application domain. The dashboard opens on port <span data-port></span> of this name.</p>
+          </div>
+          <div class="field" id="email-field">
+            <label for="acme_email">Contact email</label>
+            <input id="acme_email" name="acme_email" type="email" autocomplete="email" aria-describedby="acme_email-help" required>
+            <p class="help" id="acme_email-help">Let's Encrypt asks for it. It does not create your Hakopod account.</p>
+          </div>
+        </div>
+
+        <details id="advanced" class="card">
+          <summary>Advanced settings</summary>
+          <p class="help">The defaults suit most servers.</p>
+
+          <h2>Certificates</h2>
+          <fieldset class="field">
+            <legend>Certificates for applications</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="acme" value="production"><span><b>Let's Encrypt</b><small>Needs public DNS and port 80 open to the internet.</small></span></label>
+              <label class="choice"><input type="radio" name="acme" value="staging"><span><b>Let's Encrypt test certificates</b><small>For trials only. Browsers do not trust them.</small></span></label>
+              <label class="choice"><input type="radio" name="acme" value="off"><span><b>None</b><small>Applications have no automatic HTTPS.</small></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="field" data-when="dashboard_mode=https">
+            <legend>Certificate for the dashboard</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="dashboard_certificate" value="letsencrypt" checked><span><b>Let's Encrypt</b><small>Created and renewed for you.</small></span></label>
+              <label class="choice"><input type="radio" name="dashboard_certificate" value="provided"><span><b>My own certificate</b><small>You copy the files to this server and renew them.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="pair" data-when="dashboard_mode=https dashboard_certificate=provided">
+            <div class="field"><label for="tls_cert_file">Certificate file on this server</label>
+              <input id="tls_cert_file" name="tls_cert_file" type="text" class="mono" autocomplete="off" spellcheck="false" placeholder="/root/dashboard.crt" required></div>
+            <div class="field"><label for="tls_key_file">Private key file on this server</label>
+              <input id="tls_key_file" name="tls_key_file" type="text" class="mono" autocomplete="off" spellcheck="false" placeholder="/root/dashboard.key" required></div>
+          </div>
+
+          <h2>Database</h2>
+          <fieldset class="field">
+            <legend>PostgreSQL for Hakopod itself</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="database_mode" value="managed"><span><b>Managed by Hakopod</b><small>Runs on this server.</small></span></label>
+              <label class="choice"><input type="radio" name="database_mode" value="local"><span><b>Already on this server</b><small>An empty database that you created.</small></span></label>
+              <label class="choice"><input type="radio" name="database_mode" value="external"><span><b>On another server</b><small>An empty database, such as RDS. Needs verified TLS.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="field" data-when="database_mode=local|external">
+            <label for="database_url">PostgreSQL URL</label>
+            <input id="database_url" name="database_url" type="password" class="mono" autocomplete="off" aria-describedby="database_url-help" data-secret="database-url" required>
+            <p class="help" id="database_url-help">For example postgresql://user:password@db.example.com/hakopod?sslmode=verify-full. It is stored only on this server.</p>
+          </div>
+          <div class="field" data-when="database_mode=local|external">
+            <label for="database_ca_file">CA file on this server <i>optional</i></label>
+            <input id="database_ca_file" name="database_ca_file" type="text" class="mono" autocomplete="off" spellcheck="false" placeholder="/root/database-ca.pem">
+          </div>
+
+          <h2>Sign-in with other accounts</h2>
+          <p class="help">Optional, and you can add it later. Register the callback address with the provider first.</p>
+          <div id="providers"></div>
+
+          <h2>Network</h2>
+          <div class="pair">
+            <div class="field"><label for="dashboard_port">Dashboard port</label>
+              <input id="dashboard_port" name="dashboard_port" type="text" inputmode="numeric" data-type="number" autocomplete="off" required></div>
+            <div class="field"><label for="public_tcp_ports">Public TCP ports <i>optional</i></label>
+              <input id="public_tcp_ports" name="public_tcp_ports" type="text" inputmode="numeric" data-type="ports" autocomplete="off" placeholder="587, 5432" aria-describedby="ports-help">
+              <p class="help" id="ports-help">For services other than websites.</p></div>
+            <div class="field"><label for="node_name">Name of this server</label>
+              <input id="node_name" name="node_name" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+            <div class="field"><label for="supervisor_host">Address for more servers <i>optional</i></label>
+              <input id="supervisor_host" name="supervisor_host" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="supervisor-help">
+              <p class="help" id="supervisor-help">How servers you add later reach this one. Empty means the address above.</p></div>
+          </div>
+
+          <h2>Extras</h2>
+          <label class="check"><input type="checkbox" name="storage"><span>Application storage on this server<small>Lets applications keep files on this server's disk.</small></span></label>
+          <label class="check"><input type="checkbox" name="install_docker"><span>Docker Engine<small>Hakopod does not need it.</small></span></label>
+
+          <h2>Limits</h2>
+          <div class="pair">
+            <div class="field"><label for="k3s_memory_mib">Kubernetes memory, MiB</label><input id="k3s_memory_mib" name="k3s_memory_mib" type="text" inputmode="numeric" data-type="number" autocomplete="off" required></div>
+            <div class="field"><label for="api_memory_mib">Hakopod API memory, MiB</label><input id="api_memory_mib" name="api_memory_mib" type="text" inputmode="numeric" data-type="number" autocomplete="off" required></div>
+            <div class="field"><label for="dashboard_memory_mib">Dashboard memory, MiB</label><input id="dashboard_memory_mib" name="dashboard_memory_mib" type="text" inputmode="numeric" data-type="number" autocomplete="off" required></div>
+            <div class="field"><label for="postgres_memory_mib">Database memory, MiB</label><input id="postgres_memory_mib" name="postgres_memory_mib" type="text" inputmode="numeric" data-type="number" autocomplete="off" required></div>
+            <div class="field"><label for="max_pods">Maximum pods on this server</label><input id="max_pods" name="max_pods" type="text" inputmode="numeric" data-type="number" autocomplete="off" required></div>
+          </div>
+        </details>
+        <button class="primary" type="submit" data-busy="Checking the server">Review the plan</button>
+      </form>
+    </section>
+
+    <section data-screen="review" hidden>
+      <h1 tabindex="-1">Review the plan</h1>
+      <div id="problems" role="alert"></div>
+      <p id="ready" class="notice success" hidden>This server is ready. Nothing has been installed yet.</p>
+      <div id="notes"></div>
+      <h2>DNS records to create</h2>
+      <p class="help">Create these where you manage the domain. Certificates need them before the installation starts.</p>
+      <div class="table card"><table><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Value</th></tr></thead><tbody id="dns"></tbody></table></div>
+      <h2>Ports in the firewall</h2>
+      <p class="help">Set these in the firewall or security group of your cloud provider. The installer does not change them.</p>
+      <div class="table card"><table><thead><tr><th scope="col">TCP port</th><th scope="col">Open for</th><th scope="col">Used by</th></tr></thead><tbody id="ports"></tbody></table></div>
+      <details class="card"><summary>What the installer will do</summary><ul id="plan"></ul></details>
+      <p class="notice error" id="install-error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="primary" id="install" type="button">Install Hakopod</button>
+        <button class="primary" id="recheck" type="button" data-busy="Checking the server">Check again</button>
+        <button id="edit" type="button">Change settings</button>
+      </div>
+    </section>
+
+    <section data-screen="resume" hidden>
+      <h1 tabindex="-1">Continue the installation</h1>
+      <p>An earlier installation on this server did not finish. It can continue with the same settings and passwords.</p>
+      <dl class="card facts" id="resume-facts"></dl>
+      <p class="notice error" id="resume-error" role="alert" hidden></p>
+      <button class="primary" id="resume" type="button">Continue the installation</button>
+    </section>
+
+    <section data-screen="install" hidden>
+      <h1 tabindex="-1" id="install-title">Installing Hakopod</h1>
+      <p id="install-note">This takes about 5 to 15 minutes. You can close this page or your terminal; the installation continues.</p>
+      <div id="failure" class="notice error" role="alert" hidden>
+        <strong id="failure-message"></strong>
+        <p id="failure-fix"></p>
+      </div>
+      <p class="notice error" id="retry-error" role="alert" hidden></p>
+      <div class="actions" id="failure-actions" hidden>
+        <button class="primary" id="retry" type="button">Retry</button>
+        <button id="edit-failed" type="button">Change settings</button>
+      </div>
+      <div id="closing" hidden>
+        <h2>Next steps</h2>
+        <ol id="next-steps" class="card"></ol>
+        <p id="closing-note" class="notice warning"></p>
+        <button id="close" type="button">Close the setup page now</button>
+      </div>
+      <p class="sr" id="announce" role="status"></p>
+      <div class="split"><h2>Steps</h2><span class="muted">Elapsed <span class="mono" id="elapsed"></span></span></div>
+      <ol id="steps" class="card"></ol>
+      <h2 id="log-title">Log</h2>
+      <pre id="log" class="card" tabindex="0" role="region" aria-labelledby="log-title"></pre>
+    </section>
+
+    <section data-screen="closed" hidden>
+      <h1 tabindex="-1">The setup page is closed</h1>
+      <p>Close port <span data-web-port></span> in your firewall. You can close this tab.</p>
+    </section>
+  </main>
+</body>
+</html>

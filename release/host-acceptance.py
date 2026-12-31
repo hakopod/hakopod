@@ -11,6 +11,7 @@ import platform
 import re
 import secrets
 import shutil
+import ssl
 import subprocess
 import sys
 import time
@@ -225,6 +226,51 @@ def api(method, path, token='', body=None, expected=200):
         return value
 
 
+def web_install(kit, artifacts, config, arch):
+    """Install through the setup page's own HTTP endpoints, as a browser does."""
+    port = 3900  # leaves 3000 to the dashboard, as the other cases do
+    log = (WORK / 'setup-page.log').open('w+')
+    page = subprocess.Popen([sys.executable, str(kit / 'installer/web.py'), '--artifact-dir', str(artifacts), '--arch', arch,
+                             '--version', config['version'], '--web-port', str(port)], stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+    context = ssl._create_unverified_context()  # a certificate made for this run
+    cookie = ''
+    def request(path, body=None):
+        nonlocal cookie
+        origin = f'https://{config["node_ip"]}:{port}'
+        value = urllib.request.Request(origin + path, data=None if body is None else json.dumps(body).encode(),
+                                       headers={'Origin': origin, 'Content-Type': 'application/json', 'Cookie': cookie})
+        try: response = urllib.request.urlopen(value, timeout=120, context=context)
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f'Setup page {path} returned {error.code}: ' + diagnostics(error.read().decode())) from None
+        with response:
+            cookie = (response.headers.get('Set-Cookie') or cookie).split(';')[0]
+            return json.load(response)
+    def output(): return (WORK / 'setup-page.log').read_text()
+    try:
+        for _ in range(60):
+            code = re.search(r'/#code=([0-9a-f]{32})', output())
+            if code or page.poll() is not None: break
+            time.sleep(1)
+        if not code: raise RuntimeError('Setup page did not start: ' + diagnostics(output()))
+        request('/api/unlock', {'code': code[1]})
+        answers = {key: config[key] for key in ('app_domain', 'node_ip', 'node_name', 'acme')}
+        state = request('/api/review', dict(answers, dashboard_mode='ssh', dashboard_port=3000))
+        if state['review']['problems']: raise RuntimeError('Setup page refused this host: ' + diagnostics(json.dumps(state['review']['problems'])))
+        state = request('/api/install', {'review': state['review']['id']})
+        deadline = time.monotonic() + 1200
+        while state['phase'] == 'installing' and time.monotonic() < deadline:
+            time.sleep(3); state = request('/api/state')
+        if state['phase'] != 'done' or not any('/etc/hakopod/secrets/setup-token' in line for line in state['closing']):
+            raise RuntimeError('Setup page installation did not finish: ' + diagnostics('\n'.join(state['log']['lines'])))
+        token = Path('/etc/hakopod/secrets/setup-token').read_text().strip()
+        if token in json.dumps(state) + output(): raise RuntimeError('Setup page exposed the setup token')
+        request('/api/close', {})
+        if page.wait(timeout=30): raise RuntimeError('Setup page did not close cleanly')
+    finally:
+        if page.poll() is None: page.kill()
+        log.close()
+
+
 def published_source(version, arch):
     # Download only fixed public release assets; verify before executing the old installer.
     body = (ROOT / 'scripts/installer.sh').read_text().split("<<'HAKOPOD_BOOTSTRAP_PY'\n", 1)[1].split('\nHAKOPOD_BOOTSTRAP_PY', 1)[0]
@@ -402,9 +448,15 @@ def main():
             Path(config['database_ca_file']).write_bytes(trusted_ca)
             run(db_check)
             report['checks'].append('Untrusted PostgreSQL certificate refused before cluster mutation')
-        installed = run(install, timeout=1200)
-        if password and password in installed.stdout + installed.stderr:
-            raise RuntimeError('Installer exposed the fixture database password')
+        # One case installs through the setup page; the others use --config.
+        if args.mode == 'managed' and not args.upgrade_from and platform.machine() == 'x86_64':
+            web_install(kit, install_artifacts, config, 'amd64')
+            write(config_path, Path('/etc/hakopod/config.json').read_text())
+            report['checks'].append('Installed through the setup page over HTTPS; the later resume uses its saved configuration')
+        else:
+            installed = run(install, timeout=1200)
+            if password and password in installed.stdout + installed.stderr:
+                raise RuntimeError('Installer exposed the fixture database password')
         health()
         marker_path = Path('/etc/hakopod/installation.json')
         marker = json.loads(marker_path.read_text())

@@ -8,6 +8,8 @@ bundle_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 helper="$bundle_root/installer/host.py"
 config_path='' artifact_dir='' target_arch='' release_version='' dry_run=false assume_yes=false resume=false input_tmp='' database_input_tmp='' oauth_input_dir=''
 die() { printf 'Installer: %s\n' "$*" >&2; exit 1; }
+# The setup page asks for these lines to follow the installation; a terminal run prints none.
+step() { if [ "${HAKOPOD_INSTALL_STEPS:-}" = yes ]; then printf '@step %s\n' "$1"; fi; }
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh --artifact-dir DIR [--config FILE] [--dry-run]
@@ -158,6 +160,7 @@ fi
 args=(--config "$config_path" --artifact-dir "$artifact_dir")
 if [ -n "$target_arch" ]; then args+=(--arch "$target_arch"); fi
 if "$resume"; then args+=(--resume); fi
+step check
 python3 "$helper" plan "${args[@]}"
 python3 "$bundle_root/installer/prerequisites.py" plan --config "$config_path"
 if "$dry_run"; then exit 0; fi
@@ -192,6 +195,7 @@ while IFS=$'\t' read -r key value; do printf -v "cfg_$key" '%s' "$value"; done <
 if [ -z "$target_arch" ]; then
   case "$(uname -m)" in x86_64) target_arch=amd64;; aarch64|arm64) target_arch=arm64;; *) die 'Unsupported architecture';; esac
 fi
+step download
 tools_dir=/opt/hakopod/tools
 cache=/var/lib/hakopod/downloads
 stage=/var/lib/hakopod/install-stage
@@ -242,6 +246,7 @@ fi
 # Only expose kubectl through the pinned dedicated K3s; do not replace system tools.
 ln -sfn k3s "$tools_dir/kubectl"
 export PATH="$tools_dir:$PATH" GOMAXPROCS=2 GOMEMLIMIT=256MiB
+step files
 release="hakopod_${cfg_version}_linux_${target_arch}"
 dashboard="hakopod_${cfg_version}_dashboard"
 extract "$artifact_dir/$release.tar.gz" "$stage/server" "$release"
@@ -292,6 +297,7 @@ if [ "$cfg_dashboard_mode" = https ] && [ "$cfg_dashboard_certificate" = provide
   fi
 fi
 if [ "$cfg_database_mode" = managed ]; then chown 70:70 /var/lib/hakopod/postgres; fi
+step kubernetes
 systemctl daemon-reload
 systemctl enable --now hakopod-k3s
 export KUBECONFIG=/etc/hakopod/admin-kubeconfig
@@ -314,6 +320,7 @@ owned() {
   if [ -s "$stage/object.json" ]; then python3 "$helper" owned --source "$stage/object.json" --id "$installation"; fi
 }
 if [ "$cfg_database_mode" = managed ]; then
+  step database
   owned namespace hakopod-system
   owned persistentvolume hakopod-postgres
   for kind_name in secret/postgres service/postgres persistentvolumeclaim/postgres deployment/postgres networkpolicy/postgres-private; do
@@ -329,10 +336,12 @@ ensure_namespace() {
   python3 "$helper" namespace --name "$namespace" --id "$installation" > "$stage/namespace.json"
   kubectl apply --server-side --field-manager=hakopod-installer -f "$stage/namespace.json" >/dev/null
 }
+step routing
 ensure_namespace haproxy-controller
 helm upgrade --install hakopod-ingress "$bundle_root/deploy/charts/hakopod-platform" \
   --namespace haproxy-controller --values "$rendered/haproxy.json" --wait --timeout 3m
 if [ "$cfg_acme" != off ] || [ "$cfg_dashboard_certificate" = letsencrypt ]; then
+  step certificates
   ensure_namespace cert-manager
   crd_owner=$(kubectl get crd certificates.cert-manager.io --ignore-not-found -o 'jsonpath={.metadata.annotations.meta\.helm\.sh/release-name}')
   if [ -n "$crd_owner" ] && [ "$crd_owner" != hakopod-cert-manager ]; then die 'Existing cert-manager belongs to another release'; fi
@@ -367,6 +376,7 @@ if [ "$cfg_dashboard_certificate" = letsencrypt ]; then
   done
 fi
 if [ "$cfg_storage" = true ]; then
+  step storage
   # Convert the pinned module to JSON, stamp every object, and relocate its owned data.
   kubectl create --dry-run=client -f "$bundle_root/deploy/storage/local-path.yaml" -o json > "$stage/storage.json"
   python3 - "$stage/storage.json" "$installation" "$bundle_root/installer" > "$stage/storage-objects.tsv" <<'PY'
@@ -385,6 +395,7 @@ PY
   kubectl apply --server-side --field-manager=hakopod-installer -f "$stage/storage.json" >/dev/null
   kubectl -n hakopod-storage rollout status deployment/local-path-provisioner --timeout=120s
 fi
+step start
 install -d -m 0755 /opt/hakopod/maintenance
 install -m 0644 "$bundle_root"/installer/*.py "$bundle_root/installer/pins.json" /opt/hakopod/maintenance/
 install -d -m 0755 /opt/hakopod/maintenance/modules
@@ -413,6 +424,7 @@ fi
 python3 "$helper" complete
 # Rendered environment/Secret documents are no longer needed. Retain downloads for resume.
 rm -rf -- "$stage"
+step finish
 printf '\nHakopod is healthy. Dashboard: %s\n' "$cfg_dashboard_origin"
 if [ "$cfg_dashboard_mode" = ssh ]; then
   printf 'Open an SSH tunnel: ssh -L %s:127.0.0.1:%s <your-ssh-user>@%s\n' "$cfg_dashboard_port" "$cfg_dashboard_port" "$cfg_supervisor_host"

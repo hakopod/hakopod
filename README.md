@@ -127,8 +127,21 @@ curl -fsSL https://hakopod.com/scripts/installer.sh | sudo sh
 Already root? Use `| sh`. The script selects the newest complete stable release,
 or the newest complete prerelease when no stable release is available. Hakopod
 currently remains an alpha for evaluation; read the [release notes](https://github.com/hakopod/hakopod/releases)
-before installing. The script asks for your settings and shows a plan before
-installing Hakopod. It installs missing prerequisites, K3s and prebuilt binaries. Choose
+before installing.
+
+The script prints a link to a setup page on port 3000 of your server. Open it in
+your browser, enter your settings, review the plan and follow the installation.
+The browser warns about the certificate, because the server has just made it; the
+script prints its fingerprint. On a cloud server, allow TCP port 3000 from your
+address first. Port 3000 must be reachable only during setup, so close it afterwards.
+
+If you cannot open that port, answer the questions in the terminal instead:
+
+```sh
+curl -fsSL https://hakopod.com/scripts/installer.sh | sudo sh -s -- --terminal
+```
+
+Both ways install missing prerequisites, K3s and prebuilt binaries. Choose
 managed PostgreSQL or supply a dedicated existing database; external connections
 require verified TLS. No Go or frontend compilation runs on the server.
 

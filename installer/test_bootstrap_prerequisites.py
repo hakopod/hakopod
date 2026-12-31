@@ -45,7 +45,7 @@ class BootstrapPrerequisitesTests(unittest.TestCase):
         self.assertNotIn('docker', commands[1])
 
     def test_invalid_cli_never_installs_packages(self):
-        for args in [('--unknown',), ('--config',), ('--config', '--yes'), ('--version', '../release')]:
+        for args in [('--unknown',), ('--config',), ('--config', '--yes'), ('--version', '../release'), ('--web', '--terminal'), ('--web', '--yes'), ('--web-port', 'x')]:
             with self.subTest(args=args):
                 self.assertNotEqual(self.run_bootstrap(*args).returncode, 0)
                 self.assertFalse((self.root / 'apt.log').exists())
