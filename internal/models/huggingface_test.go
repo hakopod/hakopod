@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -217,6 +218,72 @@ func TestHubAccess(t *testing.T) {
 	// The header is in memory now. Someone without access must still not see it.
 	if _, err := source("maker/gated", "", ""); hubCode(err) != HubTokenRequired {
 		t.Fatalf("a gated file's facts were shown from memory: %v", err)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Hugging Face's file storage is another destination than the site the token was
+// saved for, although it belongs to the same company.
+func TestHubTokenGoesOnlyToHuggingFace(t *testing.T) {
+	for target, wanted := range map[string]string{
+		"https://huggingface.co/renamed/tiny":             "Bearer " + hubSecret,
+		"https://cdn-lfs.huggingface.co/file?Signature=x": "",
+		"https://cas-bridge.xethub.hf.co/file":            "",
+		"https://hf.co/maker/tiny":                        "",
+		"https://huggingface.co:443/maker/tiny":           "",
+		"https://huggingface.co:8443/maker/tiny":          "refused",
+		"http://huggingface.co/maker/tiny":                "refused",
+		"https://huggingface.co.example.com/file":         "refused",
+		"https://nothuggingface.co/file":                  "refused",
+		"https://user@huggingface.co/file":                "refused",
+		"https://10.0.0.1/file":                           "refused",
+	} {
+		var seen []*http.Request
+		h := newHub(NewHub().address, roundTrip(func(r *http.Request) (*http.Response, error) {
+			seen = append(seen, r)
+			answer := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody}
+			if len(seen) == 1 {
+				answer.StatusCode, answer.Header = http.StatusFound, http.Header{"Location": {target}}
+			}
+			return answer, nil
+		}), hubFollows)
+		_, err := h.send(context.Background(), http.MethodGet, h.url("/maker/tiny", nil), hubSecret, "", false)
+		if seen[0].Header.Get("Authorization") != "Bearer "+hubSecret {
+			t.Fatal("huggingface.co did not get the token")
+		}
+		if wanted == "refused" {
+			if err == nil || len(seen) != 1 || strings.Contains(err.Error(), hubSecret) {
+				t.Errorf("%s: %d requests, %v", target, len(seen), err)
+			}
+			continue
+		}
+		if err != nil || len(seen) != 2 {
+			t.Errorf("%s: %d requests, %v", target, len(seen), err)
+			continue
+		}
+		if got := seen[1].Header.Get("Authorization"); got != wanted {
+			t.Errorf("%s got the header %q", target, got)
+		}
+		for name, values := range seen[1].Header {
+			if wanted == "" && strings.Contains(strings.Join(values, " ")+seen[1].URL.String(), hubSecret) {
+				t.Errorf("%s got the token in %s", target, name)
+			}
+		}
+	}
+}
+
+func TestHubConnectsOnlyToPublicAddresses(t *testing.T) {
+	for address, public := range map[string]bool{
+		"127.0.0.1": false, "::1": false, "10.0.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
+		"::ffff:10.0.0.1": false, "fd00::1": false, "0.0.0.0": false, "8.8.8.8": true, "2606:4700::1111": true,
+	} {
+		err := hubDialer().Control("tcp", netip.AddrPortFrom(netip.MustParseAddr(address), 443).String(), nil)
+		if (err == nil) != public {
+			t.Errorf("%s: %v", address, err)
+		}
 	}
 }
 

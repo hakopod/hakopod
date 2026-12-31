@@ -369,12 +369,15 @@ engine's parser would still give an attacker that container and the prompts sent
 that model. A model can also simply give bad answers; nobody checks for that.
 
 The control plane contacts only `https://huggingface.co` and follows its download
-redirects only to HTTPS hosts under `huggingface.co` and `hf.co`. Users choose names,
-never addresses. A saved Hugging Face token is encrypted with the installation's key for one project
-environment. It stays in the control plane, is sent only to huggingface.co, and never
-appears in an API answer, log, event, audit record, process argument or pod. People who
-can deploy to the environment can use it, and through it see what its repositories are
-called, even private ones. Use a token that reads only what the environment needs.
+redirects only to HTTPS hosts under `huggingface.co` and `hf.co`. It refuses to connect
+when such a name leads to a private or local address. Users choose names, never
+addresses. A saved Hugging Face token is encrypted with the installation's key for one
+project environment. It stays in the control plane and is sent only to huggingface.co
+itself, not to the hosts it redirects downloads to, not even Hugging Face's own. It
+never appears in an API answer, log, event, audit record, process argument or pod.
+People who can deploy to the environment can use it, and through it see what its
+repositories are called, even private ones. Use a token that reads only what the
+environment needs.
 
 Weights come from the public Ollama registry. Hakopod compares the registry's
 manifest with the approved digest before it downloads, and stops if they differ.
