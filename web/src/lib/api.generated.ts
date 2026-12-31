@@ -8552,7 +8552,7 @@ export interface components {
             enabled: boolean;
             /** @description Most hostnames this service may hold; 1000 when omitted. Never above the installation's max_per_service. */
             max?: number;
-            /** @description The CNAME target customers point at. Defaults to the service's generated public hostname. */
+            /** @description The CNAME target customers point at. Defaults to the service's generated public hostname. Any other name must be a CNAME to that hostname or a verified domain of this application, or each hostname also needs its TXT record. */
             target?: string;
         };
         CustomHostnameDNSRecord: {
@@ -8582,7 +8582,7 @@ export interface components {
             target: string;
             /** @description The record customers add: the hostname as a CNAME to target. */
             cname: components["schemas"]["CustomHostnameDNSRecord"];
-            /** @description A TXT record at _hakopod-challenge.<hostname> holding this hostname's token. Needed only when the hostname reaches the target by address, such as an apex ALIAS or a flattened CNAME; a CNAME to target needs nothing else. */
+            /** @description A TXT record at _hakopod-challenge.<hostname> holding this hostname's token. Not needed when the hostname's CNAME chain ends at the service's generated hostname, or at a target that is a verified domain of this application. Needed otherwise, such as for an apex ALIAS or a flattened CNAME; status_reason says so. */
             verification: components["schemas"]["CustomHostnameDNSRecord"];
         };
         CustomHostnameList: {

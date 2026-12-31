@@ -32,21 +32,39 @@ type customHostnameRuntime interface {
 	CustomHostnameCertificates(context.Context, cluster.Target, string) (map[string]cluster.CustomHostnameCertificate, bool, error)
 }
 
-// verifyHostnameDNS accepts a hostname whose CNAME chain ends at target: the
-// target is specific to this service, so the CNAME shows the domain's owner
-// meant it. A hostname that only resolves to one of target's addresses (an
-// apex ALIAS or flattened CNAME) also needs the per-hostname token in a TXT
-// record, because the shared ingress address says nothing about which service
-// the owner chose; without it, any app could claim a domain aimed at another.
-func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, generated, token string) (bool, string) {
-	// The resolver reports only the end of a CNAME chain, so a custom target that
-	// itself points at the generated hostname ends there; both are this service's.
-	if cname, err := r.LookupCNAME(ctx, host); err == nil && (strings.EqualFold(strings.TrimSuffix(cname, "."), target) || strings.EqualFold(strings.TrimSuffix(cname, "."), generated)) {
+// verifyHostnameDNS accepts a hostname whose CNAME chain ends at a name that is
+// known to belong to this service: its generated hostname, or its custom target
+// when targetOwned says that target is a verified domain of the application.
+// The deployer writes the target, so a chain that ends at any other target, or
+// a hostname that is itself the target, proves nothing about who the domain's
+// owner chose. Neither does an address (an apex ALIAS or flattened CNAME),
+// because every service on the installation shares it. Those need the
+// per-hostname token in a TXT record; without it, any application could claim
+// a domain aimed at another.
+func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, generated, token string, targetOwned bool) (bool, string) {
+	targetOwned = targetOwned || strings.EqualFold(target, generated)
+	// The resolver reports only the end of a CNAME chain, and the name itself
+	// when it has no CNAME.
+	end, err := r.LookupCNAME(ctx, host)
+	end = strings.TrimSuffix(end, ".")
+	named := err == nil && !strings.EqualFold(end, host)
+	if named && (strings.EqualFold(end, generated) || targetOwned && strings.EqualFold(end, target)) {
 		return true, ""
+	}
+	name := store.HostnameChallengeName(host)
+	txt := fmt.Sprintf("Add the TXT record %s with the value %s.", name, token)
+	if token == "" { // Added before Hakopod issued these values.
+		txt = "Remove this hostname and add it again to get the TXT record it needs."
 	}
 	addresses, err := r.LookupHost(ctx, host)
 	if err != nil || len(addresses) == 0 {
-		return false, fmt.Sprintf("%s does not resolve yet. Add a CNAME record pointing at %s.", host, target)
+		reason := fmt.Sprintf("%s does not resolve yet. Add a CNAME record pointing at %s.", host, target)
+		if !targetOwned {
+			if end, err := r.LookupCNAME(ctx, target); err != nil || !strings.EqualFold(strings.TrimSuffix(end, "."), generated) {
+				reason += " " + txt
+			}
+		}
+		return false, reason
 	}
 	expected, err := r.LookupHost(ctx, target)
 	if err != nil {
@@ -55,7 +73,6 @@ func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, ge
 	if !slices.ContainsFunc(addresses, func(a string) bool { return slices.Contains(expected, a) }) {
 		return false, fmt.Sprintf("%s does not point at %s. Replace its records with a CNAME record pointing at %s.", host, target, target)
 	}
-	name := store.HostnameChallengeName(host)
 	records, err := r.LookupTXT(ctx, name)
 	if err == nil && token != "" {
 		for _, value := range records {
@@ -64,10 +81,21 @@ func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, ge
 			}
 		}
 	}
-	if err != nil || len(records) == 0 {
-		return false, fmt.Sprintf("%s reaches %s by address but not through a CNAME, so the TXT record %s is also needed and was not found. Add it, or use a CNAME record instead.", host, target, name)
+	// The record to add comes first: a long reason is cut at the end.
+	found := "was not found"
+	if err == nil && len(records) > 0 {
+		found = "does not hold this hostname's verification value"
 	}
-	return false, fmt.Sprintf("%s reaches %s by address but not through a CNAME, and the TXT record %s does not hold this hostname's verification value.", host, target, name)
+	why := fmt.Sprintf("%s reaches %s by address but not through a CNAME to %s", host, target, generated)
+	if named && strings.EqualFold(end, target) {
+		why = fmt.Sprintf("the CNAME target %s is not a verified domain of this application", target)
+	}
+	reason := fmt.Sprintf("%s The record is needed because %s, and it %s.", txt, why, found)
+	// Where the installation's own domain is a CNAME, no chain can end here.
+	if end, err := r.LookupCNAME(ctx, generated); err == nil && strings.EqualFold(strings.TrimSuffix(end, "."), generated) {
+		reason += fmt.Sprintf(" A CNAME record pointing at %s works without it.", generated)
+	}
+	return false, reason
 }
 
 // runCustomHostnames advances one batch of due hostnames: DNS checks with
@@ -101,6 +129,17 @@ func (w *Worker) runCustomHostnames(ctx context.Context) {
 	}
 }
 
+// ownsDomain reports whether host is a domain the application routes now and
+// has proved to own. Reservations outlive their route for the sake of
+// rollbacks, so a reservation alone is not enough.
+func (w *Worker) ownsDomain(ctx context.Context, a store.Application, host string) (bool, error) {
+	if _, configured := a.Spec.Domains[host]; !configured {
+		return false, nil
+	}
+	approved, err := w.Store.ApprovedDomains(ctx, a.ID)
+	return approved[host], err
+}
+
 // customHostnameService handles the claimed hostnames of one service. Any
 // error leaves them leased; they are tried again when the lease expires.
 func (w *Worker) customHostnameService(ctx context.Context, runtime customHostnameRuntime, appID, service string, items []store.CustomHostname) {
@@ -118,6 +157,14 @@ func (w *Worker) customHostnameService(ctx context.Context, runtime customHostna
 	if svc.CustomHostnames != nil && svc.CustomHostnames.Target != "" {
 		dnsTarget = svc.CustomHostnames.Target
 	}
+	targetOwned := dnsTarget == generated
+	if !targetOwned && slices.ContainsFunc(items, func(h store.CustomHostname) bool { return h.Status == store.HostnamePendingDNS }) {
+		// Checked now rather than when the target was saved: the domain may have
+		// been removed or never verified since.
+		if targetOwned, err = w.ownsDomain(ctx, a, dnsTarget); err != nil {
+			return
+		}
+	}
 	reconcile := false
 	issuing := []store.CustomHostname{}
 	for _, h := range items {
@@ -127,7 +174,7 @@ func (w *Worker) customHostnameService(ctx context.Context, runtime customHostna
 				continue // The release that turns the feature on has not run yet.
 			}
 			lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
-			matched, reason := verifyHostnameDNS(lookup, hostnameDNS, h.Hostname, dnsTarget, generated, h.Verification.Value)
+			matched, reason := verifyHostnameDNS(lookup, hostnameDNS, h.Hostname, dnsTarget, generated, h.Verification.Value, targetOwned)
 			cancel()
 			next := store.HostnameAfterDNS(h, matched, reason, time.Now())
 			if err := w.Store.SaveCustomHostnameState(ctx, h.Status, next); err != nil {

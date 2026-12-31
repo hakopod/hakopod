@@ -2,7 +2,7 @@
 schemas["CustomHostnamesConfig"] = obj({
     "enabled": B,
     "max": {"type": "integer", "minimum": 1, "maximum": 50000, "description": "Most hostnames this service may hold; 1000 when omitted. Never above the installation's max_per_service."},
-    "target": {**S, "description": "The CNAME target customers point at. Defaults to the service's generated public hostname."},
+    "target": {**S, "description": "The CNAME target customers point at. Defaults to the service's generated public hostname. Any other name must be a CNAME to that hostname or a verified domain of this application, or each hostname also needs its TXT record."},
 }, ["enabled"])
 schemas["CustomHostnamesConfig"]["description"] = "Opt-in tenant hostnames added through the API without a new revision. Requires public with a port; rejected for jobs, serverless services, actions runners and sandbox sessions. See docs/custom-hostnames.md."
 schemas["Service"]["properties"]["custom_hostnames"] = ref("CustomHostnamesConfig")
@@ -14,7 +14,7 @@ schemas["CustomHostname"] = obj({
     "created_at": T, "updated_at": T, "verified_at": NULLABLE_TIME, "active_at": NULLABLE_TIME,
     "last_checked_at": NULLABLE_TIME, "next_check_at": T, "attempts": I, "target": S,
     "cname": {**ref("CustomHostnameDNSRecord"), "description": "The record customers add: the hostname as a CNAME to target."},
-    "verification": {**ref("CustomHostnameDNSRecord"), "description": "A TXT record at _hakopod-challenge.<hostname> holding this hostname's token. Needed only when the hostname reaches the target by address, such as an apex ALIAS or a flattened CNAME; a CNAME to target needs nothing else."},
+    "verification": {**ref("CustomHostnameDNSRecord"), "description": "A TXT record at _hakopod-challenge.<hostname> holding this hostname's token. Not needed when the hostname's CNAME chain ends at the service's generated hostname, or at a target that is a verified domain of this application. Needed otherwise, such as for an apex ALIAS or a flattened CNAME; status_reason says so."},
 }, ["id", "application_id", "service", "hostname", "status", "status_reason", "created_at", "updated_at", "verified_at", "active_at", "last_checked_at", "next_check_at", "attempts", "target", "cname", "verification"])
 schemas["CustomHostnameList"] = obj({"items": array(ref("CustomHostname")), "next_cursor": S, "target": S}, ["items", "next_cursor", "target"])
 schemas["CustomHostnameSettings"] = obj({"max_per_service": {"type": "integer", "minimum": 1, "maximum": 50000}, "revision": I}, ["max_per_service", "revision"])

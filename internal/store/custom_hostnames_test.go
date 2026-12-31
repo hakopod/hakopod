@@ -144,6 +144,13 @@ func TestCustomHostnamesStore(t *testing.T) {
 	if err != nil || retried.Status != HostnamePendingDNS || retried.Verification != h.Verification {
 		t.Fatal("retry must restart DNS checks and keep the token", retried, err)
 	}
+	// One from before tokens existed gets its value then.
+	if _, err = db.Pool.Exec(ctx, "UPDATE custom_hostnames SET status='failed',verification_token='' WHERE id=$1", h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if retried, _, err = db.CreateCustomHostname(ctx, p, a, "api", "shop.customer.com"); err != nil || len(retried.Verification.Value) != 64 {
+		t.Fatal("retry must issue a missing token", retried, err)
+	}
 	if _, _, err = db.CreateCustomHostname(ctx, p, a, "api", "x.apps.example.test"); !errors.Is(err, ErrInput) {
 		t.Fatalf("installation domains must be refused: %v", err)
 	}

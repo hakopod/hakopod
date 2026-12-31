@@ -302,19 +302,30 @@ Treat model output as untrusted input in your application.
 ## Custom hostnames
 
 [SaaS custom hostnames](custom-hostnames.md) prove control of a domain only by
-its DNS. A CNAME to a service's target names that service, so anyone holding
-`hostnames:manage` on the application can attach any hostname that already
-CNAMEs to its target, including a domain whose owner meant it for another
+its DNS. A CNAME to a service's generated hostname names that service, so anyone
+holding `hostnames:manage` on the application can attach any hostname that already
+CNAMEs there, including a domain whose owner meant it for another
 tenant of the same SaaS. Hakopod cannot tell one SaaS's tenants apart; the SaaS
 must check that the customer asking owns the domain before calling the API,
 and its service should answer only for hostnames its own records know.
 
+The deployer writes the custom `target`, so a CNAME to it proves something only
+when the target belongs to the application: when it leads on to the generated
+hostname, or when it is a domain the application has verified and lists under
+`[domains]` at the moment of the check. That verification happened when the
+domain was first activated and is not repeated, so an application that gives up a
+domain should remove it there.
+
 Addresses do not name a service: every application shares the ingress
 addresses, so a domain whose A or AAAA records point at the installation could
 otherwise be claimed by whichever application asked first. A hostname that
-reaches the target only by address therefore also needs a TXT record at
+reaches the target only by address, or through a target that is not proven,
+therefore also needs a TXT record at
 `_hakopod-challenge.<hostname>` holding a random 32-byte token issued for that
 one hostname record and shown only to callers who can read that application.
+Hostnames that Hakopod verified before it checked the target this way stay active;
+review the list of a service with a custom target if you do not trust its
+deployers.
 
 A certificate is requested only after these checks pass, and HTTP-01 succeeds
 only for a domain whose traffic reaches the installation, so a hostname
