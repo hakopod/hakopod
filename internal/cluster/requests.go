@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,35 +46,33 @@ func (c *Client) ConfigureRequestLogs(ctx context.Context) error {
 }
 
 const (
-	requestLogBytes = 4 << 20
-	requestLogLines = 20000
-	requestLogLine  = 16 << 10
+	requestLogBytes   = 4 << 20
+	requestLogLine    = 16 << 10
+	requestLogEntries = 5000
 	// Reads overlap, because lines of one moment can appear a little later.
 	requestLogOverlap = 2 * time.Second
 )
 
-// requestLines calls visit for every line of an ingress log and returns
-// how many it read, and how many of those were too long to use. A
-// line that is too long is passed over; visit gets its start, for the time.
-func requestLines(stream io.Reader, visit func(line string, whole bool)) (lines, long int, err error) {
+// requestLines calls visit for every line of an ingress log until it returns
+// false. A line that is too long is passed over: visit gets its start, for the
+// time.
+func requestLines(stream io.Reader, visit func(line string, whole bool) bool) error {
 	reader := bufio.NewReaderSize(stream, requestLogLine)
 	for {
 		part, more, e := reader.ReadLine()
 		if e == io.EOF {
-			return lines, long, nil
+			return nil
 		}
 		if e != nil {
-			return lines, long, e
+			return e
 		}
-		lines++
 		line, whole := string(part), !more
 		for more && e == nil {
 			_, more, e = reader.ReadLine()
 		}
-		if !whole {
-			long++
+		if !visit(line, whole) {
+			return nil
 		}
-		visit(line, whole)
 	}
 }
 
@@ -81,6 +80,8 @@ type RequestBatch struct {
 	Entries []requestlog.Entry
 	Cursors map[string]time.Time
 	Gaps    int
+	// More reports that a limit ended the collection before the end of a log.
+	More bool
 }
 
 func (c *Client) CollectRequests(ctx context.Context, cursors map[string]time.Time) (RequestBatch, error) {
@@ -95,6 +96,11 @@ func (c *Client) CollectRequests(ctx context.Context, cursors map[string]time.Ti
 	if pods.Continue != "" {
 		result.Gaps++
 	}
+	// All pods share the limit of one collection. The one that is furthest behind
+	// goes first, so a busy pod cannot keep the others waiting.
+	slices.SortStableFunc(pods.Items, func(a, b corev1.Pod) int {
+		return cursors[string(a.UID)].Compare(cursors[string(b.UID)])
+	})
 	for _, pod := range pods.Items {
 		if pod.Status.Phase != corev1.PodRunning {
 			result.Gaps++
@@ -124,43 +130,70 @@ func (c *Client) CollectRequests(ctx context.Context, cursors map[string]time.Ti
 			since = time.Now().Add(-24 * time.Hour)
 			result.Gaps++
 		}
-		limit, tail := int64(requestLogBytes), int64(requestLogLines)
+		// No line count: it would keep the newest lines and drop those that wait.
+		limit := int64(requestLogBytes)
 		stamp := metav1.NewTime(since)
-		stream, e := c.kube.CoreV1().Pods(pod.Namespace).GetLogs(pod.Name, &corev1.PodLogOptions{Container: container, Timestamps: true, SinceTime: &stamp, LimitBytes: &limit, TailLines: &tail}).Stream(ctx)
+		stream, e := c.kube.CoreV1().Pods(pod.Namespace).GetLogs(pod.Name, &corev1.PodLogOptions{Container: container, Timestamps: true, SinceTime: &stamp, LimitBytes: &limit}).Stream(ctx)
 		if e != nil {
 			result.Gaps++
 			continue
 		}
-		latest := since
+		latest, full, before := since, false, len(result.Entries)
 		limited := &io.LimitedReader{R: stream, N: limit}
-		lines, long, e := requestLines(limited, func(line string, whole bool) {
+		e = requestLines(limited, func(line string, whole bool) bool {
+			at := latest
 			if token, _, ok := strings.Cut(line, " "); ok {
-				if at, e := time.Parse(time.RFC3339Nano, token); e == nil && at.After(latest) {
-					latest = at
+				if v, e := time.Parse(time.RFC3339Nano, token); e == nil {
+					at = v
 				}
 			}
-			if !whole || !strings.Contains(line, "HAKOPOD_REQUEST_V1|") {
-				return
+			// Kubernetes takes whole seconds, so a read can start with lines that
+			// were collected before.
+			if at.Before(since) {
+				return true
+			}
+			request := strings.Contains(line, "HAKOPOD_REQUEST_V1|")
+			if request && whole && len(result.Entries) >= requestLogEntries {
+				full = true
+				return false
+			}
+			if at.After(latest) {
+				latest = at
+			}
+			if !whole {
+				result.Gaps++
+				return true
+			}
+			if !request {
+				return true
 			}
 			entry, e := requestlog.Parse(line, source, pod.Name)
-			if e != nil || len(result.Entries) >= 5000 {
+			if e != nil {
 				result.Gaps++
-				return
+				return true
 			}
 			result.Entries = append(result.Entries, entry)
+			return true
 		})
 		stream.Close()
-		result.Gaps += long
-		cut := limited.N < requestLogLine
-		if e != nil || cut || lines >= requestLogLines {
+		cut := !full && limited.N < requestLogLine
+		if e != nil || cut {
 			result.Gaps++
 		}
-		if cut {
-			// There is more to read. Continue at the second of the last line
-			// instead of reading the overlap again, and always move on by a
-			// second: Kubernetes takes whole seconds, so a busy one could
-			// otherwise fill every read and hold the position for good.
-			if first := since.Truncate(time.Second).Add(time.Second); latest.Before(first) {
+		if full || cut {
+			// There is more to read. Continue at the last line instead of reading
+			// the overlap again, and always move on. PostgreSQL keeps microseconds.
+			result.More = true
+			latest = latest.Truncate(time.Microsecond)
+			first := since
+			if cut {
+				// The next read starts at a whole second again, so one second with
+				// more than the byte limit would hold the position for good.
+				first = since.Truncate(time.Second).Add(time.Second)
+			} else if len(result.Entries) > before {
+				first = since.Add(time.Microsecond)
+			}
+			if latest.Before(first) {
 				latest = first
 			}
 			latest = latest.Add(requestLogOverlap)

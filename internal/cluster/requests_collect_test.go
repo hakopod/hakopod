@@ -21,6 +21,7 @@ import (
 type ingressLog struct {
 	at   []time.Time
 	line []string
+	pods []string // UIDs and names; one pod named pod-uid when empty
 }
 
 func (l *ingressLog) add(at time.Time, line string) {
@@ -33,14 +34,22 @@ func (l *ingressLog) request(at time.Time, path string) {
 
 func (l *ingressLog) client(t *testing.T) *Client {
 	t.Helper()
+	names := l.pods
+	if len(names) == 0 {
+		names = []string{"pod-uid"}
+	}
+	pods := []any{}
+	for _, name := range names {
+		pods = append(pods, map[string]any{
+			"metadata": map[string]any{"name": name, "namespace": "proxy", "uid": name},
+			"spec":     map[string]any{"containers": []any{map[string]any{"name": "controller", "args": []any{"--ingress.class=haproxy"}}}},
+			"status":   map[string]any{"phase": "Running"},
+		})
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/log") {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "PodList", "apiVersion": "v1", "items": []any{map[string]any{
-				"metadata": map[string]any{"name": "ingress-1", "namespace": "proxy", "uid": "pod-uid"},
-				"spec":     map[string]any{"containers": []any{map[string]any{"name": "controller", "args": []any{"--ingress.class=haproxy"}}}},
-				"status":   map[string]any{"phase": "Running"},
-			}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "PodList", "apiVersion": "v1", "items": pods})
 			return
 		}
 		since, err := time.Parse(time.RFC3339, r.URL.Query().Get("sinceTime"))
@@ -129,5 +138,68 @@ func TestRequestCollectionPassesABurst(t *testing.T) {
 				t.Fatalf("found %d of %d requests", len(paths), count+1)
 			}
 		})
+	}
+}
+
+// One client can send more requests than one collection takes. The requests of
+// others between them must still be found, and collection must catch up.
+func TestRequestCollectionKeepsEveryRequestOfABurst(t *testing.T) {
+	for name, step := range map[string]time.Duration{"over a few seconds": 500 * time.Microsecond, "inside one second": 100 * time.Microsecond} {
+		t.Run(name, func(t *testing.T) {
+			start := time.Now().Add(-time.Minute).Truncate(time.Second)
+			var log ingressLog
+			const flood = 9000
+			for i := range flood {
+				log.request(start.Add(step*time.Duration(i)), fmt.Sprintf("/flood/%d", i))
+				if i == 5500 {
+					log.request(start.Add(step*time.Duration(i)+time.Microsecond), "/victim")
+				}
+			}
+			log.request(start.Add(20*time.Second), "/later")
+			paths, gaps := collect(t, log.client(t), start, 3)
+			if !paths["/victim"] || !paths["/later"] || len(paths) != flood+2 {
+				t.Fatalf("found %d of %d requests, victim %t, later %t", len(paths), flood+2, paths["/victim"], paths["/later"])
+			}
+			if gaps != 0 {
+				t.Fatalf("%d gaps reported although nothing was lost", gaps)
+			}
+		})
+	}
+}
+
+// A busy ingress pod must not keep the others waiting.
+func TestRequestCollectionTakesPodsInTurn(t *testing.T) {
+	start := time.Now().Add(-time.Minute).Truncate(time.Second)
+	log := ingressLog{pods: []string{"pod-a", "pod-b"}}
+	for i := range 12000 {
+		log.request(start.Add(time.Duration(i)*time.Millisecond), fmt.Sprintf("/%d", i))
+	}
+	c := log.client(t)
+	cursors, seen := map[string]time.Time{"pod-a": start, "pod-b": start}, map[string]map[string]bool{"pod-a": {}, "pod-b": {}}
+	for round := range 8 {
+		batch, err := c.CollectRequests(context.Background(), cursors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(batch.Entries) > 5000 {
+			t.Fatalf("%d records in one collection", len(batch.Entries))
+		}
+		for _, e := range batch.Entries {
+			seen[e.IngressPod][e.Path] = true
+		}
+		for source, at := range batch.Cursors {
+			if at.After(cursors[source]) {
+				cursors[source] = at
+			}
+		}
+		if round == 1 && (len(seen["pod-a"]) == 0 || len(seen["pod-b"]) == 0) {
+			t.Fatalf("one pod waits for the other: %d and %d requests", len(seen["pod-a"]), len(seen["pod-b"]))
+		}
+		if !batch.More {
+			break
+		}
+	}
+	if len(seen["pod-a"]) != 12000 || len(seen["pod-b"]) != 12000 {
+		t.Fatalf("found %d and %d of 12000 requests", len(seen["pod-a"]), len(seen["pod-b"]))
 	}
 }
