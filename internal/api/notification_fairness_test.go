@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hakopod/hakopod/internal/advisory"
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/hakopod/hakopod/internal/store"
@@ -221,4 +222,83 @@ func TestBackgroundMailLeavesRoomForAccountMail(t *testing.T) {
 	}
 	cancel()
 	sending.Wait()
+}
+
+// The sender alone cannot prove the bound of one project: it also takes turns
+// and has its own limit, and every server process has a sender.
+func TestClaimsAreLimitedPerProject(t *testing.T) {
+	s, _, projects := notificationProjects(t, "first", "second")
+	ctx := context.Background()
+	queueNotifications(t, s.Store, projects["first"], 5, time.Hour)
+	claim := func() *store.NotificationDelivery {
+		t.Helper()
+		d, err := s.Store.ClaimNotification(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	first := claim()
+	if first == nil || claim() == nil {
+		t.Fatal("two messages of a project are not sent at once")
+	}
+	if third := claim(); third != nil {
+		t.Fatalf("a third message of the project was claimed: %s", third.ID)
+	}
+	queueNotifications(t, s.Store, projects["second"], 1, time.Minute)
+	if d := claim(); d == nil || d.Project != "second" {
+		t.Fatalf("the other project got no turn: %+v", d)
+	}
+	if err := s.Store.FinishNotification(ctx, *first, "sent", ""); err != nil {
+		t.Fatal(err)
+	}
+	if d := claim(); d == nil || d.Project != "first" {
+		t.Fatalf("a finished message made no room: %+v", d)
+	}
+}
+
+// Several projects at their share together fill what deployments may use. A
+// security notification of another project must still be queued.
+func TestFullQueueLeavesRoomForSecurityNotifications(t *testing.T) {
+	names := []string{"flood-a", "flood-b", "flood-c", "flood-d", "quiet"}
+	s, p, projects := notificationProjects(t, names...)
+	ctx := context.Background()
+	for _, name := range names {
+		if _, err := s.Store.Pool.Exec(ctx, "UPDATE deployment_notification_targets SET events=events||'{security_advisory}' WHERE id=$1", projects[name].target.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued := func(where string) (n int) {
+		t.Helper()
+		if err := s.Store.Pool.QueryRow(ctx, "SELECT count(*) FROM deployment_notification_deliveries WHERE "+where).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Fill the queue the way deployments do, as far as it lets them.
+	for _, name := range names[:4] {
+		var room int
+		if err := s.Store.Pool.QueryRow(ctx, "SELECT deployment_notification_room($1,false)", name).Scan(&room); err != nil {
+			t.Fatal(err)
+		}
+		queueNotifications(t, s.Store, projects[name], max(room, 0), time.Minute)
+	}
+	if n := queued("true"); n < 8000 || n >= 10000 {
+		t.Fatalf("deployments can queue %d messages", n)
+	}
+	if _, err := s.Store.TestNotification(ctx, p, projects["quiet"].app, projects["quiet"].target.ID, projects["quiet"].target.Revision); err == nil {
+		t.Error("a test message used the room for security notifications")
+	}
+	// Also for a project whose own deployments use its whole share.
+	for _, name := range []string{"quiet", "flood-a"} {
+		app := projects[name].app
+		ok, err := s.Store.QueueSecurityNotification(ctx, store.SecurityCandidate{ApplicationID: app.ID, Name: app.Name, Project: app.Project, Environment: app.Environment}, advisory.Finding{AdvisoryID: "TEST-1", AdvisoryRevision: 1, Service: "api"}, "")
+		if err != nil || !ok {
+			t.Errorf("%s: the security notification waits: %t %v", name, ok, err)
+		}
+	}
+	// The whole queue stays bounded.
+	if n := queued("status IN ('pending','sending')"); n > 10000 {
+		t.Fatalf("%d messages are waiting", n)
+	}
 }

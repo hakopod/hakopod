@@ -65,8 +65,9 @@ delivery failures do not change the deployment's result.
   after 15 seconds. Projects take turns. A receiver that does not answer holds up
   the messages of its own project; when several projects have such receivers,
   another project's message can wait for one attempt to end.
-- The pending queue is capped at 10,000 jobs, and one project can hold 2,500 of
-  them. Without room, the deployment records a notification_skipped event instead
+- The pending queue is capped at 10,000 jobs. Deployments and test messages use at
+  most 9,000 of them, 2,500 per project. The rest is for security notifications,
+  and a project can hold 250 of those above its share. Without room, the deployment records a notification_skipped event instead
   of blocking its rollout. A project that already holds more when you update keeps
   its jobs and gets new ones once it is below its share.
 - Alarm and notification emails use two connections of their own, so they do not
