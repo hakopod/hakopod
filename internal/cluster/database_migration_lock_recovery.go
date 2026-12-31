@@ -35,13 +35,16 @@ const infisicalMigrationSchemaFingerprint = "infisical_migrations_lock:index:int
 
 // infisicalMigrationGuardSQL opens a transaction in which both names keep
 // meaning the tables that were checked. The row lock stops the public schema
-// from being renamed or replaced. Every change to a table's shape conflicts
+// from being renamed or replaced. A rename that commits while the guard waits
+// for that lock leaves no matching row, so nothing is locked and the guard must
+// stop: the new public schema could be swapped again after the check. Every change to a table's shape conflicts
 // with SHARE UPDATE EXCLUSIVE, which still allows a running application to
 // read and write rows. The check runs after both locks are held.
 func infisicalMigrationGuardSQL(tableLock string) string {
 	return `BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE; SET LOCAL lock_timeout='3s'; SET LOCAL statement_timeout='10s';
 DO $guard$ BEGIN
  PERFORM 1 FROM pg_catalog.pg_namespace WHERE nspname OPERATOR(pg_catalog.=) 'public' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'public schema changed'; END IF;
  LOCK TABLE ONLY public.infisical_migrations_lock, ONLY public.infisical_migrations_startup_lock IN ` + tableLock + ` MODE;
  IF (` + infisicalMigrationSchemaSQL + `) IS DISTINCT FROM '` + infisicalMigrationSchemaFingerprint + `' THEN RAISE EXCEPTION 'migration lock schema changed'; END IF;
 END $guard$;
