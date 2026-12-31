@@ -25,9 +25,11 @@ Whoever runs the mail server reads password reset links and invitations, also wh
 the server needs no password. A CLI or machine credential therefore needs the
 `agent:credentials` permission to set or change the host, port, security, username
 or sender address, and gets 403 without it. It can still turn delivery on and off
-and send a test. Set clear_password
-to true to remove it; do not also supply a new password. Passwords are limited
-to 4096 bytes and cannot contain NUL, CR or LF. JSON requests are capped at 16 KiB.
+and send a test.
+
+Set clear_password to true to remove the saved password; do not also supply a new
+one. Enabled delivery with a username needs a password, so remove the username or
+turn delivery off to clear it. Passwords are limited to 4096 bytes and cannot contain NUL, CR or LF. JSON requests are capped at 16 KiB.
 A stale revision returns 409 without changing settings.
 
 Saving requires the installation authentication encryption key. Passwords are

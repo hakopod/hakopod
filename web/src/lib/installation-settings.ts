@@ -41,6 +41,20 @@ export function loginProviderFeature(provider: LoginProvider) {
   return provider === 'oidc' ? 'enterprise_sso' : 'oauth_login'
 }
 
+// A problem that the person solves at the credential field, so the form shows it
+// there.
+export class CredentialError extends Error {}
+
+// Why the stored credential cannot be cleared with this draft, or nothing.
+export function smtpClearBlocked(draft: SMTPSettings) {
+  return draft.enabled && draft.username.trim()
+    ? 'To clear it, remove the username or turn off email delivery first.'
+    : ''
+}
+export function loginProviderClearBlocked(draft: LoginProviderSettings) {
+  return draft.enabled ? 'To clear it, turn off sign-in first.' : ''
+}
+
 // The API keeps a stored credential only for the server it was saved for. When
 // that changes, the person has to enter the credential again or clear it.
 export function smtpMoved(saved: SMTPSettings, draft: SMTPSettings) {
@@ -67,14 +81,14 @@ export function prepareLoginProvider(
   secret: string,
   saved: LoginProviderSettings = settings,
 ): components['schemas']['InstallationLoginProviderInput'] {
-  if (action === 'replace' && !secret) throw new Error('Enter the new client secret.')
+  if (action === 'replace' && !secret) throw new CredentialError('Enter the new client secret.')
+  if (settings.enabled && !settings.client_id.trim())
+    throw new Error('An enabled provider needs a client ID and client secret.')
   if (
     settings.enabled &&
-    (!settings.client_id.trim() ||
-      action === 'clear' ||
-      (action === 'keep' && !settings.secret_configured))
+    (action === 'clear' || (action === 'keep' && !settings.secret_configured))
   )
-    throw new Error('An enabled provider needs a client ID and client secret.')
+    throw new CredentialError('An enabled provider needs a client secret.')
   if (settings.provider === 'oidc' && (settings.enabled || settings.issuer_url)) {
     let issuer: URL
     try {
@@ -92,8 +106,8 @@ export function prepareLoginProvider(
       throw new Error('Use an HTTPS issuer URL without credentials, query or fragment.')
   }
   if (action === 'keep' && loginProviderMoved(saved, settings))
-    throw new Error(
-      'Enter the client secret again, or clear it. The stored one belongs to the previous client ID or issuer.',
+    throw new CredentialError(
+      `Enter the client secret again${loginProviderClearBlocked(settings) ? '' : ', or clear it'}. The stored one belongs to the previous client ID or issuer.`,
     )
   return {
     enabled: settings.enabled,
@@ -111,7 +125,7 @@ export function prepareSMTP(
   password: string,
   saved: SMTPSettings = settings,
 ): components['schemas']['InstallationSMTPInput'] {
-  if (action === 'replace' && !password) throw new Error('Enter the new SMTP password.')
+  if (action === 'replace' && !password) throw new CredentialError('Enter the new SMTP password.')
   const bytes = (value: string) => new TextEncoder().encode(value).length
   if (bytes(settings.host.trim()) > 253) throw new Error('Use an SMTP host of at most 253 bytes.')
   if (
@@ -122,7 +136,9 @@ export function prepareSMTP(
   if (bytes(settings.from_email.trim()) > 254)
     throw new Error('Use a sender email of at most 254 bytes.')
   if (action === 'replace' && (bytes(password) > 4096 || /[\0\r\n]/.test(password)))
-    throw new Error('Use an SMTP password of at most 4096 bytes without NUL or line breaks.')
+    throw new CredentialError(
+      'Use an SMTP password of at most 4096 bytes without NUL or line breaks.',
+    )
 
   if (!Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535)
     throw new Error('Use a port from 1 to 65535.')
@@ -133,10 +149,12 @@ export function prepareSMTP(
     settings.username.trim() &&
     (action === 'clear' || (action === 'keep' && !settings.password_set))
   )
-    throw new Error('Enter a password for SMTP authentication, or leave the username empty.')
+    throw new CredentialError(
+      'Enter a password for SMTP authentication, or leave the username empty.',
+    )
   if (action === 'keep' && smtpMoved(saved, settings))
-    throw new Error(
-      'Enter the SMTP password again, or clear it. The stored one belongs to the previous server or username.',
+    throw new CredentialError(
+      `Enter the SMTP password again${smtpClearBlocked(settings) ? '' : ', or clear it'}. The stored one belongs to the previous server or username.`,
     )
   return {
     expected_revision: settings.revision,

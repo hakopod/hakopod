@@ -4,11 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ScopeContext } from '../lib/scope'
 import { InstallationAccess } from './installation-access'
-import { InstallationCredential } from './installation-form-fields'
+import { InstallationCredential, credentialSummary } from './installation-form-fields'
 import {
+  CredentialError,
+  loginProviderClearBlocked,
   loginProviderMoved,
   prepareLoginProvider,
   prepareSMTP,
+  smtpClearBlocked,
   type LoginProviderSettings,
   type SMTPSettings,
 } from '../lib/installation-settings'
@@ -98,6 +101,69 @@ test('a stored credential is not kept when its server or account changes', () =>
     )
   assert.match(field(true), /belongs to the previous server or account/)
   assert.doesNotMatch(field(false), /belongs to the previous/)
+})
+
+test('clearing a stored credential is offered only where it is accepted', () => {
+  // The hint and the check before the review must agree.
+  for (const enabled of [true, false]) {
+    for (const username of ['sender', '']) {
+      const draft = { ...smtp, enabled, username }
+      if (smtpClearBlocked(draft))
+        assert.throws(() => prepareSMTP(draft, 'clear', '', smtp), CredentialError)
+      else assert.equal(prepareSMTP(draft, 'clear', '', smtp).clear_password, true)
+    }
+    const draft = { ...provider, enabled }
+    if (loginProviderClearBlocked(draft))
+      assert.throws(() => prepareLoginProvider(draft, 'clear', '', provider), CredentialError)
+    else assert.equal(prepareLoginProvider(draft, 'clear', '', provider).clear_secret, true)
+  }
+  assert.throws(
+    () => prepareSMTP({ ...smtp, host: 'other.example.test' }, 'keep', '', smtp),
+    (error: Error) => error instanceof CredentialError && !/clear/.test(error.message),
+  )
+  assert.throws(
+    () => prepareSMTP({ ...smtp, username: '' }, 'keep', '', smtp),
+    (error: Error) => error instanceof CredentialError && /or clear it/.test(error.message),
+  )
+  // Errors of other fields are not shown at the credential.
+  assert.throws(
+    () => prepareSMTP({ ...smtp, host: '' }, 'keep', '', smtp),
+    (error: Error) => !(error instanceof CredentialError),
+  )
+  assert.equal(credentialSummary('replace', false), 'Add the entered credential')
+  assert.equal(credentialSummary('replace', true), 'Replace with the entered credential')
+})
+
+test('a credential problem is shown at the credential field', () => {
+  const field = (props: Partial<Parameters<typeof InstallationCredential>[0]>) =>
+    renderToStaticMarkup(
+      <InstallationCredential
+        label="Auth key"
+        configured
+        moved
+        action="keep"
+        onAction={() => {}}
+        value=""
+        onValue={() => {}}
+        {...props}
+      />,
+    )
+  for (const action of ['keep', 'replace'] as const) {
+    const html = field({ action, problem: new CredentialError('Enter the key again.') })
+    assert.match(html, /role="alert"[^>]*>Enter the key again\./)
+    const control = html.match(action === 'keep' ? /<button[^>]*>/ : /<input type="password"[^>]*>/)
+    assert.match(control?.[0] ?? '', /aria-invalid="true"/)
+    const described = control?.[0].match(/aria-describedby="([^"]+)"/)?.[1]
+    assert.ok(described && html.includes(`id="${described}"`))
+  }
+  assert.doesNotMatch(field({}), /role="alert"|aria-invalid="true"/)
+  assert.match(field({}), /or clear it/)
+  assert.doesNotMatch(field({ clearable: false }), /clear/i)
+  assert.match(
+    field({ clearBlocked: 'Turn off sign-in to clear it.' }),
+    /Turn off sign-in to clear it/,
+  )
+  assert.doesNotMatch(field({ clearBlocked: 'Turn off sign-in to clear it.' }), /or clear it/)
 })
 
 test('installation forms retain stored credentials unless replacement or removal is explicit', () => {

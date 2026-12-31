@@ -4,7 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
 import { APIError, message } from '../lib/api'
 import {
+  CredentialError,
   prepareSMTP,
+  smtpClearBlocked,
   smtpMoved,
   type SMTPSettings as SMTPConfiguration,
   type SecretAction,
@@ -178,10 +180,14 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [error, setError] = useState('')
+  // Shown at the credential instead of in a message over the form.
+  const [problem, setProblem] = useState<CredentialError | null>(null)
   const navigate = useNavigate(),
     cache = useQueryClient()
-  const change = <K extends keyof SMTPConfiguration>(key: K, value: SMTPConfiguration[K]) =>
+  const change = <K extends keyof SMTPConfiguration>(key: K, value: SMTPConfiguration[K]) => {
+    setProblem(null)
     setDraft((old) => ({ ...old, [key]: value }))
+  }
   async function save() {
     if (busy || conflict || !current.encryption_ready) return
     setBusy(true)
@@ -225,9 +231,12 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
           try {
             prepareSMTP(draft, action, password, current)
             setError('')
+            setProblem(null)
             setReview(true)
           } catch (cause) {
-            setError(message(cause))
+            const credential = cause instanceof CredentialError
+            setProblem(credential ? cause : null)
+            setError(credential ? '' : message(cause))
           }
         }}
       >
@@ -340,10 +349,18 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
                 maxLength={4096}
                 configured={current.password_set}
                 moved={smtpMoved(current, draft)}
+                clearBlocked={smtpClearBlocked(draft)}
+                problem={problem}
                 action={action}
-                onAction={setAction}
+                onAction={(next) => {
+                  setAction(next)
+                  setProblem(null)
+                }}
                 value={password}
-                onValue={setPassword}
+                onValue={(next) => {
+                  setPassword(next)
+                  setProblem(null)
+                }}
               />
             </FormSection>
           </>

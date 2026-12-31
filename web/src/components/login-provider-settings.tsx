@@ -6,9 +6,11 @@ import { client, unwrap } from '../lib/client'
 import { APIError, message } from '../lib/api'
 import { useLicense } from '../lib/license'
 import {
+  CredentialError,
   loginProviders,
   loginProviderNames,
   loginProviderFeature,
+  loginProviderClearBlocked,
   loginProviderMoved,
   prepareLoginProvider,
   type LoginProvider,
@@ -200,13 +202,20 @@ function ProviderForm({
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Shown at the credential instead of in a message over the form.
+  const [problem, setProblem] = useState<CredentialError | null>(null)
   const [conflict, setConflict] = useState(false)
   const cache = useQueryClient(),
     navigate = useNavigate()
   const provider = draft.provider
   const canSave = current.encryption_ready && (entitled || (current.enabled && !draft.enabled))
-  const change = <K extends keyof LoginProviderSettings>(key: K, value: LoginProviderSettings[K]) =>
+  const change = <K extends keyof LoginProviderSettings>(
+    key: K,
+    value: LoginProviderSettings[K],
+  ) => {
+    setProblem(null)
     setDraft((old) => ({ ...old, [key]: value }))
+  }
   async function save() {
     if (busy || conflict || !canSave) return
     setBusy(true)
@@ -253,9 +262,12 @@ function ProviderForm({
           try {
             prepareLoginProvider(draft, action, secret, current)
             setError('')
+            setProblem(null)
             setReview(true)
           } catch (cause) {
-            setError(message(cause))
+            const credential = cause instanceof CredentialError
+            setProblem(credential ? cause : null)
+            setError(credential ? '' : message(cause))
           }
         }}
       >
@@ -341,10 +353,18 @@ function ProviderForm({
                   label="Client secret"
                   configured={current.secret_configured}
                   moved={loginProviderMoved(current, draft)}
+                  clearBlocked={loginProviderClearBlocked(draft)}
+                  problem={problem}
                   action={action}
-                  onAction={setAction}
+                  onAction={(next) => {
+                    setAction(next)
+                    setProblem(null)
+                  }}
                   value={secret}
-                  onValue={setSecret}
+                  onValue={(next) => {
+                    setSecret(next)
+                    setProblem(null)
+                  }}
                 />
               </FormSection>
             )}
