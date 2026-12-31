@@ -41,10 +41,31 @@ export function loginProviderFeature(provider: LoginProvider) {
   return provider === 'oidc' ? 'enterprise_sso' : 'oauth_login'
 }
 
+// The API keeps a stored credential only for the server it was saved for. When
+// that changes, the person has to enter the credential again or clear it.
+export function smtpMoved(saved: SMTPSettings, draft: SMTPSettings) {
+  return (
+    saved.password_set &&
+    (saved.host.trim().toLowerCase() !== draft.host.trim().toLowerCase() ||
+      saved.port !== draft.port ||
+      saved.security !== draft.security ||
+      saved.username.trim() !== draft.username.trim())
+  )
+}
+
+export function loginProviderMoved(saved: LoginProviderSettings, draft: LoginProviderSettings) {
+  return (
+    saved.secret_configured &&
+    (saved.client_id.trim() !== draft.client_id.trim() ||
+      (saved.provider === 'oidc' && saved.issuer_url.trim() !== draft.issuer_url.trim()))
+  )
+}
+
 export function prepareLoginProvider(
   settings: LoginProviderSettings,
   action: SecretAction,
   secret: string,
+  saved: LoginProviderSettings = settings,
 ): components['schemas']['InstallationLoginProviderInput'] {
   if (action === 'replace' && !secret) throw new Error('Enter the new client secret.')
   if (
@@ -70,6 +91,10 @@ export function prepareLoginProvider(
     )
       throw new Error('Use an HTTPS issuer URL without credentials, query or fragment.')
   }
+  if (action === 'keep' && loginProviderMoved(saved, settings))
+    throw new Error(
+      'Enter the client secret again, or clear it. The stored one belongs to the previous client ID or issuer.',
+    )
   return {
     enabled: settings.enabled,
     client_id: settings.client_id.trim(),
@@ -84,6 +109,7 @@ export function prepareSMTP(
   settings: SMTPSettings,
   action: SecretAction,
   password: string,
+  saved: SMTPSettings = settings,
 ): components['schemas']['InstallationSMTPInput'] {
   if (action === 'replace' && !password) throw new Error('Enter the new SMTP password.')
   const bytes = (value: string) => new TextEncoder().encode(value).length
@@ -108,6 +134,10 @@ export function prepareSMTP(
     (action === 'clear' || (action === 'keep' && !settings.password_set))
   )
     throw new Error('Enter a password for SMTP authentication, or leave the username empty.')
+  if (action === 'keep' && smtpMoved(saved, settings))
+    throw new Error(
+      'Enter the SMTP password again, or clear it. The stored one belongs to the previous server or username.',
+    )
   return {
     expected_revision: settings.revision,
     enabled: settings.enabled,

@@ -16,7 +16,11 @@ until the first save; a saved disabled configuration prevents delivery.
 `PUT` requires expected_revision and every nonsecret field. Security must be
 `starttls` or `tls` (implicit TLS). Both modes validate the server certificate
 and require TLS 1.2 or later. An omitted or empty password retains the current
-password, including the operator password on the first save. Set clear_password
+password, including the operator password on the first save. The saved password is
+only ever sent to the server it was saved for: when the host, port, security or
+username changes, `PUT` needs the password again, or clear_password, and answers
+400 without it. This applies to everyone, also to an agent that can change
+settings but may not use credentials. Set clear_password
 to true to remove it; do not also supply a new password. Passwords are limited
 to 4096 bytes and cannot contain NUL, CR or LF. JSON requests are capped at 16 KiB.
 A stale revision returns 409 without changing settings.
@@ -35,8 +39,9 @@ the message, not that it reached an inbox. No test is sent automatically on save
 
 Invitations, registration, password recovery and alarm deliveries all resolve
 the effective configuration for each delivery. Alarm scopes still require their
-own email_enabled setting. Delivery shares two concurrent slots and bounded
-network timeouts with account email.
+own email_enabled setting. Account email has two concurrent
+connections. Alarms and deployment notifications share two others, so that they
+cannot hold up account email. All use the same bounded network timeouts.
 
 Operator SMTP supports `smtp.security` / `HAKOPOD_SMTP_SECURITY`: `starttls` is
 the default; `tls` selects implicit TLS. See

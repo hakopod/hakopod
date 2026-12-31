@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ScopeContext } from '../lib/scope'
 import { InstallationAccess } from './installation-access'
+import { InstallationCredential } from './installation-form-fields'
 import {
+  loginProviderMoved,
   prepareLoginProvider,
   prepareSMTP,
   type LoginProviderSettings,
@@ -33,6 +35,70 @@ const smtp: SMTPSettings = {
   password_set: true,
   encryption_ready: true,
 }
+
+test('a stored credential is not kept when its server or account changes', () => {
+  for (const change of [
+    { host: 'other.example.test' },
+    { port: 465 },
+    { security: 'tls' as const },
+    { username: 'someone-else' },
+  ]) {
+    const draft = { ...smtp, ...change }
+    assert.throws(() => prepareSMTP(draft, 'keep', '', smtp), /SMTP password again/)
+    assert.throws(
+      () => prepareSMTP({ ...draft, enabled: false }, 'keep', '', smtp),
+      /SMTP password again/,
+    )
+    assert.equal(prepareSMTP(draft, 'replace', 'entered-again', smtp).password, 'entered-again')
+  }
+  assert.equal(
+    prepareSMTP(
+      { ...smtp, host: 'SMTP.example.test ', from_email: 'new@example.test' },
+      'keep',
+      '',
+      smtp,
+    ).from_email,
+    'new@example.test',
+  )
+  assert.equal(
+    prepareSMTP({ ...smtp, host: 'new.example.test' }, 'keep', '', {
+      ...smtp,
+      password_set: false,
+      username: '',
+    }).host,
+    'new.example.test',
+  )
+  for (const change of [
+    { issuer_url: 'https://other.example.test/realm' },
+    { client_id: 'other-client' },
+  ]) {
+    const draft = { ...provider, ...change }
+    assert.equal(loginProviderMoved(provider, draft), true)
+    assert.throws(() => prepareLoginProvider(draft, 'keep', '', provider), /client secret again/)
+    assert.equal(
+      prepareLoginProvider(draft, 'replace', 'entered-again', provider).client_secret,
+      'entered-again',
+    )
+  }
+  assert.equal(
+    prepareLoginProvider({ ...provider, enabled: false }, 'keep', '', provider).enabled,
+    false,
+  )
+  const field = (moved: boolean) =>
+    renderToStaticMarkup(
+      <InstallationCredential
+        label="SMTP password"
+        configured
+        moved={moved}
+        action="keep"
+        onAction={() => {}}
+        value=""
+        onValue={() => {}}
+      />,
+    )
+  assert.match(field(true), /belongs to the previous server or account/)
+  assert.doesNotMatch(field(false), /belongs to the previous/)
+})
 
 test('installation forms retain stored credentials unless replacement or removal is explicit', () => {
   assert.equal(

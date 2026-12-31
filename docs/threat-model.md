@@ -47,6 +47,14 @@ injected secrets: developers with deployment permission remain trusted for those
 bindings. Stored Kubernetes Secrets are copied only through explicit authorized
 service bindings; values are never returned by management listing endpoints.
 
+A stored secret is only ever sent to the destination it was saved for. When the
+host, port, TLS mode, issuer, client, account or URL of a saved SMTP password, login
+provider secret, VPN connector key or webhook signing secret changes, the caller has
+to supply the secret again. This holds for administrators and for agents, so the
+right to change settings does not also give away the secret. An administrator who
+can supply a client secret still chooses which issuer the installation trusts, and
+that issuer can sign in as any account whose verified email address it asserts.
+
 ## Workload boundaries
 
 Containers run without service-account token mounts, privilege escalation,
@@ -145,6 +153,11 @@ Both rules come from saved specifications. The gateway checks a key on every
 request, holds only SHA-256 hashes of 256-bit random keys, and has no route to the
 internet. Key values are encrypted in Hakopod's database. An access key is returned
 once, and an application's key only ever reaches its own container.
+
+A plan shows people who are not administrators the server their model would run on
+and what the model needs, not free capacity or other servers. The gateway's limited
+configuration keeps a quarter for projects below their share, so one project cannot
+take it all.
 
 Any valid key can read the names of all models through `/v1/models`, across
 projects, but can call only the models it was issued for. The public endpoint is
