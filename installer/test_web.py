@@ -358,6 +358,9 @@ class WebTests(Browser, unittest.TestCase):
         for password in ('Tr0ub4dor', 'x9', 'p%40ss-w0rd', 'correcthorse'):
             for form in (password, web.database.unquote(password)):
                 self.assertEqual(shown(password, f'login "{form}" failed'), 'login "[hidden]" failed')
+        for form in ("password='blue horse 77'", 'password="blue horse 77"', 'password=blue horse 77', '{"password": "blue horse 77"}'):
+            self.assertNotRegex(shown('blue%20horse%2077', form), 'blue|horse|77')
+        self.assertEqual(shown('hakopod', '{"password": "hakopod", "user": "owner"}'), '{"password": [hidden], "user": "owner"}')
         # After a restart only the installed secrets are known.
         (self.root / 'etc/secrets').mkdir(); (self.root / 'etc/secrets/database-url').write_text(DATABASE_URL + '\n')
         setup.values = set()
@@ -501,8 +504,21 @@ if 'SIGNAL_IN_FORK' in os.environ:
     def interrupted():
         pid = fork(); os.kill(os.getpid(), signal.SIGTERM); return pid
     web.os.fork = interrupted
+if 'SIGNAL_AT_START' in os.environ:
+    signal.pthread_sigmask(signal.SIG_BLOCK, web.STOPS); os.kill(os.getpid(), int(os.environ['SIGNAL_AT_START']))
 sys.exit(web.main(sys.argv[3:]))
 '''
+
+
+def children(pid):
+    """Without pgrep on Linux: a minimal system does not have it."""
+    if not Path('/proc/self/stat').exists():
+        return [*map(int, subprocess.run(['pgrep', '-P', str(pid)], capture_output=True, text=True).stdout.split())]
+    found = []
+    for path in Path('/proc').glob('[0-9]*/stat'):
+        with contextlib.suppress(OSError):  # it ended in the meantime
+            if int(path.read_text().rpartition(')')[2].split()[1]) == pid: found.append(int(path.parent.name))
+    return found
 
 
 @unittest.skipUnless(os.name == 'posix', 'Needs a pseudo-terminal')
@@ -533,7 +549,7 @@ class PageProcessTests(Browser, unittest.TestCase):
         (self.root / 'hold').unlink(missing_ok=True)
         pids = []
         if self.status is None:  # a failed test must not leave its page open
-            pids = [self.pid, *map(int, subprocess.run(['pgrep', '-P', str(self.pid)], capture_output=True, text=True).stdout.split())]
+            pids = [self.pid, *children(self.pid)]
         with contextlib.suppress(OSError, ValueError): pids += map(int, (self.root / 'pids').read_text().split())
         for pid in pids:
             with contextlib.suppress(OSError): os.kill(pid, signal.SIGKILL)
@@ -630,12 +646,36 @@ class PageProcessTests(Browser, unittest.TestCase):
     def test_every_way_to_stop_the_page_leaves_nothing_behind(self):
         def ctrl_c(): os.write(self.terminal, b'\x03')
         def stop_all(): os.killpg(self.pid, signal.SIGTERM)
-        def kill_page(): os.kill(int(subprocess.check_output(['pgrep', '-P', str(self.pid)])), signal.SIGKILL)
+        def kill_page(): os.kill(*children(self.pid), signal.SIGKILL)
         for stop, status, text in ((ctrl_c, 1, 'Hakopod was not installed'), (stop_all, 1, 'Hakopod was not installed'), (kill_page, 137, 'Run the same command again')):
             with self.subTest(stop=stop.__name__):
                 self.open(); self.unlock(); stop()
                 self.assertEqual(self.ends(), status); self.says(text)
                 self.assertTrue(self.nothing_left()); self.hang_up()
+
+    def test_a_signal_during_the_hand_over_removes_the_downloads(self):
+        for number in web.STOPS:
+            with self.subTest(number=number):
+                self.open(SIGNAL_AT_START=str(int(number)))
+                self.assertNotEqual(self.ends(), 0)
+                self.assertNotIn('/#code=', self.output); self.assertTrue(self.nothing_left()); self.hang_up()
+
+    def test_a_page_killed_after_the_installation_does_not_report_a_failure(self):
+        self.open(); _, page = self.install(); (self.root / 'hold').unlink()
+        self.until(lambda: self.phase() == 'done', 'The installation did not finish')
+        self.until(lambda: not list(self.temporary.glob('hakopod-web-*/install.log')), 'The log was kept')
+        os.kill(page, signal.SIGKILL)
+        self.assertEqual(self.ends(), 128 + signal.SIGKILL)
+        self.says('The next steps are shown above.'); self.assertNotIn('install.log', self.output)
+        self.assertTrue(self.nothing_left())
+
+    def test_quit_key_does_not_leave_the_page_without_its_terminal(self):
+        self.open(); self.unlock()
+        os.write(self.terminal, b'\x1c'); time.sleep(0.3)
+        self.assertEqual(self.phase(), 'form')
+        self.assertEqual(os.waitpid(self.pid, os.WNOHANG), (0, 0))
+        os.write(self.terminal, b'\x03'); self.assertEqual(self.ends(), 1)
+        self.assertTrue(self.nothing_left())
 
     def test_a_signal_during_the_fork_is_not_lost(self):
         self.open(SIGNAL_IN_FORK='yes')

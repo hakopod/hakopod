@@ -401,6 +401,8 @@ def main(argv=None):
                 # The setup page replaces this process, so it alone owns the directory and removes it when
                 # the page has ended. It outlives this terminal.
                 sys.stdout.flush()
+                # A signal from here on waits until the setup page can clean up.
+                signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGINT, signal.SIGTERM, signal.SIGHUP))
                 os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
                 os.execvp('python3', [*setup_page, '--own-artifacts'])
             command = ['bash', str(directory / 'kit' / kit / 'scripts/install.sh'), '--artifact-dir', str(directory),

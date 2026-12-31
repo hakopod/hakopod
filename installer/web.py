@@ -429,12 +429,12 @@ class Setup:
         for url in urls: text = text.replace(url, '[hidden]')
         for value in passwords: text = text.replace(':' + value + '@', ':[hidden]@')
         text = re.sub(r'(postgres(?:ql)?://)\S+', r'\1[hidden]', text)
-        text = re.sub(r'(?i)(password\s*[=:]\s*)\S+', r'\1[hidden]', text)
         # A password such as "hakopod" is also an ordinary word here; alone it tells nobody that it is the password.
         ordinary = self.vocabulary + json.dumps([self.answers, self.resuming])
         for value in sorted((known - urls | passwords) - {''}, key=len, reverse=True):
             if value not in ordinary: text = text.replace(value, '[hidden]')
-        return text
+        # Last, because it could cut a value with a space in two.
+        return re.sub(r'''(?i)(password["']?\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)''', r'\1[hidden]', text)
 
     # What the page shows
 
@@ -706,10 +706,12 @@ def main(argv=None):
     parser.add_argument('--own-artifacts', action='store_true', help='Remove the artifact directory when the page ends')
     args = parser.parse_args(argv)
     for number in STOPS: signal.signal(number, signal.default_int_handler)
+    signal.signal(signal.SIGQUIT, signal.SIG_IGN)  # it would end the terminal's process and leave the page open
     os.umask(0o077)
     # Exactly one process removes these directories: this one, and after the fork the page itself.
     owned, child = [args.artifact_dir] if args.own_artifacts else [], None
     try:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)  # the bootstrap blocked them for the hand-over
         if os.geteuid() != 0: raise ValueError('Run the installer as root')
         check(args.web_port, args.version)
         if shutil.which('ip') and not addresses(): raise ValueError(NO_ADDRESS)
@@ -763,7 +765,10 @@ def abandoned(alive, work):
         os.read(alive, 1)
     marker = Setup.marker()
     if marker and marker.get('completed'):
-        say('\nHakopod is running.\n' + (work / 'install.log').read_text(errors='replace').partition('@step finish\n')[2])
+        # The page removes this file after a success, once it has read the next steps from it.
+        try: steps = (work / 'install.log').read_text(errors='replace').partition('@step finish\n')[2]
+        except FileNotFoundError: steps = 'The next steps are shown above.'
+        say('\nHakopod is running.\n' + steps)
     else: say('Run the same command again to continue.')
 
 
