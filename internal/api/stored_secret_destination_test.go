@@ -470,3 +470,82 @@ func TestAgentNeedsCredentialsGrantToCreateSignIns(t *testing.T) {
 	update(owner, true, false, 200)
 	update(agent, false, false, 200)
 }
+
+// A policy that nobody confirms goes back together with the secrets it was
+// saved with, so a key never ends up at the previous server.
+func TestRevertedAccessPolicyRestoresItsSecrets(t *testing.T) {
+	h := newAuthHarness(t, nil)
+	owner := h.owner()
+	grantPrivateAccess(t, h)
+	ctx := context.Background()
+	revision := 0
+	put := func(connector, secrets map[string]any, enabled bool) {
+		t.Helper()
+		policy := with(map[string]any{"enabled": enabled, "client_ip_source": "connection", "trusted_proxy_cidrs": []string{}, "client_ip_header": "", "allow_cidrs": []string{"203.0.113.0/24", "127.0.0.0/8"}}, connector)
+		if code, body := h.accessCall("PUT", "/api/v1/installation/access", owner, "", map[string]any{"expected_revision": revision, "confirm_from_elsewhere": true, "policy": policy, "connector_secrets": secrets}); code != 200 {
+			t.Fatalf("save = %d %v", code, body)
+		}
+		revision++
+	}
+	secrets := func() api.AccessSecrets {
+		t.Helper()
+		sealed, err := h.db.AccessConnectorSecrets(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := api.OpenAccessSecrets(h.config.EncryptionKey, sealed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	tailscale := func(login string) map[string]any {
+		return map[string]any{"tailscale": map[string]any{"hostname": "hakopod", "tags": []string{}, "login_server": login}}
+	}
+	ipsec := func(address string) map[string]any {
+		return map[string]any{"ipsec": map[string]any{"remote_address": address, "local_id": "hakopod", "remote_id": address, "remote_networks": []string{"10.20.0.0/16"}}}
+	}
+	openvpn := map[string]any{"openvpn": map[string]any{"routes": []string{"10.20.0.0/16"}}}
+	profile := func(server string) map[string]any {
+		return map[string]any{"openvpn_profile": "client\nremote " + server + " 1194\n<ca>\nfixture\n</ca>\n"}
+	}
+	key := func(c string) map[string]any {
+		return map[string]any{"tailscale_auth_key": "tskey-auth-" + strings.Repeat(c, 16)}
+	}
+	psk := func(c string) map[string]any { return map[string]any{"ipsec_psk": strings.Repeat(c, 32)} }
+	for name, c := range map[string]struct{ policy, secret, nextPolicy, nextSecret map[string]any }{
+		"Tailscale":         {tailscale("https://old.example.test"), key("a"), tailscale("https://new.example.test"), key("b")},
+		"IPsec":             {ipsec("old.example.com"), psk("a"), ipsec("new.example.com"), psk("b")},
+		"OpenVPN":           {openvpn, profile("old.example.com"), openvpn, profile("new.example.com")},
+		"another connector": {tailscale("https://old.example.test"), key("a"), openvpn, profile("new.example.com")},
+	} {
+		put(c.policy, c.secret, false)
+		before := secrets()
+		put(c.nextPolicy, c.nextSecret, true)
+		if secrets() == before {
+			t.Fatalf("%s: the new secret is not used while the policy is on trial", name)
+		}
+		if _, err := h.db.Pool.Exec(ctx, "UPDATE installation_access_policy SET pending_until=now()-interval '1 second'"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.AccessPolicy(ctx); err != nil {
+			t.Fatal(err)
+		}
+		revision++
+		if secrets() != before {
+			t.Fatalf("%s: the previous policy came back with the secrets of the other one", name)
+		}
+		// A confirmed policy keeps its own secrets, and nothing older stays.
+		put(c.nextPolicy, c.nextSecret, true)
+		if code, body := h.accessCall("POST", "/api/v1/installation/access/confirm", owner, "", map[string]any{"revision": revision}); code != 200 {
+			t.Fatalf("%s: confirm = %d %v", name, code, body)
+		}
+		if secrets() == before {
+			t.Fatalf("%s: a confirmed policy lost its secret", name)
+		}
+		var kept bool
+		if err := h.db.Pool.QueryRow(ctx, "SELECT previous_secrets IS NOT NULL FROM installation_access_policy").Scan(&kept); err != nil || kept {
+			t.Fatalf("%s: the replaced secret is still stored: %t %v", name, kept, err)
+		}
+	}
+}

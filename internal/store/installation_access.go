@@ -50,7 +50,7 @@ func (s *Store) AccessPolicy(ctx context.Context) (AccessPolicyRecord, error) {
 		return current, err
 	}
 	defer tx.Rollback(ctx)
-	reverted, err := scanAccess(tx.QueryRow(ctx, `UPDATE installation_access_policy SET policy=previous,previous=NULL,pending_until=NULL,revision=revision+1,updated_at=now()
+	reverted, err := scanAccess(tx.QueryRow(ctx, `UPDATE installation_access_policy SET policy=previous,secrets=previous_secrets,previous=NULL,previous_secrets=NULL,pending_until=NULL,revision=revision+1,updated_at=now()
 		WHERE singleton AND pending_until<=now() RETURNING `+accessColumns))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Another process confirmed or reverted it first.
@@ -66,9 +66,9 @@ func (s *Store) AccessPolicy(ctx context.Context) (AccessPolicyRecord, error) {
 }
 
 // PutAccessPolicy saves policy. Unless the new policy is off, the previous one
-// is kept and restored after AccessConfirmWindow unless ConfirmAccessPolicy runs.
-// PutAccessPolicy saves policy. secrets, when not nil, replaces the sealed
-// connector secrets; nil keeps them.
+// is kept with its secrets and restored after AccessConfirmWindow unless
+// ConfirmAccessPolicy runs. secrets, when not nil, replaces the sealed connector
+// secrets; nil keeps them.
 func (s *Store) PutAccessPolicy(ctx context.Context, p Principal, policy json.RawMessage, secrets []byte, enabled bool, expected int64, metadata map[string]any) (AccessPolicyRecord, error) {
 	if p.CredentialType != "browser" || !p.IsHuman() {
 		return AccessPolicyRecord{}, ErrForbidden
@@ -102,6 +102,7 @@ func (s *Store) PutAccessPolicy(ctx context.Context, p Principal, policy json.Ra
 	}
 	result, err := scanAccess(tx.QueryRow(ctx, `INSERT INTO installation_access_policy(singleton,revision,policy,previous,pending_until,secrets) VALUES(true,$1,$2,$3,$4,$5)
 		ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,policy=excluded.policy,previous=excluded.previous,pending_until=excluded.pending_until,
+		previous_secrets=CASE WHEN excluded.previous IS NOT NULL THEN installation_access_policy.secrets END,
 		secrets=COALESCE(excluded.secrets,installation_access_policy.secrets),updated_at=now()
 		RETURNING `+accessColumns, expected+1, policy, previous, pending, secrets))
 	if err != nil {
@@ -125,7 +126,7 @@ func (s *Store) ConfirmAccessPolicy(ctx context.Context, p Principal, revision i
 		return AccessPolicyRecord{}, err
 	}
 	defer tx.Rollback(ctx)
-	result, err := scanAccess(tx.QueryRow(ctx, `UPDATE installation_access_policy SET previous=NULL,pending_until=NULL,updated_at=now()
+	result, err := scanAccess(tx.QueryRow(ctx, `UPDATE installation_access_policy SET previous=NULL,previous_secrets=NULL,pending_until=NULL,updated_at=now()
 		WHERE singleton AND revision=$1 AND pending_until>now() RETURNING `+accessColumns, revision))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AccessPolicyRecord{}, ErrConflict
@@ -152,7 +153,7 @@ func (s *Store) ResetAccessPolicy(ctx context.Context, actor string) (AccessPoli
 		return AccessPolicyRecord{}, err
 	}
 	result, err := scanAccess(tx.QueryRow(ctx, `INSERT INTO installation_access_policy(singleton,revision,policy) VALUES(true,1,'{"enabled":false}')
-		ON CONFLICT(singleton) DO UPDATE SET revision=installation_access_policy.revision+1,policy=excluded.policy,previous=NULL,pending_until=NULL,secrets=NULL,updated_at=now()
+		ON CONFLICT(singleton) DO UPDATE SET revision=installation_access_policy.revision+1,policy=excluded.policy,previous=NULL,pending_until=NULL,secrets=NULL,previous_secrets=NULL,updated_at=now()
 		RETURNING `+accessColumns))
 	if err != nil {
 		return AccessPolicyRecord{}, err
