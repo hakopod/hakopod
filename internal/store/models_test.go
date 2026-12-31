@@ -1118,6 +1118,7 @@ func TestConnectingAndDeletingAModelCannotBothSucceed(t *testing.T) {
 // is kept for projects below theirs. What a project already has keeps working.
 func TestOneProjectLeavesGatewayRoomForOthers(t *testing.T) {
 	f := newModelFixture(t)
+	other := f.deployModel("other", "development", "other-one")
 	created := 0
 	// Seven models with 20 keys and their own limits are more than access keys
 	// may use.
@@ -1141,7 +1142,6 @@ func TestOneProjectLeavesGatewayRoomForOthers(t *testing.T) {
 	if created < 40 {
 		t.Fatalf("a single project can use only %d keys", created)
 	}
-	other := f.deployModel("other", "development", "other-one")
 	for i := range 10 {
 		if _, _, err := f.db.CreateModelKey(f.ctx, f.admin, other.ID, "key", int64(5000+i)); err != nil {
 			t.Fatalf("another project could not create key %d: %v", i+1, err)
@@ -1153,4 +1153,80 @@ func TestOneProjectLeavesGatewayRoomForOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.must(f.db.DeleteModelKey(f.ctx, f.admin, last.ID, kept.ID))
+}
+
+// While nobody else has an application there is nobody to keep room for.
+func TestOnlyProjectUsesTheWholeGateway(t *testing.T) {
+	f := newModelFixture(t)
+	keys := func(project, model string, limit int) (created int, refused error) {
+		t.Helper()
+		for i := 0; i < 8 && refused == nil && created < limit; i++ {
+			m := f.deployModel(project, "development", fmt.Sprintf("%s-%d", model, i))
+			for range maxModelAccessKeys {
+				if _, _, refused = f.db.CreateModelKey(f.ctx, f.admin, m.ID, "key", int64(len(model)*1000+created+1)); refused != nil {
+					break
+				}
+				created++
+			}
+		}
+		return created, refused
+	}
+	created, refused := keys("demo", "demo", 1000)
+	f.fails(refused, ErrConflict, "access keys of all projects")
+	t.Logf("the only project created %d keys", created)
+	if created < 90 {
+		t.Fatalf("the only project can use only %d keys", created)
+	}
+}
+
+// Stopping a model gives nothing away, so starting it again needs no new room.
+func TestStoppedModelStartsAgainAboveTheShare(t *testing.T) {
+	f := newModelFixture(t)
+	f.deployModel("other", "development", "other-one")
+	first := f.deployModel("demo", "development", "demo-first")
+	stop := func(m models.Model) models.Model {
+		t.Helper()
+		f.work()
+		f.publish(m.ID)
+		stopped, err := f.db.DeleteModel(f.ctx, f.admin, m.ID, m.Name, "keep", "stop-"+m.Name)
+		f.must(err)
+		return stopped
+	}
+	stopped := stop(first)
+	// The project grows until it is refused, with its stopped model.
+	fill := func() (n int) {
+		for ; n < 400; n++ {
+			tx, err := f.db.Pool.Begin(f.ctx)
+			f.must(err)
+			id := "app" + NewID()
+			_, err = tx.Exec(f.ctx, "INSERT INTO applications(id,project,environment,name,spec) VALUES($1,'demo','production',$1,'{}')", id)
+			f.must(err)
+			_, err = tx.Exec(f.ctx, "INSERT INTO model_keys(id,kind,name,application_id,models,key_hash,sealed_key) VALUES(md5($1),'application','n',$1,'{demo-first}',md5($1)||md5($1),'x')", id)
+			f.must(err)
+			if err = checkGatewayBudget(f.ctx, tx, "demo", false); err != nil {
+				f.fails(err, ErrConflict, "kept for other projects")
+				f.must(tx.Rollback(f.ctx))
+				return n
+			}
+			f.must(tx.Commit(f.ctx))
+		}
+		t.Fatal("the share never fills")
+		return n
+	}
+	fill()
+	_, err := f.db.AcceptModel(f.ctx, f.admin, f.request("demo", "development", "demo-second", 4096), "deploy-second")
+	f.fails(err, ErrConflict, "kept for other projects")
+	f.work()
+	app, err := f.db.Application(f.ctx, stopped.ApplicationID)
+	f.must(err)
+	again := f.request("demo", "development", "demo-first", 4096)
+	again.Model.ID, again.Model.Revision, again.ExpectedRevision = stopped.ID, stopped.Revision, app.Revision
+	m, err := f.db.AcceptModel(f.ctx, f.admin, again, "start-first")
+	if err != nil {
+		t.Fatalf("a project above its share cannot start its own model again: %v", err)
+	}
+	// Stopping it does not make room for a further model either.
+	stop(m)
+	_, err = f.db.AcceptModel(f.ctx, f.admin, f.request("demo", "development", "demo-second", 4096), "deploy-second-again")
+	f.fails(err, ErrConflict, "kept for other projects")
 }

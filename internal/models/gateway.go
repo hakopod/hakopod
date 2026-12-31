@@ -26,9 +26,9 @@ const (
 	// connected applications need.
 	GatewayBudget       = 60 << 10
 	GatewayAccessBudget = GatewayBudget / 2
-	// A project may use a quarter of each budget whatever others do. Above that
-	// it can grow only into room that leaves the last quarter free, so a project
-	// below its share always finds some.
+	// A project that uses more than a quarter of a budget can grow only while the
+	// last quarter stays free. That quarter is for the projects that use less.
+	// They share it, so it can run out when several of them grow.
 	gatewayShares            = 4
 	maxRequestsPerMinute     = 100000
 	gatewayStrict            = "strict"

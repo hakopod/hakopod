@@ -359,11 +359,17 @@ may use half of it, so there is always room to connect applications. When it is
 full, Hakopod refuses new keys, connections and models and says what to delete.
 Deleting always works.
 
-One project cannot take all of it. A project may always use a quarter, and more
-while at least a quarter of the whole is free. After that the space is kept for
-projects below their share. This holds for the whole configuration and for the
-half that access keys may use. A project that already uses more keeps all its
-models, connections and keys; only additions are refused until it is smaller.
+One project cannot take all of it from others. A project that uses more than a
+quarter can add something only while a quarter of the whole is free. That last
+quarter is for projects that use less. They share it, so it can run out too when
+several projects grow. This holds for the whole configuration and for the half that
+access keys may use. Stopped models count towards a project's use.
+
+A project that already uses more keeps all its models, connections and keys, and
+can start its stopped models again as long as everything fits. Only additions are
+refused until it is smaller. While no other project has an application, one project
+can use everything. A project that starts later may then find little space until
+the first one removes something.
 
 If the gateway cannot be updated, `hakopod model gateway show` and the dashboard
 give the cause. Hakopod stops after five failed attempts with the same settings.
