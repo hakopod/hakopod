@@ -86,19 +86,22 @@ func accessPeer(r *http.Request) (peer netip.Addr, header func(string) string, v
 		return netip.Addr{}, nil, false, false
 	}
 	peer = peer.Unmap()
+	// A proxy may add its own line instead of extending the client's. All lines
+	// count, in order: reading only the first would read what the client sent.
+	lines := func(name string) string { return strings.Join(r.Header.Values(name), ",") }
 	if !peer.IsLoopback() {
-		return peer, r.Header.Get, false, true
+		return peer, lines, false, true
 	}
 	// A header without a value means that the dashboard could not name its
 	// visitor. That visitor is unknown, not a local process.
 	if len(r.Header.Values(access.PeerIPHeader)) == 0 {
 		return peer, func(string) string { return "" }, false, true
 	}
-	peer, err = netip.ParseAddr(r.Header.Get(access.PeerIPHeader))
+	peer, err = netip.ParseAddr(lines(access.PeerIPHeader))
 	if err != nil {
 		return netip.Addr{}, nil, true, false
 	}
-	return peer.Unmap(), func(name string) string { return r.Header.Get(access.PeerHeaderPrefix + name) }, true, true
+	return peer.Unmap(), func(name string) string { return lines(access.PeerHeaderPrefix + name) }, true, true
 }
 
 // clientAddress applies policy to the request's peer. ok is false when the
