@@ -17,8 +17,8 @@ ownership with a TXT record that is valid for an hour, activate with a reviewed
 revision, and are capped at 20 per application.
 
 Use custom hostnames for names your customers own and add on their schedule.
-They never enter the TOML, need no TXT record and no deployment, and a service
-can hold up to 1000 of them by default.
+They never enter the TOML and need no deployment, a plain CNAME usually proves
+them without a TXT record, and a service can hold up to 1000 of them by default.
 
 A hostname can be one or the other, never both, anywhere on the installation.
 
@@ -42,7 +42,7 @@ target = "stores.acme-cdn.com"   # optional, see below
 |---|---|
 | `enabled` | Route the service's attached hostnames. `false` behaves like removing the table. |
 | `max` | Most hostnames this service may hold, 1–50000, default 1000. Acceptance refuses a value above the installation's `max_per_service`. |
-| `target` | The name customers point their CNAME at. Defaults to the service's generated hostname, such as `web-0123456789ab.apps.example.com`. Set it when you publish your own name that itself points at that hostname, so customers never see the installation's domain. |
+| `target` | The name customers point their CNAME at. Defaults to the service's generated hostname, such as `web-0123456789ab.apps.example.com`. Set it when you publish your own name, so customers never see the installation's domain. [Make it a CNAME or verify it](#your-own-target), or every customer also needs a TXT record. |
 
 The service needs `public = true` and a `port`. Jobs, serverless services,
 Actions runners and sandbox sessions are refused, as for `backend_http2` and
@@ -58,8 +58,7 @@ shop.customer.com.  CNAME  web-0123456789ab.apps.example.com.
 
 Every API response carries that record as `cname` (and the target alone as
 `target`), so your onboarding screen can show it. A CNAME can sit behind
-further CNAMEs as long as the chain ends at the target or at the service's
-generated hostname.
+further CNAMEs as long as the chain ends at the service's generated hostname.
 
 An apex domain such as `customer.com` cannot carry a CNAME, so the customer
 uses their provider's ALIAS record or CNAME flattening, which publishes the
@@ -72,14 +71,38 @@ _hakopod-challenge.customer.com.  TXT  "4f9c2a7e0b13d58c..."   # the full 64-cha
 ```
 
 The value is random and belongs to that one hostname; it stays the same if
-the hostname fails and is added again. A hostname with a plain CNAME needs no
-TXT record. `status_reason` says which of the two is missing.
+the hostname fails and is added again. A hostname whose CNAME chain ends at the
+generated hostname needs no TXT record. `status_reason` says what is missing, with
+the name and value of the TXT record when one is needed.
+
+If the installation's own application domain is a CNAME, for example to a cloud
+load balancer, every chain runs past the generated hostname and every hostname
+needs the TXT record.
+
+### Your own target
+
+Anyone who can deploy a service can write any name in `target`, so a CNAME to it
+is proof only when Hakopod can see that the name is yours. Do one of these:
+
+- Make the target a CNAME to the service's generated hostname. Customers' chains
+  then end there, and nothing else is needed.
+- If the target has address records or an ALIAS, for example because it is an apex
+  domain or a flattened CNAME, add it to [`[domains]`](pending-domains.md) of the
+  same application, verify it and deploy. A CNAME that ends at it then counts for
+  as long as it stays there.
+
+Otherwise each hostname also needs its TXT record, as for an apex domain. The
+check happens each time a hostname is verified, not when the target is saved.
+
+Earlier releases accepted any CNAME that ended at the target. Hostnames that were
+verified then stay as they are. A hostname that is still waiting, or that failed and
+is added again, follows the rules above.
 
 ## Lifecycle
 
 | Status | What is happening |
 |---|---|
-| `pending_dns` | Waiting for a CNAME to the target, or for the target's address plus the TXT verification. Not routed. |
+| `pending_dns` | Waiting for a CNAME that proves the hostname, or for the target's address plus the TXT verification. Not routed. |
 | `issuing` | DNS matched. The hostname is routed and a certificate is requested. |
 | `active` | The certificate is ready, or the installation has no TLS issuer and the hostname is served over HTTP. |
 | `failed` | Hakopod stopped trying. `status_reason` says why. Add the hostname again to start over. |

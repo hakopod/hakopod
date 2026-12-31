@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Custom hostname states. pending_dns waits for the customer's CNAME, issuing
+// Custom hostname states. pending_dns waits for the customer's DNS, issuing
 // routes the host and waits for its certificate, active serves it, failed
 // stopped trying, and deleting waits for the cluster to drop the route.
 const (
@@ -47,8 +47,8 @@ type CustomHostname struct {
 	LastCheckedAt *time.Time `json:"last_checked_at"`
 	NextCheckAt   time.Time  `json:"next_check_at"`
 	Attempts      int        `json:"attempts"`
-	// Verification is the TXT record a hostname needs when it reaches the
-	// installation by address rather than by a CNAME to this service's target.
+	// Verification is the TXT record a hostname needs unless its CNAME chain ends
+	// at a name known to belong to this service.
 	Verification DNSRecord `json:"verification"`
 }
 
@@ -241,7 +241,7 @@ func (s *Store) CreateCustomHostname(ctx context.Context, p Principal, a Applica
 	case err == nil && h.Status == HostnameDeleting:
 		return CustomHostname{}, false, fmt.Errorf("%w: hostname is being removed; retry in a minute", ErrConflict)
 	case err == nil && h.Status == HostnameFailed:
-		h, err = scanHostname(tx.QueryRow(ctx, "UPDATE custom_hostnames SET status='pending_dns',status_reason='',attempts=0,created_at=now(),updated_at=now(),verified_at=NULL,next_check_at=now() WHERE id=$1 RETURNING "+hostnameCols, h.ID))
+		h, err = scanHostname(tx.QueryRow(ctx, "UPDATE custom_hostnames SET status='pending_dns',status_reason='',attempts=0,created_at=now(),updated_at=now(),verified_at=NULL,next_check_at=now(),verification_token=CASE WHEN verification_token='' THEN $2 ELSE verification_token END WHERE id=$1 RETURNING "+hostnameCols, h.ID, NewID()+NewID()))
 		if err != nil {
 			return h, false, err
 		}
