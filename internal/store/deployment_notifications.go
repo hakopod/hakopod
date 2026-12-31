@@ -196,7 +196,7 @@ func (s *Store) TestNotification(ctx context.Context, p Principal, a Application
 		return "", fmt.Errorf("%w: wait one minute before sending another test", ErrInput)
 	}
 	var room int
-	if err = tx.QueryRow(ctx, "SELECT deployment_notification_room($1)", a.Project).Scan(&room); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT deployment_notification_room($1,false)", a.Project).Scan(&room); err != nil {
 		return "", err
 	}
 	if room < 1 {

@@ -67,12 +67,12 @@ func (s *Store) queueSecurity(ctx context.Context, key, appID, advisoryID string
 		return false, err
 	}
 	if destinations > 0 {
-		// Same lock and cap as queue_deployment_notifications.
+		// Same lock as queue_deployment_notifications, with some room of its own.
 		var room int
 		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('hakopod.deployment.notifications',0))"); err != nil {
 			return false, err
 		}
-		if err = tx.QueryRow(ctx, "SELECT deployment_notification_room(project) FROM applications WHERE id=$1", appID).Scan(&room); err != nil {
+		if err = tx.QueryRow(ctx, "SELECT deployment_notification_room(project,true) FROM applications WHERE id=$1", appID).Scan(&room); err != nil {
 			return false, err
 		}
 		if destinations > room {
