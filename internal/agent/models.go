@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strings"
 
 	"github.com/hakopod/hakopod/internal/models"
 	"github.com/hakopod/hakopod/internal/store"
@@ -13,17 +14,26 @@ import (
 // modelTools never offers key creation: a key value must not reach an agent.
 func (s *Server) modelTools() []any {
 	str := map[string]any{"type": "string"}
+	hub := func(field map[string]any) map[string]any { // fields that only a Hugging Face model has
+		field["revision"] = map[string]any{"type": "string", "description": "Hugging Face only: branch or tag. Omit for main."}
+		field["commit"] = map[string]any{"type": "string", "description": "Hugging Face only: a full commit, to look at exactly those files."}
+		return field
+	}
 	out := []any{
 		projectTool("list_models", "List the catalog of open models this installation can run, each with a fit verdict for its servers, and the models already deployed in the configured project/environment.", map[string]any{}, []string{}, true),
+		projectTool("inspect_hugging_face_model", "Read what a Hugging Face repository offers: publisher, commit, license, gated status, its GGUF versions with a fit verdict each, or why it cannot run here and which GGUF conversions of it other publishers offer. Show the user the publisher and license; never choose another publisher's conversion for them. A private or gated model needs a token that a person saves with hakopod model token set or in the dashboard. Never ask for the token.", hub(map[string]any{
+			"model": map[string]any{"type": "string", "maxLength": 600, "description": "hf.co/owner/name, owner/name or the model's huggingface.co address."},
+		}), []string{"model"}, true),
 		projectTool("model_status", "Read one deployed model (ID or name): status, download progress, failure cause and next step, and its OpenAI-compatible endpoint. Clients send the model's name. A person creates access keys with hakopod model key create or in the dashboard.", map[string]any{"id": str}, []string{"id"}, true),
-		projectTool("plan_model", "Check whether a catalog model fits and return what deploying it would create, with a ten-minute plan_id. This does not deploy. A model that does not fit gets no plan_id; read fit.reasons and fit.suggestion. Speeds are estimates.", map[string]any{
-			"name":       map[string]any{"type": "string", "description": "Name clients send, unique in the installation. Lowercase letters, digits and hyphens.", "maxLength": 40},
-			"catalog_id": str, "quant": str,
+		projectTool("plan_model", "Check whether a model from the catalog or from Hugging Face fits and return what deploying it would create, with a ten-minute plan_id. This does not deploy. A model that does not fit gets no plan_id; read fit.reasons and fit.suggestion. Speeds are estimates. The plan of a Hugging Face model names its exact commit and files.", hub(map[string]any{
+			"name":              map[string]any{"type": "string", "description": "Name clients send, unique in the installation. Lowercase letters, digits and hyphens.", "maxLength": 40},
+			"catalog_id":        map[string]any{"type": "string", "description": "An id from list_models, or hf.co/owner/name for a Hugging Face model."},
+			"quant":             map[string]any{"type": "string", "description": "Required for a catalog model. For Hugging Face, a version from inspect_hugging_face_model; omit it for the suggested one."},
 			"context":           map[string]any{"type": "integer", "minimum": 1, "description": "Context size in tokens from the catalog entry's contexts. Omit for its default."},
 			"parallel_requests": map[string]any{"type": "integer", "enum": []int{1, 2, 4}, "description": "Requests a chat model answers at once. Each one reserves memory for a whole context. Omit to let the fit check choose."},
 			"accelerator":       map[string]any{"type": "string", "enum": []string{models.AcceleratorAuto, models.AcceleratorCPU, models.AcceleratorGPU}},
 			"node":              map[string]any{"type": "string", "description": "Server name. Omit to let the fit check choose."},
-		}, []string{"name", "catalog_id", "quant"}, true),
+		}), []string{"name", "catalog_id"}, true),
 		projectTool("plan_model_connection", "Review giving an application's service the model endpoint and the application's own key as environment variables, or removing them with disconnect. Returns changes, warnings and a ten-minute plan_id. This does not deploy and never returns a key.", map[string]any{
 			"model_id": str, "application_id": str, "service": str,
 			"disconnect":     map[string]any{"type": "boolean"},
@@ -91,6 +101,24 @@ func (s *Server) modelCall(ctx context.Context, name string, raw json.RawMessage
 			deployed = []agentModel{}
 		}
 		return map[string]any{"catalog": catalog, "deployed": deployed}, nil
+	case "inspect_hugging_face_model":
+		var in struct {
+			Model    string `json:"model"`
+			Revision string `json:"revision"`
+			Commit   string `json:"commit"`
+		}
+		if err := decodeAgent(raw, &in); err != nil {
+			return nil, err
+		}
+		query := url.Values{"project": {s.cfg.Project}, "environment": {s.cfg.Environment}, "model": {in.Model}}
+		for key, value := range map[string]string{"revision": in.Revision, "commit": in.Commit} {
+			if value != "" {
+				query.Set(key, value)
+			}
+		}
+		var out any
+		err := s.client(ctx, "GET", "/models/hugging-face?"+query.Encode(), nil, "", &out)
+		return out, err
 	case "model_status":
 		var in struct {
 			ID string `json:"id"`
@@ -108,14 +136,17 @@ func (s *Server) modelCall(ctx context.Context, name string, raw json.RawMessage
 			Accelerator      string `json:"accelerator"`
 			Node             string `json:"node"`
 			ParallelRequests int64  `json:"parallel_requests"`
+			Revision         string `json:"revision"`
+			Commit           string `json:"commit"`
 		}
 		if err := decodeAgent(raw, &in); err != nil {
 			return nil, err
 		}
-		if in.Name == "" || in.CatalogID == "" || in.Quant == "" || in.Context < 0 {
-			return nil, errors.New("supply name, catalog_id and quant from list_models")
+		hub := strings.Contains(in.CatalogID, "/")
+		if in.Name == "" || in.CatalogID == "" || in.Quant == "" && !hub || in.Context < 0 {
+			return nil, errors.New("supply name, catalog_id and quant from list_models, or name and catalog_id hf.co/owner/name")
 		}
-		request := models.Request{Project: s.cfg.Project, Environment: s.cfg.Environment, Name: in.Name, CatalogID: in.CatalogID, Quant: in.Quant, Context: in.Context, Accelerator: in.Accelerator, Node: in.Node, ParallelRequests: in.ParallelRequests}
+		request := models.Request{Project: s.cfg.Project, Environment: s.cfg.Environment, Name: in.Name, CatalogID: in.CatalogID, Quant: in.Quant, Context: in.Context, Accelerator: in.Accelerator, Node: in.Node, ParallelRequests: in.ParallelRequests, Revision: in.Revision, Commit: in.Commit}
 		var plan map[string]any
 		if err := s.client(ctx, "POST", "/models/plan", request, "", &plan); err != nil {
 			return nil, err
@@ -136,8 +167,15 @@ func (s *Server) modelCall(ctx context.Context, name string, raw json.RawMessage
 				request.ParallelRequests = int64(parallel)
 			}
 		}
+		var deploy any = request
+		if hub {
+			// The plan's own request names the commit and version that were reviewed.
+			if deploy = plan["request"]; deploy == nil {
+				return nil, errors.New("the plan has no request; update Hakopod and plan again")
+			}
+		}
 		unknown := fit["verdict"] == models.UnknownFit
-		id, expires, err := s.savePlan(agentPlan{Kind: name, Path: "/models", Body: map[string]any{"request": request, "plan_digest": plan["plan_digest"]}, UnknownFit: unknown})
+		id, expires, err := s.savePlan(agentPlan{Kind: name, Path: "/models", Body: map[string]any{"request": deploy, "plan_digest": plan["plan_digest"]}, UnknownFit: unknown})
 		if err != nil {
 			return nil, err
 		}
