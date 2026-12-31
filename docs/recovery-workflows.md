@@ -55,7 +55,9 @@ hakopod api call getDatabaseApplicationProvisioningOperation \
 
 The migration recovery page supports the pinned Infisical Knex PostgreSQL profile. It inspects the expected lock schema, application image, application pods, migration jobs, database sessions, held locks and startup heartbeats. An active migrator or unexpected schema prevents repair.
 
-Review the evidence and confirm the application and database names. The worker repeats the checks immediately before changing the single abandoned Knex lock row. It holds the relevant tables while checking the SQL preconditions and records the before and after evidence. Infisical's heartbeat startup lock is not changed.
+Review the evidence and confirm the application and database names. The worker repeats the checks immediately before changing the single abandoned Knex lock row. It holds the relevant tables while checking the SQL preconditions and records the before and after evidence. The repair sets the lock row to unlocked, as Knex does when it releases its own lock. Infisical's heartbeat startup lock is not changed.
+
+Both lock tables must be the plain tables that Infisical creates in the `public` schema. Inspection stops if either one is a view, is in another schema, or has a trigger, rule, check constraint, child table, generated column, or an index or statistics that use an expression. It also stops after three seconds if another session holds a conflicting table lock; try again once that session finishes. An inspection does not block the application from reading or updating its rows.
 
 This is an application-specific repair. Other images and migration systems need their own tested profile. The page does not run arbitrary repair SQL or automatically restart the application after a repair.
 

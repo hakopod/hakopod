@@ -84,7 +84,7 @@ func (c *Client) observeDatabaseEngineMetrics(ctx context.Context, d database.Re
 				continue
 			}
 			output := &databaseBoundedWriter{limit: 8192}
-			if err := c.DatabaseExec(step, d, m, []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres", "-c", postgresEngineMetricsQuery}, nil, output); err != nil {
+			if err := c.DatabaseExec(step, d, m, postgresAdminQuery("postgres", "postgres", postgresEngineMetricsQuery), nil, output); err != nil {
 				return
 			}
 			var metric database.EngineMetrics

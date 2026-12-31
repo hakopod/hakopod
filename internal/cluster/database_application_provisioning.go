@@ -66,14 +66,14 @@ GRANT CONNECT,TEMPORARY ON DATABASE %[2]s TO %[1]s;
 				return false, err
 			}
 		}
-		if err := c.DatabaseExec(ctx, d, member, []string{"psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"}, strings.NewReader(sql), io.Discard); err != nil {
+		if err := c.DatabaseExec(ctx, d, member, postgresAdminCommand("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"), strings.NewReader(sql), io.Discard); err != nil {
 			return false, fmt.Errorf("PostgreSQL role and database provisioning failed")
 		}
 		return false, nil
 	}
 	ownership := fmt.Sprintf(`SELECT count(*) FROM pg_roles r,pg_database d WHERE r.rolname='%[1]s' AND d.datname='%[2]s' AND shobj_description(r.oid,'pg_authid')='%[3]s' AND shobj_description(d.oid,'pg_database')='%[3]s' AND d.datdba=r.oid AND NOT r.rolsuper AND NOT r.rolcreatedb AND NOT r.rolcreaterole AND NOT r.rolreplication AND NOT r.rolbypassrls AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid)`, plan.Role, plan.LogicalDatabase, marker)
 	owned := &databaseBoundedWriter{limit: 128}
-	if err := c.DatabaseExec(ctx, d, member, []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres", "-c", ownership}, nil, owned); err != nil || strings.TrimSpace(owned.String()) != "1" {
+	if err := c.DatabaseExec(ctx, d, member, postgresAdminQuery("postgres", "postgres", ownership), nil, owned); err != nil || strings.TrimSpace(owned.String()) != "1" {
 		return false, fmt.Errorf("PostgreSQL provisioning ownership evidence changed")
 	}
 	if before != nil {

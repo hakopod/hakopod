@@ -53,7 +53,7 @@ func (s *Store) SaveMigrationLockRecoveryPlan(ctx context.Context, p Principal, 
 	if evidence.Profile != profile || evidence.DatabaseID != d.ID || evidence.DatabaseRevision != d.Revision || evidence.ApplicationID != a.ID || evidence.ApplicationRevision != a.Revision || evidence.Service != service || !evidence.Repairable() {
 		return database.MigrationLockRecoveryPlan{}, fmt.Errorf("%w: evidence does not prove an abandoned Knex migration lock", ErrConflict)
 	}
-	plan := database.MigrationLockRecoveryPlan{ID: NewID(), Evidence: evidence, EvidenceSHA256: evidence.Digest(), ApplicationName: a.Name, DatabaseName: d.Spec.Name, Warnings: []string{"Deletes and recreates only the single Knex infisical_migrations_lock row.", "Infisical's heartbeat startup lock is never modified.", "The worker repeats all session, pod, revision and lock checks immediately before repair."}, ExpiresAt: time.Now().UTC().Add(database.ReviewLifetime)}
+	plan := database.MigrationLockRecoveryPlan{ID: NewID(), Evidence: evidence, EvidenceSHA256: evidence.Digest(), ApplicationName: a.Name, DatabaseName: d.Spec.Name, Warnings: []string{"Sets only the single Knex infisical_migrations_lock row to unlocked.", "Infisical's heartbeat startup lock is never modified.", "The worker repeats all session, pod, revision and lock checks immediately before repair."}, ExpiresAt: time.Now().UTC().Add(database.ReviewLifetime)}
 	_, err = s.Pool.Exec(ctx, `INSERT INTO managed_database_reviews(id,database_id,identity_id,revision,kind,payload,expires_at) VALUES($1,$2,$3,$4,'migration-lock-recovery',$5,$6)`, plan.ID, d.ID, p.ID, d.Revision, JSON(plan), plan.ExpiresAt)
 	return plan, err
 }

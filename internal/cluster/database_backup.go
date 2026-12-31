@@ -34,7 +34,7 @@ func (c *Client) DumpDatabase(ctx context.Context, d database.Resource, observed
 	if d.Spec.Engine == "postgresql" {
 		for _, m := range observed.Members {
 			if m.Name == observed.Primary {
-				return c.databaseExecComplete(ctx, d, m, []string{"pg_dump", "--username=postgres", "--dbname=" + d.Spec.LogicalDatabase(), "--format=custom", "--compress=0", "--no-owner", "--no-acl"}, out)
+				return c.databaseExecComplete(ctx, d, m, postgresAdminCommand("pg_dump", "--username=postgres", "--dbname="+d.Spec.LogicalDatabase(), "--format=custom", "--compress=0", "--no-owner", "--no-acl"), out)
 			}
 		}
 		return fmt.Errorf("PostgreSQL primary is unavailable")
@@ -84,6 +84,21 @@ cat "$directory/snapshot.rdb"`
 	return nil
 }
 
+// This counts system catalog rows only and never opens a tenant relation.
+const postgresDatabaseEmptySQL = `SELECT pg_catalog.count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid OPERATOR(pg_catalog.=) c.relnamespace
+WHERE n.nspname OPERATOR(pg_catalog.<>) ALL (ARRAY['pg_catalog','information_schema']::pg_catalog.name[]) AND n.nspname OPERATOR(pg_catalog.!~~) 'pg_toast%' AND c.relkind OPERATOR(pg_catalog.=) ANY (ARRAY['r','p','v','m','S','f']::pg_catalog."char"[])`
+
+func postgresDatabaseEmpty(ctx context.Context, run postgresExec, logicalDatabase string) error {
+	out := &databaseBoundedWriter{limit: 4096}
+	if err := run(ctx, postgresAdminQuery("postgres", logicalDatabase, postgresDatabaseEmptySQL), out); err != nil {
+		return err
+	}
+	if strings.TrimSpace(out.String()) != "0" {
+		return fmt.Errorf("recovery requires a separate empty database")
+	}
+	return nil
+}
+
 func (c *Client) DatabaseEmpty(ctx context.Context, d database.Resource, o database.Observation) error {
 	if d.Spec.Engine == "duckdb" {
 		return c.myduckDatabaseEmpty(ctx, d, o)
@@ -109,15 +124,7 @@ func (c *Client) DatabaseEmpty(ctx context.Context, d database.Resource, o datab
 	if d.Spec.Engine == "postgresql" {
 		for _, m := range o.Members {
 			if m.Name == o.Primary {
-				out := &databaseBoundedWriter{limit: 4096}
-				query := `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','S','f')`
-				if err := c.DatabaseExec(ctx, d, m, []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", d.Spec.LogicalDatabase(), "-c", query}, nil, out); err != nil {
-					return err
-				}
-				if strings.TrimSpace(out.String()) != "0" {
-					return fmt.Errorf("recovery requires a separate empty database")
-				}
-				return nil
+				return postgresDatabaseEmpty(ctx, c.postgresExec(d, m), d.Spec.LogicalDatabase())
 			}
 		}
 		return fmt.Errorf("PostgreSQL primary is unavailable")
@@ -152,7 +159,7 @@ func (c *Client) RestorePostgresDatabase(ctx context.Context, d database.Resourc
 			owner := pgx.Identifier{d.Spec.CredentialUsername()}.Sanitize()
 			literal := "'" + strings.ReplaceAll(d.Spec.LogicalDatabase(), "'", "''") + "'"
 			guard := fmt.Sprintf(`REVOKE CONNECT ON DATABASE %s FROM PUBLIC; GRANT CONNECT ON DATABASE %s TO %s; SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=%s AND pid<>pg_backend_pid();`, name, name, owner, literal)
-			if err := c.DatabaseExec(ctx, d, m, []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres", "-c", guard}, nil, io.Discard); err != nil {
+			if err := c.DatabaseExec(ctx, d, m, postgresAdminQuery("postgres", "postgres", guard), nil, io.Discard); err != nil {
 				return err
 			}
 			if err := c.DatabaseEmpty(ctx, d, o); err != nil {

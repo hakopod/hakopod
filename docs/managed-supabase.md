@@ -76,7 +76,11 @@ Studio mounts Edge Functions read-only. This
 candidate does not use host paths. A backup is
 not complete unless one manifest binds the PostgreSQL backup and object-data
 snapshot to the resource revision, platform release, image digests and content
-hashes. Restore targets a separate empty Supabase resource.
+hashes. Restore targets a separate empty Supabase resource. It replays the
+archive as the `postgres` role, which would run SQL written by the source
+platform's owner with that role's rights. Release qualification stays closed
+until restore uses a role without administrative rights or a disposable
+instance; a test enforces this.
 
 ## Renderer candidate
 

@@ -30,6 +30,30 @@ import (
 
 const maxRecoveryTarEntries = 100000
 
+// These queries run in a database that belongs to the platform's owner, as its
+// administrative role. postgresAdminQuery fixes name lookup; every catalog and
+// data relation is also named with its schema. That does not make it safe to
+// read the auth, storage and public tables themselves: unlike the migration
+// lock check, nothing here holds a lock or rules out functions in a view, an
+// index or statistics. SupabaseReleaseQualified lists what must change first.
+const supabaseTargetEmptySQL = `DO $$ DECLARE r record; occupied boolean; BEGIN
+IF (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND (n.nspname,c.relname) IN (('auth','users'),('storage','objects'),('storage','buckets')))<>3 THEN RAISE EXCEPTION 'target Supabase tables are not ordinary tables'; END IF;
+IF (SELECT count(*) FROM ONLY auth.users)+(SELECT count(*) FROM ONLY storage.objects)+(SELECT count(*) FROM ONLY storage.buckets)>0 THEN RAISE EXCEPTION 'target contains Supabase data'; END IF;
+FOR r IN SELECT schemaname,tablename FROM pg_catalog.pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations' LOOP EXECUTE format('SELECT EXISTS(SELECT 1 FROM %I.%I LIMIT 1)',r.schemaname,r.tablename) INTO occupied; IF occupied THEN RAISE EXCEPTION 'target contains application data'; END IF; END LOOP; END $$; SELECT 0;`
+
+var supabaseDrainSQL = []string{
+	`ALTER SYSTEM SET default_transaction_read_only=on`,
+	`SELECT pg_catalog.pg_reload_conf()`,
+	`SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE datname OPERATOR(pg_catalog.=) pg_catalog.current_database() AND pid OPERATOR(pg_catalog.<>) pg_catalog.pg_backend_pid()`,
+}
+
+var supabaseEvidenceQueries = map[string]string{
+	"database_roles":    `SELECT jsonb_build_object('roles',COALESCE((SELECT jsonb_agg(jsonb_build_array(rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls,rolconnlimit,COALESCE(rolvaliduntil::text,'')) ORDER BY rolname) FROM pg_catalog.pg_roles),'[]'::jsonb),'memberships',COALESCE((SELECT jsonb_agg(jsonb_build_array(roleid::regrole::text,member::regrole::text,admin_option) ORDER BY roleid::regrole::text,member::regrole::text) FROM pg_catalog.pg_auth_members),'[]'::jsonb))::text`,
+	"auth_metadata":     `SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id)::text,'[]') FROM auth.users t`,
+	"storage_metadata":  `SELECT jsonb_build_object('buckets',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM storage.buckets t),'[]'::jsonb),'objects',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY id,name) FROM storage.objects t),'[]'::jsonb))::text`,
+	"database_security": `SELECT jsonb_build_object('tables',COALESCE((SELECT jsonb_agg(jsonb_build_array(n.nspname,c.relname,r.rolname,c.relrowsecurity,c.relforcerowsecurity,COALESCE(c.relacl::text,'')) ORDER BY n.nspname,c.relname) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace JOIN pg_catalog.pg_roles r ON r.oid=c.relowner WHERE c.relkind IN ('r','p','v','m','S') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname !~ '^pg_toast'),'[]'::jsonb),'policies',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY schemaname,tablename,policyname) FROM pg_catalog.pg_policies p),'[]'::jsonb),'schema_acl',COALESCE((SELECT jsonb_agg(jsonb_build_array(n.nspname,r.rolname,COALESCE(n.nspacl::text,'')) ORDER BY n.nspname) FROM pg_catalog.pg_namespace n JOIN pg_catalog.pg_roles r ON r.oid=n.nspowner WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname !~ '^pg_toast'),'[]'::jsonb))::text`,
+}
+
 func sanitizeRecoveryTar(input io.Reader, expected int64) (*os.File, error) {
 	if expected < 1 || expected > platformbackup.MaxArchiveBytes {
 		return nil, platformbackup.ErrInvalid
@@ -235,8 +259,7 @@ func (r *SupabaseRecoveryRuntime) ResolveEmptyTarget(ctx context.Context, op pla
 		return err
 	}
 	var out strings.Builder
-	query := `DO $$ DECLARE r record; occupied boolean; BEGIN IF (SELECT count(*) FROM auth.users)+(SELECT count(*) FROM storage.objects)+(SELECT count(*) FROM storage.buckets)>0 THEN RAISE EXCEPTION 'target contains Supabase data'; END IF; FOR r IN SELECT schemaname,tablename FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations' LOOP EXECUTE format('SELECT EXISTS(SELECT 1 FROM %I.%I LIMIT 1)',r.schemaname,r.tablename) INTO occupied; IF occupied THEN RAISE EXCEPTION 'target contains application data'; END IF; END LOOP; END $$; SELECT 0;`
-	if err = r.exec(ctx, pod, "database", []string{"psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", target.Spec.Supabase.DatabaseName, "-c", query}, nil, &out); err != nil || strings.TrimSpace(out.String()) != "0" {
+	if err = r.exec(ctx, pod, "database", postgresAdminQuery("postgres", target.Spec.Supabase.DatabaseName, supabaseTargetEmptySQL), nil, &out); err != nil || strings.TrimSpace(out.String()) != "0" {
 		return fmt.Errorf("recovery requires a separate empty Supabase target")
 	}
 	for _, component := range []struct{ name, path string }{{"storage", "/var/lib/storage"}, {"studio", "/app/snippets"}} {
@@ -274,7 +297,7 @@ func (r *SupabaseRecoveryRuntime) PauseWrites(ctx context.Context, op platformba
 		return err
 	}
 	var out strings.Builder
-	if err = r.exec(ctx, pod, "database", []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "-c", `SHOW default_transaction_read_only`}, nil, &out); err != nil {
+	if err = r.exec(ctx, pod, "database", postgresAdminQuery("postgres", item.Spec.Supabase.DatabaseName, `SHOW default_transaction_read_only`), nil, &out); err != nil {
 		return err
 	}
 	value := strings.TrimSpace(out.String())
@@ -301,8 +324,8 @@ func (r *SupabaseRecoveryRuntime) ResumeSource(ctx context.Context, op platformb
 		if prior {
 			setting = "on"
 		}
-		if err = r.exec(ctx, pod, "database", []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "-c", "ALTER SYSTEM SET default_transaction_read_only=" + setting}, nil, io.Discard); err == nil {
-			err = r.exec(ctx, pod, "database", []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "-c", `SELECT pg_reload_conf()`}, nil, io.Discard)
+		if err = r.exec(ctx, pod, "database", postgresAdminQuery("postgres", item.Spec.Supabase.DatabaseName, "ALTER SYSTEM SET default_transaction_read_only="+setting), nil, io.Discard); err == nil {
+			err = r.exec(ctx, pod, "database", postgresAdminQuery("postgres", item.Spec.Supabase.DatabaseName, `SELECT pg_catalog.pg_reload_conf()`), nil, io.Discard)
 		}
 		if err != nil {
 			return err
@@ -494,8 +517,8 @@ func (r *SupabaseRecoveryRuntime) DrainWrites(ctx context.Context, op platformba
 	if err != nil {
 		return err
 	}
-	for _, query := range []string{`ALTER SYSTEM SET default_transaction_read_only=on`, `SELECT pg_reload_conf()`, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()`} {
-		if err = r.exec(ctx, pod, "database", []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "-c", query}, nil, io.Discard); err != nil {
+	for _, query := range supabaseDrainSQL {
+		if err = r.exec(ctx, pod, "database", postgresAdminQuery("postgres", item.Spec.Supabase.DatabaseName, query), nil, io.Discard); err != nil {
 			return err
 		}
 	}
@@ -578,7 +601,7 @@ func (r *SupabaseRecoveryRuntime) Capture(ctx context.Context, op platformbackup
 	commands := []struct {
 		name, component string
 		command         []string
-	}{{"database-encryption.tar", "database", supabaseDatabaseKeyCaptureCommand()}, {"database-roles.sql", "database", []string{"pg_dumpall", "--roles-only", "--no-role-passwords", "-U", "postgres"}}, {"database.dump", "database", []string{"pg_dump", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "--format=custom", "--compress=0"}}, {"edge-functions.tar", "edge-runtime", []string{"tar", "-C", "/home/deno/functions", "-cf", "-", "."}}, {"storage-objects.tar", "storage", []string{"tar", "-C", "/var/lib/storage", "-cf", "-", "."}}, {"studio-snippets.tar", "studio", []string{"tar", "-C", "/app/snippets", "-cf", "-", "."}}}
+	}{{"database-encryption.tar", "database", supabaseDatabaseKeyCaptureCommand()}, {"database-roles.sql", "database", postgresAdminCommand("pg_dumpall", "--roles-only", "--no-role-passwords", "-U", "postgres")}, {"database.dump", "database", postgresAdminCommand("pg_dump", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "--format=custom", "--compress=0")}, {"edge-functions.tar", "edge-runtime", []string{"tar", "-C", "/home/deno/functions", "-cf", "-", "."}}, {"storage-objects.tar", "storage", []string{"tar", "-C", "/var/lib/storage", "-cf", "-", "."}}, {"studio-snippets.tar", "studio", []string{"tar", "-C", "/app/snippets", "-cf", "-", "."}}}
 	parts := make([]platformbackup.CapturedPart, 0, len(commands))
 	paths := []string{}
 	remaining := platformbackup.MaxArchiveBytes
@@ -651,9 +674,8 @@ func (r *SupabaseRecoveryRuntime) captureEvidence(ctx context.Context, item stor
 	if err != nil {
 		return nil, err
 	}
-	queries := map[string]string{"database_roles": `SELECT jsonb_build_object('roles',COALESCE((SELECT jsonb_agg(jsonb_build_array(rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls,rolconnlimit,COALESCE(rolvaliduntil::text,'')) ORDER BY rolname) FROM pg_roles),'[]'::jsonb),'memberships',COALESCE((SELECT jsonb_agg(jsonb_build_array(roleid::regrole::text,member::regrole::text,admin_option) ORDER BY roleid::regrole::text,member::regrole::text) FROM pg_auth_members),'[]'::jsonb))::text`, "auth_metadata": `SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id)::text,'[]') FROM auth.users t`, "storage_metadata": `SELECT jsonb_build_object('buckets',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM storage.buckets t),'[]'::jsonb),'objects',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY id,name) FROM storage.objects t),'[]'::jsonb))::text`, "database_security": `SELECT jsonb_build_object('tables',COALESCE((SELECT jsonb_agg(jsonb_build_array(n.nspname,c.relname,r.rolname,c.relrowsecurity,c.relforcerowsecurity,COALESCE(c.relacl::text,'')) ORDER BY n.nspname,c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner WHERE c.relkind IN ('r','p','v','m','S') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname !~ '^pg_toast'),'[]'::jsonb),'policies',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY schemaname,tablename,policyname) FROM pg_policies p),'[]'::jsonb),'schema_acl',COALESCE((SELECT jsonb_agg(jsonb_build_array(n.nspname,r.rolname,COALESCE(n.nspacl::text,'')) ORDER BY n.nspname) FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname !~ '^pg_toast'),'[]'::jsonb))::text`}
-	for key, query := range queries {
-		digest, e := r.commandDigest(ctx, database, "database", []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", item.Spec.Supabase.DatabaseName, "-c", query})
+	for key, query := range supabaseEvidenceQueries {
+		digest, e := r.commandDigest(ctx, database, "database", postgresAdminQuery("postgres", item.Spec.Supabase.DatabaseName, query))
 		if e != nil {
 			return nil, e
 		}
@@ -735,7 +757,7 @@ func (r *SupabaseRecoveryRuntime) RestorePart(ctx context.Context, op platformba
 	case "database-roles.sql":
 		command = nil
 	case "database.dump":
-		command = []string{"pg_restore", "-U", "postgres", "-d", target.Spec.Supabase.DatabaseName, "--clean", "--if-exists", "--exit-on-error", "--single-transaction"}
+		command = postgresAdminCommand("pg_restore", "-U", "postgres", "-d", target.Spec.Supabase.DatabaseName, "--clean", "--if-exists", "--exit-on-error", "--single-transaction")
 	case "edge-functions.tar":
 		component, path, storageKey = "edge-runtime", "/home/deno/functions", "edge-functions"
 	case "storage-objects.tar":
@@ -759,7 +781,7 @@ func (r *SupabaseRecoveryRuntime) RestorePart(ctx context.Context, op platformba
 		return err
 	}
 	if part.Name == "database-roles.sql" {
-		actual, e := r.commandDigest(ctx, pod, "database", []string{"psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", target.Spec.Supabase.DatabaseName, "-c", `SELECT jsonb_build_object('roles',COALESCE((SELECT jsonb_agg(jsonb_build_array(rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls,rolconnlimit,COALESCE(rolvaliduntil::text,'')) ORDER BY rolname) FROM pg_roles),'[]'::jsonb),'memberships',COALESCE((SELECT jsonb_agg(jsonb_build_array(roleid::regrole::text,member::regrole::text,admin_option) ORDER BY roleid::regrole::text,member::regrole::text) FROM pg_auth_members),'[]'::jsonb))::text`})
+		actual, e := r.commandDigest(ctx, pod, "database", postgresAdminQuery("postgres", target.Spec.Supabase.DatabaseName, supabaseEvidenceQueries["database_roles"]))
 		if e != nil {
 			return e
 		}
