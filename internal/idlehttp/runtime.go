@@ -84,11 +84,27 @@ func (s *Service) SleepHTTPService(ctx context.Context, target IdleHTTPService) 
 	return s.changeHTTPIdle(ctx, target, true)
 }
 func (s *Service) WakeHTTPService(ctx context.Context, target IdleHTTPService) error {
-	if err := s.changeHTTPIdle(ctx, target, false); err != nil {
+	if err := s.ScaleUpHTTPService(ctx, target); err != nil {
 		return err
 	}
-	tick := time.NewTicker(250 * time.Millisecond)
-	defer tick.Stop()
+	if err := s.AwaitHTTPService(ctx, target); err != nil {
+		return err
+	}
+	return s.ScaleUpHTTPService(ctx, target)
+}
+
+// ScaleUpHTTPService asks for the service's one replica and returns without
+// waiting for it. Called again once the replica is ready, it clears the mark
+// that the service is waking.
+func (s *Service) ScaleUpHTTPService(ctx context.Context, target IdleHTTPService) error {
+	return s.changeHTTPIdle(ctx, target, false)
+}
+
+// AwaitHTTPService waits until the service can take requests or ctx ends. It
+// asks less often after the first seconds, so that services that never become
+// ready cost the database and the Kubernetes API little.
+func (s *Service) AwaitHTTPService(ctx context.Context, target IdleHTTPService) error {
+	started := time.Now()
 	for {
 		app, err := s.Store.Application(ctx, target.ApplicationID)
 		if err != nil {
@@ -99,16 +115,17 @@ func (s *Service) WakeHTTPService(ctx context.Context, target IdleHTTPService) e
 			return err
 		}
 		ready, err := s.Cluster.HTTPAwake(ctx, current, target.Service)
-		if err != nil {
+		if err != nil || ready {
 			return err
 		}
-		if ready {
-			return s.changeHTTPIdle(ctx, target, false)
+		wait := 250 * time.Millisecond
+		if time.Since(started) > 5*time.Second {
+			wait = time.Second
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-tick.C:
+		case <-time.After(wait):
 		}
 	}
 }

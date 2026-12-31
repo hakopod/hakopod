@@ -29,28 +29,56 @@ type Route struct {
 type Runtime interface {
 	Routes(context.Context) ([]Route, error)
 	Validate(context.Context, Route) error
-	WakeHTTPService(context.Context, idlehttp.IdleHTTPService) error
+	// ScaleUpHTTPService requests the replica; AwaitHTTPService waits for it.
+	ScaleUpHTTPService(context.Context, idlehttp.IdleHTTPService) error
+	AwaitHTTPService(context.Context, idlehttp.IdleHTTPService) error
 	SleepHTTPService(context.Context, idlehttp.IdleHTTPService) error
 }
+
+// Limits of one gateway. A project gets at most half of what the installation
+// has, and requests that wait for a service to start get at most half of all
+// requests. So neither one project nor any number of services that never become
+// ready can keep requests from services that are awake. See docs/serverless.md.
+const (
+	maxRequests        = 128
+	maxProjectRequests = maxRequests / 2
+	maxWaiting         = maxRequests / 2
+	maxProjectWaiting  = maxWaiting / 2
+	maxProjectStarts   = 2 // Services of one project starting at the same time.
+	maxScaling         = 2 // Scaling calls to Kubernetes at the same time.
+)
+
 type entry struct {
-	route    Route
-	gate     chan struct{}
-	active   int
+	route Route
+	// gate is held while the service starts or goes to sleep, and by a request
+	// until it is forwarded.
+	gate chan struct{}
+	// Guarded by Gateway.mu.
+	requests int // Accepted requests, including those that wait at the gate.
 	awake    bool
 	sleeping bool
 	last     time.Time
 }
+
+// project counts the accepted requests of one project. It exists only while
+// there are any.
+type project struct {
+	requests, waiting int
+	starts            chan struct{}
+}
 type Gateway struct {
-	runtime     Runtime
-	mu          sync.RWMutex
-	routes      map[string]*entry
-	entries     map[string]*entry
-	refreshed   time.Time
-	refresh     chan struct{}
-	slots       chan struct{}
-	transitions chan struct{}
-	transport   http.RoundTripper
-	dial        func(context.Context, string, string) (net.Conn, error)
+	runtime   Runtime
+	mu        sync.RWMutex
+	routes    map[string]*entry
+	entries   map[string]*entry
+	refreshed time.Time
+	refresh   chan struct{}
+	requests  int
+	waiting   int
+	projects  map[string]*project
+	scaling   chan struct{}
+	transport http.RoundTripper
+	dial      func(context.Context, string, string) (net.Conn, error)
 }
 
 func New(runtime Runtime, sourceIP ...net.IP) *Gateway {
@@ -58,7 +86,7 @@ func New(runtime Runtime, sourceIP ...net.IP) *Gateway {
 	if len(sourceIP) > 0 && sourceIP[0] != nil {
 		dialer.LocalAddr = &net.TCPAddr{IP: sourceIP[0]}
 	}
-	return &Gateway{dial: dialer.DialContext, runtime: runtime, routes: map[string]*entry{}, entries: map[string]*entry{}, refresh: make(chan struct{}, 1), slots: make(chan struct{}, 128), transitions: make(chan struct{}, 2), transport: &http.Transport{Proxy: nil, DialContext: dialer.DialContext, DisableKeepAlives: true, ResponseHeaderTimeout: 300 * time.Second, MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: false}}
+	return &Gateway{dial: dialer.DialContext, runtime: runtime, routes: map[string]*entry{}, entries: map[string]*entry{}, refresh: make(chan struct{}, 1), projects: map[string]*project{}, scaling: make(chan struct{}, maxScaling), transport: &http.Transport{Proxy: nil, DialContext: dialer.DialContext, DisableKeepAlives: true, ResponseHeaderTimeout: 300 * time.Second, MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: false}}
 }
 func key(r Route) string { return r.Target.ApplicationID + "/" + r.Target.Service }
 func host(raw string) string {
@@ -148,11 +176,14 @@ func (g *Gateway) SleepIdle(ctx context.Context) {
 		default:
 			continue
 		}
-		if !e.sleeping && e.active == 0 && e.route.Settings.MinReplicas == 0 && time.Since(e.last) >= time.Duration(e.route.Settings.IdleSeconds)*time.Second {
+		g.mu.RLock()
+		idle := !e.sleeping && e.requests == 0 && e.route.Settings.MinReplicas == 0 && time.Since(e.last) >= time.Duration(e.route.Settings.IdleSeconds)*time.Second
+		g.mu.RUnlock()
+		if idle {
+			// A request accepted from here on waits at the gate and wakes the service.
 			bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
 			if g.runtime.SleepHTTPService(bounded, e.route.Target) == nil {
-				e.awake = false
-				e.sleeping = true
+				g.setAwake(e, false)
 			}
 			cancel()
 		}
@@ -166,14 +197,112 @@ func reject(w http.ResponseWriter, status int, message string) {
 	}
 	http.Error(w, message, status)
 }
-func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	select {
-	case g.slots <- struct{}{}:
-		defer func() { <-g.slots }()
-	default:
-		reject(w, 503, "HTTP capacity is busy. Try again shortly.")
-		return
+
+// accept counts a request from here until done, whether it is forwarded or only
+// waits, and refuses it at once when its service, project or the installation is
+// at its limit.
+func (g *Gateway) accept(e *entry) (status int, message string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	name := e.route.Target.Project
+	p := g.projects[name]
+	switch {
+	case e.requests >= e.route.Settings.MaxConcurrency:
+		return 429, "This service has reached its concurrent request limit."
+	case p != nil && p.requests >= maxProjectRequests:
+		return 429, "This project has reached its concurrent request limit for serverless services."
+	case g.requests >= maxRequests:
+		return 503, "HTTP capacity is busy. Try again shortly."
 	}
+	if p == nil {
+		p = &project{starts: make(chan struct{}, maxProjectStarts)}
+		g.projects[name] = p
+	}
+	g.requests++
+	p.requests++
+	e.requests++
+	return 0, ""
+}
+func (g *Gateway) done(e *entry) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	name := e.route.Target.Project
+	p := g.projects[name]
+	g.requests--
+	p.requests--
+	e.requests--
+	e.last = time.Now()
+	if p.requests == 0 {
+		delete(g.projects, name)
+	}
+}
+
+// wait counts an accepted request that needs its service to start first. It
+// reports false when too many already wait.
+func (g *Gateway) wait(e *entry) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p := g.projects[e.route.Target.Project]
+	if g.waiting >= maxWaiting || p.waiting >= maxProjectWaiting {
+		return false
+	}
+	g.waiting++
+	p.waiting++
+	return true
+}
+func (g *Gateway) stopWaiting(e *entry) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.waiting--
+	g.projects[e.route.Target.Project].waiting--
+}
+func (g *Gateway) isAwake(e *entry) bool {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return e.awake
+}
+func (g *Gateway) setAwake(e *entry, awake bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e.awake, e.sleeping = awake, !awake
+}
+
+var errNoStart = errors.New("no start could begin in time")
+
+// start wakes the service of an accepted request, which holds the gate. The
+// installation-wide lane is held only for the short scaling calls. Waiting for
+// readiness, whose length the service decides, counts towards its project alone.
+func (g *Gateway) start(ctx context.Context, e *entry) error {
+	g.mu.RLock()
+	starts := g.projects[e.route.Target.Project].starts
+	g.mu.RUnlock()
+	select {
+	case starts <- struct{}{}:
+		defer func() { <-starts }()
+	case <-ctx.Done():
+		return errNoStart
+	}
+	if err := g.scaleUp(ctx, e); err != nil {
+		return err
+	}
+	if err := g.runtime.AwaitHTTPService(ctx, e.route.Target); err != nil {
+		return err
+	}
+	if err := g.scaleUp(ctx, e); err != nil {
+		return err
+	}
+	return g.backendReady(ctx, e.route.Backend)
+}
+func (g *Gateway) scaleUp(ctx context.Context, e *entry) error {
+	select {
+	case g.scaling <- struct{}{}:
+		defer func() { <-g.scaling }()
+	case <-ctx.Done():
+		return errNoStart
+	}
+	return g.runtime.ScaleUpHTTPService(ctx, e.route.Target)
+}
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.RLock()
 	e := g.routes[host(r.Host)]
 	fresh := time.Since(g.refreshed) < 30*time.Second
@@ -200,6 +329,28 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(w, 413, "Request body exceeds 4 MiB.")
 		return
 	}
+	if status, message := g.accept(e); status != 0 {
+		reject(w, status, message)
+		return
+	}
+	defer g.done(e)
+	waiting := false
+	wait := func() bool {
+		waiting = waiting || g.wait(e)
+		return waiting
+	}
+	proceed := func() {
+		if waiting {
+			g.stopWaiting(e)
+			waiting = false
+		}
+	}
+	defer proceed()
+	const tooManyWaiting = "Too many requests are waiting for services to start. Try again shortly."
+	if !g.isAwake(e) && !wait() {
+		reject(w, 503, tooManyWaiting)
+		return
+	}
 	// A bounded startup wait holds the original body unread and never replays it.
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(e.route.Settings.StartupTimeoutSeconds)*time.Second)
 	defer cancel()
@@ -213,31 +364,23 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(w, 504, "Service did not become ready in time.")
 		return
 	}
-	if e.active >= e.route.Settings.MaxConcurrency {
-		<-e.gate
-		reject(w, 429, "This service has reached its concurrent request limit.")
-		return
-	}
-	if !e.awake {
-		select {
-		case g.transitions <- struct{}{}:
-		case <-ctx.Done():
+	if !g.isAwake(e) {
+		// It may have gone to sleep after this request was accepted.
+		if !wait() {
 			<-e.gate
-			reject(w, 504, "Service did not become ready in time.")
+			reject(w, 503, tooManyWaiting)
 			return
 		}
-		err := g.runtime.WakeHTTPService(ctx, e.route.Target)
-		if err == nil {
-			err = g.backendReady(ctx, e.route.Backend)
-		}
-		<-g.transitions
-		if err != nil {
+		if err := g.start(ctx, e); err != nil {
 			<-e.gate
+			if errors.Is(err, errNoStart) {
+				reject(w, 504, "Service did not become ready in time.")
+				return
+			}
 			reject(w, 503, "Service could not start. Check deployment and pod logs.")
 			return
 		}
-		e.awake = true
-		e.sleeping = false
+		g.setAwake(e, true)
 	}
 	// A release may have changed while this request waited for another request
 	// or for cold-start readiness. Recheck before consuming its original body.
@@ -246,9 +389,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(w, 503, "Service is stopped, changing or unavailable.")
 		return
 	}
-	e.active++
 	<-e.gate
-	defer func() { e.gate <- struct{}{}; e.active--; e.last = time.Now(); <-e.gate }()
+	proceed()
 	timeout := time.Duration(e.route.Settings.RequestTimeoutSeconds) * time.Second
 	forwardCtx, stop := context.WithTimeout(r.Context(), timeout)
 	defer stop()
