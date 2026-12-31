@@ -7,6 +7,7 @@ import { ReviewFacts } from './operation-review'
 export function InstallationCredential({
   label,
   configured,
+  moved = false,
   action,
   onAction,
   value,
@@ -15,6 +16,8 @@ export function InstallationCredential({
 }: {
   label: string
   configured: boolean
+  // The draft names another server or account than the stored credential is for.
+  moved?: boolean
   action: SecretAction
   onAction: (value: SecretAction) => void
   value: string
@@ -36,6 +39,7 @@ export function InstallationCredential({
             {
               value: 'keep',
               label: configured ? 'Keep stored credential' : 'No stored credential',
+              disabled: configured && moved,
             },
             { value: 'replace', label: configured ? 'Replace credential' : 'Add credential' },
             { value: 'clear', label: 'Clear stored credential', disabled: !configured },
@@ -63,7 +67,9 @@ export function InstallationCredential({
             : 'Credentials are write-only and never shown again after saving.'
           : action === 'clear'
             ? 'Saving erases the stored credential; anything that needs it stops working until a new one is added.'
-            : 'Stored credentials are write-only and never returned to the browser.'}
+            : configured && moved
+              ? 'The stored credential belongs to the previous server or account. Choose Replace credential and enter it again, or clear it.'
+              : 'Stored credentials are write-only and never returned to the browser.'}
       </p>
     </div>
   )

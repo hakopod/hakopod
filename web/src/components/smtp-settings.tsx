@@ -5,6 +5,7 @@ import { client, unwrap } from '../lib/client'
 import { APIError, message } from '../lib/api'
 import {
   prepareSMTP,
+  smtpMoved,
   type SMTPSettings as SMTPConfiguration,
   type SecretAction,
 } from '../lib/installation-settings'
@@ -187,7 +188,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
     setError('')
     try {
       const result = await unwrap(
-        client.PUT('/installation/smtp', { body: prepareSMTP(draft, action, password) }),
+        client.PUT('/installation/smtp', { body: prepareSMTP(draft, action, password, current) }),
       )
       setPassword('')
       cache.setQueryData(['installation-smtp'], result)
@@ -222,7 +223,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
             return
           }
           try {
-            prepareSMTP(draft, action, password)
+            prepareSMTP(draft, action, password, current)
             setError('')
             setReview(true)
           } catch (cause) {
@@ -338,6 +339,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
                 label="SMTP password"
                 maxLength={4096}
                 configured={current.password_set}
+                moved={smtpMoved(current, draft)}
                 action={action}
                 onAction={setAction}
                 value={password}

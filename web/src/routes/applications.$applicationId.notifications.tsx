@@ -215,6 +215,8 @@ export function Notifications() {
     }
   }
   const destinationRequired = !editing || editing.kind !== kind
+  // A saved signing secret is used only for the URL it was saved with.
+  const secretRequired = destinationRequired || destination.trim() !== ''
   let destinationSummary = 'Saved destination unchanged'
   if (destination.trim()) {
     if (kind === 'email') destinationSummary = destination.trim()
@@ -415,19 +417,20 @@ export function Notifications() {
                   value={secret}
                   minLength={32}
                   maxLength={256}
-                  required={!editing || editing.kind !== 'webhook'}
+                  required={secretRequired}
                   onChange={(e) => {
                     setSecret(e.target.value)
                     setReview(false)
                   }}
                   placeholder={
-                    editing?.kind === 'webhook'
+                    !secretRequired
                       ? 'Leave blank to keep the saved secret'
                       : 'At least 32 characters'
                   }
                 />
                 <span className="text-sm text-muted-foreground">
                   Your receiver uses this secret to verify the X-Hakopod-Signature header.
+                  {editing?.kind === 'webhook' && ' A new webhook URL needs the secret again.'}
                 </span>
               </label>
             )}

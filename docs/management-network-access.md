@@ -151,6 +151,9 @@ previous one. Install the VPN's own client on the server first: `tailscale`,
   identities, and remote networks. Certificate authentication is not supported
   yet.
 
+The auth key and the pre-shared key belong to the server they were saved for. When
+you change the login server, or the IPsec address or remote ID, enter the key again.
+
 The auth key, profile and pre-shared key are sealed with the installation's
 authentication key, never shown again, and written on the host only to
 root-owned 0600 files. Leave the field empty to keep the stored value.

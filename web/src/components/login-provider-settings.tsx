@@ -9,6 +9,7 @@ import {
   loginProviders,
   loginProviderNames,
   loginProviderFeature,
+  loginProviderMoved,
   prepareLoginProvider,
   type LoginProvider,
   type LoginProviderSettings,
@@ -214,7 +215,7 @@ function ProviderForm({
       const result = await unwrap(
         client.PUT('/installation/login-providers/{provider}', {
           params: { path: { provider } },
-          body: prepareLoginProvider(draft, action, secret),
+          body: prepareLoginProvider(draft, action, secret, current),
         }),
       )
       setSecret('')
@@ -250,7 +251,7 @@ function ProviderForm({
             return
           }
           try {
-            prepareLoginProvider(draft, action, secret)
+            prepareLoginProvider(draft, action, secret, current)
             setError('')
             setReview(true)
           } catch (cause) {
@@ -339,6 +340,7 @@ function ProviderForm({
                 <InstallationCredential
                   label="Client secret"
                   configured={current.secret_configured}
+                  moved={loginProviderMoved(current, draft)}
                   action={action}
                   onAction={setAction}
                   value={secret}

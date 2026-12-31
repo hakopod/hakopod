@@ -634,6 +634,15 @@ function ConnectorForm({ current }: { current: Access }) {
     openvpn: current.connector_secrets_set?.openvpn_profile,
     ipsec: current.connector_secrets_set?.ipsec_psk,
   }
+  // A stored key is kept only for the server it was saved for.
+  const moved =
+    type === 'tailscale'
+      ? stored.tailscale && tsLogin.trim() !== (policy.tailscale?.login_server || '')
+      : type === 'ipsec'
+        ? stored.ipsec &&
+          (ipRemote.trim() !== policy.ipsec?.remote_address ||
+            ipRemoteID.trim() !== policy.ipsec?.remote_id)
+        : false
   const changingType = type !== (connectorOf(policy) || 'none')
   const secretKey =
     type === 'tailscale'
@@ -731,7 +740,9 @@ function ConnectorForm({ current }: { current: Access }) {
       validate={() =>
         needsSecret && action !== 'replace' && !stored[type as 'tailscale' | 'openvpn' | 'ipsec']
           ? 'Add the secret for this connector.'
-          : ''
+          : moved && action !== 'replace'
+            ? 'Enter the key again. The stored one belongs to the previous server.'
+            : ''
       }
       saveLabel={type === 'none' ? 'Disconnect' : 'Save connector'}
       save={() => savePolicy(current, change, { secrets })}
@@ -899,6 +910,7 @@ function ConnectorForm({ current }: { current: Access }) {
           <InstallationCredential
             label={type === 'tailscale' ? 'Auth key' : 'Pre-shared key'}
             configured={Boolean(stored[type])}
+            moved={Boolean(moved)}
             action={action}
             onAction={setAction}
             value={secret}
