@@ -69,8 +69,11 @@ NetworkPolicies are not in force from a pod's first moment. K3s adds a pod's rul
 after the pod starts, in tests up to 1.1 seconds later, and has no working setting that
 prevents this. Services, jobs, invocations and managed runner pods therefore start none
 of their own containers before the rules are in force. A small `wait-for-isolation`
-container checks that cluster DNS answers on port 53 but not on its metrics port 9153,
-which the rules always block. It adds 2 to 3 seconds to each start, cold starts included.
+container checks that cluster DNS answers on port 53 while its metrics port 9153 and the
+Kubernetes API, which the rules block, do not. It adds 2 to 3 seconds to each start, cold
+starts included, or about 15 seconds if you grant pods access to the Kubernetes API with a
+policy of your own. A policy that also opens port 9153 makes pods wait forever. The wait
+could still end too early if the API is unreachable just while cluster DNS reloads.
 A service gets it with its next deployment. If cluster DNS is down, new pods wait for it.
 
 Pods that Hakopod itself or a database operator runs do not wait: managed databases,
@@ -90,7 +93,7 @@ manual step, see [network rules after a restart](cockpit.md#network-rules-after-
 External egress leaves out the ports that control the cluster on every public address of
 a node: etcd (TCP 2379-2381), the Kubernetes API (6443-6444), the kubelet and its
 neighbours (10248-10260) and the Flannel tunnel (UDP 8472). Other ports on such an address
-stay reachable, because an application may use its own public domain. Hakopod takes the
+stay reachable over TCP and UDP, though not by ping. Hakopod takes the
 addresses from Kubernetes and from the network interfaces of the server, and updates
 running services within a minute of a change. A worker's public address that Kubernetes
 does not list is not covered; set `node-external-ip` on that worker. A public address that

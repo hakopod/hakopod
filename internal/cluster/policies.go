@@ -13,6 +13,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/util/retry"
 )
 
 func labelsFor(t Target, service string) map[string]string {
@@ -233,17 +234,20 @@ func (c *Client) applyPolicies(ctx context.Context, t Target) error {
 		if err := beforeStep(ctx, t); err != nil {
 			return err
 		}
-		current, err := api.Get(ctx, wanted.Name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			_, err = api.Create(ctx, wanted, metav1.CreateOptions{})
-		} else if err == nil {
-			if err = owned(current, t); err != nil {
-				return err
+		// RefreshNodeEgress may write the same policy at any moment.
+		if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+			current, err := api.Get(ctx, wanted.Name, metav1.GetOptions{})
+			if apierrors.IsNotFound(err) {
+				_, err = api.Create(ctx, wanted, metav1.CreateOptions{})
+			} else if err == nil {
+				if err = owned(current, t); err != nil {
+					return err
+				}
+				current.Spec, current.Labels = wanted.Spec, wanted.Labels
+				_, err = api.Update(ctx, current, metav1.UpdateOptions{})
 			}
-			current.Spec, current.Labels = wanted.Spec, wanted.Labels
-			_, err = api.Update(ctx, current, metav1.UpdateOptions{})
-		}
-		if err != nil {
+			return err
+		}); err != nil {
 			return fmt.Errorf("apply network policy %s: %w", wanted.Name, err)
 		}
 	}
@@ -266,7 +270,22 @@ func (c *Client) applyPolicies(ctx context.Context, t Target) error {
 					return err
 				}
 				uid, version := item.UID, item.ResourceVersion
-				if err := api.Delete(ctx, item.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &version}}); err != nil && !apierrors.IsNotFound(err) {
+				if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+					err := api.Delete(ctx, item.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &version}})
+					if !apierrors.IsConflict(err) {
+						return err
+					}
+					current, readErr := api.Get(ctx, item.Name, metav1.GetOptions{})
+					if readErr != nil {
+						return readErr
+					}
+					// Try again only for the same policy with new content.
+					if current.UID != uid || owned(current, t) != nil || current.Labels[serviceKey] != service {
+						return fmt.Errorf("network policy %s was replaced while removing it", item.Name)
+					}
+					version = current.ResourceVersion
+					return err
+				}); err != nil && !apierrors.IsNotFound(err) {
 					return err
 				}
 			}

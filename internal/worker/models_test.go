@@ -74,3 +74,32 @@ func TestModelGatewayHasItsOwnLane(t *testing.T) {
 	cancel()
 	<-done
 }
+
+type nodeEgressRuntime struct {
+	*cluster.Client
+	refreshed chan struct{}
+}
+
+func (r *nodeEgressRuntime) RefreshNodeEgress(context.Context) error {
+	r.refreshed <- struct{}{}
+	return nil
+}
+
+func TestWorkerKeepsNodeEgressUpToDate(t *testing.T) {
+	db, _ := workerDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	runtime := &nodeEgressRuntime{refreshed: make(chan struct{}, 8)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&Worker{Store: db, Cluster: runtime, Concurrency: 1, Timeout: time.Minute}).Run(ctx)
+	}()
+	select {
+	case <-runtime.refreshed:
+	case <-ctx.Done():
+		t.Error("the worker never refreshed the policies")
+	}
+	cancel()
+	<-done
+}

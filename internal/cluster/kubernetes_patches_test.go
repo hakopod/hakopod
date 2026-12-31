@@ -146,9 +146,23 @@ func TestKubernetesDeploymentPatchProtectedFields(t *testing.T) {
 		"status":              {"status:\n  replicas: 3\n", "status is protected"},
 		"typo":                {pod("toleration: []"), "the patched object is invalid"},
 	}
+	// Any of these could replace the commands that the wait checks with.
+	gate := func(body string) string {
+		return pod("initContainers:\n  - name: wait-for-isolation\n" + indent(body, "    ") + "volumes:\n  - name: tools\n    downwardAPI: {}")
+	}
+	for name, body := range map[string]string{
+		"gate-env":       "env:\n  - name: PATH\n    value: /tools",
+		"gate-mount":     "volumeMounts:\n  - name: tools\n    mountPath: /tools",
+		"gate-resources": "resources:\n  limits:\n    memory: 64Mi",
+	} {
+		cases[name] = struct{ patch, want string }{gate(body), `initContainers["wait-for-isolation"] is set by Hakopod`}
+	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			target, svc := patchedTarget(t, spec.KubernetesPatches{Deployment: tc.patch})
+			if strings.HasPrefix(name, "gate-") {
+				target.clusterDNS = "10.43.0.10"
+			}
 			_, err := patchDeployment("web", svc, deployment(target, "web", svc, time.Minute))
 			var refused *KubernetesPatchError
 			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "web: kubernetes.deployment patch refused") {
