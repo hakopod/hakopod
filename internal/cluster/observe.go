@@ -168,6 +168,17 @@ func (c *Client) podMessage(ctx context.Context, t Target, service string) strin
 		return pods.Items[i].CreationTimestamp.After(pods.Items[j].CreationTimestamp.Time)
 	})
 	for _, pod := range pods.Items {
+		for _, status := range pod.Status.InitContainerStatuses {
+			if status.Name != isolationGateName || status.State.Terminated != nil {
+				continue
+			}
+			if status.State.Running != nil && time.Since(status.State.Running.StartedAt.Time) > 10*time.Second {
+				return "waiting for cluster DNS and the network rules that isolate this service; check that CoreDNS runs and that K3s has started on the pod's node"
+			}
+			if waiting := status.State.Waiting; waiting != nil && (waiting.Reason == "ImagePullBackOff" || waiting.Reason == "ErrImagePull") {
+				return waiting.Reason + ": unable to pull the helper image " + hostTerminalImage + ", which waits for the network rules; verify the node's access to Docker Hub or its mirror"
+			}
+		}
 		for _, status := range pod.Status.ContainerStatuses {
 			// Kubernetes moves the previous exit into LastTerminationState once
 			// the container restarts. Keep recent OOM evidence visible while the

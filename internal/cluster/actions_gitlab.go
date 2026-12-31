@@ -169,6 +169,9 @@ func (c *Client) gitlabActionsArtifactsReady(ctx context.Context, t Target, secr
 }
 
 func (c *Client) gitlabActionsPoliciesReady(ctx context.Context, t Target, service string) error {
+	if err := c.resolveNodeNetwork(ctx, &t); err != nil {
+		return err
+	}
 	for _, wanted := range policies(t) {
 		if wanted.Name != "hakopod-default-deny" && wanted.Labels[serviceKey] != service {
 			continue

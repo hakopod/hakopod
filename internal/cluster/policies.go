@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/hakopod/hakopod/internal/models"
@@ -115,7 +116,7 @@ func policies(t Target) []*networkingv1.NetworkPolicy {
 			// cannot be reached via the external egress exception. In particular
 			// it cannot bypass per-service rules for pod or Service CIDRs.
 			policy.Spec.Egress = append(policy.Spec.Egress, networkingv1.NetworkPolicyEgressRule{To: []networkingv1.NetworkPolicyPeer{{IPBlock: &networkingv1.IPBlock{
-				CIDR: "0.0.0.0/0", Except: []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"},
+				CIDR: "0.0.0.0/0", Except: slices.Clone(externalEgressExceptions),
 			}}}})
 			// Only runners that can already reach the internet may use the mirror.
 			if svc.Actions != nil {
@@ -199,6 +200,7 @@ func policies(t Target) []*networkingv1.NetworkPolicy {
 				policy.Spec.Ingress = append(publicRules, modelIngressRule(modelAccessLabel, models.GatewayPort))
 			}
 		}
+		limitNodeEgress(&policy.Spec, t.nodeAddresses)
 		policies = append(policies, policy)
 	}
 	return policies

@@ -112,6 +112,9 @@ func (c *Client) Deploy(ctx context.Context, target Target, emit func(Event)) (O
 	if err != nil {
 		return Observation{}, NotApplied(err)
 	}
+	if err := c.resolveNodeNetwork(ctx, &target); err != nil {
+		return Observation{}, NotApplied(err)
+	}
 	// From here on the cluster may have changed, so failures report an
 	// observation and are not marked NotApplied.
 	if err := c.bootstrap(ctx, target); err != nil {
@@ -628,6 +631,7 @@ func deployment(t Target, name string, svc spec.Service, deadline time.Duration,
 	}
 	configureReadiness(svc, &result.Spec.Template.Spec, image)
 	configureBindingProbe(svc, &result.Spec.Template.Spec, image)
+	configureIsolationGate(t, &result.Spec.Template.Spec)
 	applyWorkloadPolicy(t.policy, &result.Spec.Template.Spec)
 	return result
 }

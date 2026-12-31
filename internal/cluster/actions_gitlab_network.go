@@ -106,7 +106,11 @@ func (c *Client) RefreshGitLabActionsNetwork(ctx context.Context, t Target, serv
 			t.policy = &policy
 		}
 	}
+	if err := c.resolveNodeNetwork(ctx, &t); err != nil {
+		safetyErr = errors.New("GitLab node addresses are unavailable")
+	}
 	wanted := gitlabSlotNetworkPolicy(t, service, id, runtime, denied, safetyErr == nil)
+	limitNodeEgress(&wanted.Spec, t.nodeAddresses)
 	if err := beforeStep(ctx, t); err != nil {
 		return err
 	}

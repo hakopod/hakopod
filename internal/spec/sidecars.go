@@ -41,7 +41,7 @@ type SidecarMount struct {
 }
 
 // Names the platform already uses for helper containers in a service pod.
-var reservedSidecarNames = map[string]bool{"app": true, "install-readiness-probe": true, "install-guard": true, "docker": true, "prepare": true}
+var reservedSidecarNames = map[string]bool{"app": true, "install-readiness-probe": true, "install-guard": true, "wait-for-isolation": true, "docker": true, "prepare": true}
 
 func SidecarSecretKey(sidecar, variable string) string {
 	return "__sidecar_" + sidecar + "__" + variable
