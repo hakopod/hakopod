@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,6 +75,10 @@ type Server struct {
 	siteCheckTesting                 map[string]bool // identities with a running test, under mu
 	jobCalls, unknownCalls           *visitorLimit
 	statusPageVisits                 *visitorLimit
+	apiCalls, signIns                *visitorLimit
+	migrationCalls                   *visitorLimit
+	webhooks                         webhookLimits
+	creatorSecret                    [32]byte
 	statusPages                      statusPageCache
 	statusPageReads                  singleflight.Group
 	// CheckPrivateCIDRs are the private networks site checks may reach on a
@@ -111,7 +116,6 @@ type Server struct {
 	siteCheckTest           siteCheckOverrides
 	dnsClient               func(dnsprovider.Provider, dnsprovider.Credentials) (dnsprovider.Client, error)
 	mu                      sync.Mutex
-	buckets                 map[string]bucket
 	hostnameCreates         map[string]hostnameWindow
 	concurrent              chan struct{}
 	streams                 chan struct{}
@@ -130,7 +134,6 @@ func (s *Server) Handler() http.Handler {
 	if s.Store != nil {
 		s.Store.ManagedCloud = s.Auth.DeploymentMode == cluster.DeploymentManagedCloud
 	}
-	s.buckets = map[string]bucket{}
 	s.concurrent = make(chan struct{}, 64)
 	s.streams = make(chan struct{}, 16)
 	s.neonProxyConcurrent = make(chan struct{}, 32)
@@ -138,6 +141,9 @@ func (s *Server) Handler() http.Handler {
 	s.siteCheckTests = make(chan struct{}, siteCheckTests)
 	s.siteCheckTesting = map[string]bool{}
 	s.jobCalls, s.unknownCalls, s.statusPageVisits = newVisitorLimit(4096, 60, 3), newVisitorLimit(4096, 60, 3), newVisitorLimit(4096, 60, 3)
+	s.apiCalls, s.signIns, s.migrationCalls = newVisitorLimit(4096, 60, 3), newVisitorLimit(4096, 60, 3), newVisitorLimit(4096, 60, 3)
+	s.webhooks.reset()
+	_, _ = rand.Read(s.creatorSecret[:]) // never fails, see crypto/rand
 	s.databaseImports = make(chan struct{}, 2)
 	s.tlsIssuerChanges = make(chan struct{}, 2)
 	s.sessionCalls = make(chan struct{}, 2)
@@ -343,39 +349,9 @@ func decodeLimited(w http.ResponseWriter, r *http.Request, v any, limit int64) b
 	}
 	return true
 }
-func (s *Server) rate(ip string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := time.Now()
-	b, ok := s.buckets[ip]
-	if !ok {
-		if len(s.buckets) >= 1024 {
-			for k, v := range s.buckets {
-				if now.Sub(v.at) > time.Minute {
-					delete(s.buckets, k)
-				}
-			}
-			if len(s.buckets) >= 1024 {
-				return false
-			}
-		}
-		b = bucket{at: now, tokens: 59}
-		s.buckets[ip] = b
-		return true
-	}
-	b.tokens = min(60, b.tokens+now.Sub(b.at).Seconds()*3)
-	b.at = now
-	allowed := b.tokens >= 1
-	if allowed {
-		b.tokens--
-	}
-	s.buckets[ip] = b
-	return allowed
-}
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := requestIP(r)
-		if !s.rate(ip) {
+		if !s.apiCalls.allow(s.visitorKey(r)) {
 			w.Header().Set("Retry-After", "2")
 			problem(w, 429, "rate_limit", "request rate exceeded")
 			return
@@ -423,7 +399,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		if p.CredentialType == "machine" && !s.gateAgentAccess(w, r, p) {
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		ctx = store.WithCreator(r.Context(), s.creator("user:"+p.ID))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, p)))
 	})
 }
 func admin(w http.ResponseWriter, r *http.Request) bool {

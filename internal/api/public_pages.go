@@ -9,9 +9,9 @@ import (
 	"github.com/hakopod/hakopod/internal/cluster"
 )
 
-// visitorLimit is a rate limit for routes that anyone can call. Its callers
-// share nothing with sign-in and the API. When it is full, the longest idle of a
-// few entries makes room, so a crowd never locks out the next visitor.
+// visitorLimit is a rate limit with a bounded table. Every group of routes has
+// its own, so a crowd on one of them costs the others nothing. When the table is
+// full, an entry makes room, so a crowd never locks out the next visitor.
 type visitorLimit struct {
 	size          int
 	burst, perSec float64
@@ -30,11 +30,11 @@ func (l *visitorLimit) allow(key string) bool {
 	b, ok := l.buckets[key]
 	if !ok {
 		if len(l.buckets) >= l.size {
-			l.evict()
+			l.evict(now)
 		}
 		b = bucket{at: now, tokens: l.burst}
 	}
-	b.tokens = min(l.burst, b.tokens+now.Sub(b.at).Seconds()*l.perSec)
+	b.tokens = min(l.burst, l.refilled(b, now))
 	b.at = now
 	allowed := b.tokens >= 1
 	if allowed {
@@ -44,7 +44,20 @@ func (l *visitorLimit) allow(key string) bool {
 	return allowed
 }
 
-// visitorKey names who a public request counts against: the visitor behind the
+// spent reports whether the key has no request left, without using one.
+func (l *visitorLimit) spent(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[key]
+	return ok && l.refilled(b, time.Now()) < 1
+}
+
+// refilled may exceed the burst: the excess tells how long an entry is full.
+func (l *visitorLimit) refilled(b bucket, now time.Time) float64 {
+	return b.tokens + now.Sub(b.at).Seconds()*l.perSec
+}
+
+// visitorKey names who a request counts against: the visitor behind the
 // trusted proxy of the access policy, or the peer. One network usually owns a
 // whole IPv6 /64, so its addresses count together.
 func (s *Server) visitorKey(r *http.Request) string {
@@ -52,7 +65,7 @@ func (s *Server) visitorKey(r *http.Request) string {
 	if err != nil {
 		return ""
 	}
-	if s.Auth.DeploymentMode != cluster.DeploymentManagedCloud {
+	if s.Store != nil && s.Auth.DeploymentMode != cluster.DeploymentManagedCloud {
 		if policy, _, _, err := s.accessPolicy(r.Context()); err == nil {
 			if address, ok := clientAddress(r, policy); ok {
 				client = address
@@ -66,20 +79,22 @@ func (s *Server) visitorKey(r *http.Request) string {
 }
 
 // evict samples a few entries, because a full scan for every new visitor would
-// make a flood expensive.
-func (l *visitorLimit) evict() {
-	var oldest string
-	var at time.Time
+// make a flood expensive. The entry with the most requests left goes: forgetting
+// it changes the least. A visitor at the limit keeps its entry, so filling the
+// table with other addresses does not give that visitor a new burst.
+func (l *visitorLimit) evict(now time.Time) {
+	var fullest string
+	most := 0.0
 	seen := 0
 	for key, b := range l.buckets {
-		if seen == 0 || b.at.Before(at) {
-			oldest, at = key, b.at
+		if tokens := l.refilled(b, now); seen == 0 || tokens > most {
+			fullest, most = key, tokens
 		}
 		if seen++; seen == 16 {
 			break
 		}
 	}
-	delete(l.buckets, oldest)
+	delete(l.buckets, fullest)
 }
 
 const (

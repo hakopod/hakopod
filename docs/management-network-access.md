@@ -58,6 +58,10 @@ address, and caches each decision for five seconds. The API makes the same
 check itself for any request that reaches it directly. If the policy cannot be
 read, requests are refused with `503`.
 
+The address that the policy resolves is also the one that request limits count.
+If a proxy or load balancer stands in front of Hakopod, declare it as a trusted
+proxy, also when the policy is off. Otherwise all its visitors share one limit.
+
 ## Host firewall
 
 The allowlist above is enforced by Hakopod's own processes. To also close the

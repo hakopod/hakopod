@@ -1,8 +1,11 @@
 package api
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/store"
@@ -67,8 +70,7 @@ func (s *Server) authenticateToken(r *http.Request) (string, error) {
 }
 func (s *Server) authPublic(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := requestIP(r)
-		if !s.rate("auth:" + ip) {
+		if !s.signIns.allow(s.visitorKey(r)) {
 			w.Header().Set("Retry-After", "5")
 			problem(w, 429, "rate_limit", "too many authentication attempts")
 			return
@@ -83,8 +85,16 @@ func (s *Server) authPublic(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
-		next(w, r)
+		next(w, r.WithContext(store.WithCreator(r.Context(), s.creator("address:"+s.visitorKey(r)))))
 	}
+}
+
+// creator names a sender without revealing its address. The key is random for
+// each start of the server, because the names only matter for a short time.
+func (s *Server) creator(name string) string {
+	mac := hmac.New(sha256.New, s.creatorSecret[:])
+	mac.Write([]byte(name))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
 }
 func authFailure(w http.ResponseWriter, err error) {
 	switch {

@@ -89,11 +89,12 @@ func accessPeer(r *http.Request) (peer netip.Addr, header func(string) string, v
 	if !peer.IsLoopback() {
 		return peer, r.Header.Get, false, true
 	}
-	named := r.Header.Get(access.PeerIPHeader)
-	if named == "" {
+	// A header without a value means that the dashboard could not name its
+	// visitor. That visitor is unknown, not a local process.
+	if len(r.Header.Values(access.PeerIPHeader)) == 0 {
 		return peer, func(string) string { return "" }, false, true
 	}
-	peer, err = netip.ParseAddr(named)
+	peer, err = netip.ParseAddr(r.Header.Get(access.PeerIPHeader))
 	if err != nil {
 		return netip.Addr{}, nil, true, false
 	}
@@ -317,8 +318,8 @@ func (s *Server) confirmInstallationAccess(w http.ResponseWriter, r *http.Reques
 	write(w, 200, accessPolicyView{AccessPolicyRecord: record, ClientIP: client.String(), Licensed: true})
 }
 
-// requestIP keys rate limits by the dashboard's real peer rather than by
-// loopback, so one noisy client no longer shares a bucket with everyone.
+// requestIP is the peer of the request. For a request of the dashboard it is the
+// dashboard's own peer, not loopback. Rate limits use visitorKey.
 func requestIP(r *http.Request) string {
 	if peer, _, _, ok := accessPeer(r); ok {
 		return peer.String()

@@ -527,14 +527,10 @@ func (s *Store) NewChallenge(ctx context.Context, kind string, data any, ttl tim
 	if _, err = tx.Exec(ctx, "DELETE FROM auth_challenges WHERE expires_at<now()"); err != nil {
 		return "", err
 	}
-	var count int
-	if err = tx.QueryRow(ctx, "SELECT count(*) FROM auth_challenges").Scan(&count); err != nil {
+	if err = makeRoom(ctx, tx, "auth_challenges", "true", 1000); err != nil {
 		return "", err
 	}
-	if count >= 1000 {
-		return "", ErrBusy
-	}
-	if _, err = tx.Exec(ctx, "INSERT INTO auth_challenges(id,kind,digest,data,expires_at) VALUES($1,$2,$3,$4,$5)", id, kind, sum[:], JSON(data), time.Now().Add(ttl)); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO auth_challenges(id,kind,digest,data,expires_at,creator) VALUES($1,$2,$3,$4,$5,$6)", id, kind, sum[:], JSON(data), time.Now().Add(ttl), creatorOf(ctx)); err != nil {
 		return "", err
 	}
 	return id + "." + secret, tx.Commit(ctx)

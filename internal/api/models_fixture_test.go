@@ -220,9 +220,7 @@ func (f *modelsFixture) callAs(key, method, path, idem string, body any, want in
 		r.Header.Set("Idempotency-Key", idem)
 	}
 	w := httptest.NewRecorder()
-	f.s.mu.Lock()
-	f.s.buckets = map[string]bucket{} // these tests are not about the rate limit
-	f.s.mu.Unlock()
+	f.s.apiCalls = newVisitorLimit(4096, 60, 3) // these tests are not about the rate limit
 	f.h.ServeHTTP(w, r)
 	if w.Code != want {
 		f.Fatalf("%s %s = %d %s, want %d", method, path, w.Code, w.Body.String(), want)
