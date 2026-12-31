@@ -690,7 +690,8 @@ test('the token field stays closed until it is needed and never shows a value', 
   assert.equal(/<details[^>]* open/.test(token(false)), false)
   assert.match(token(true), /<details[^>]* open/)
   assert.match(token(true), /<input[^>]*type="password"[^>]*value=""/)
-  assert.match(token(false), /\(optional\)/)
+  assert.match(token(false), /optional/)
+  assert.equal(/optional/.test(token(true)), false)
 })
 
 test('Hugging Face names become safe model names, links and context choices', () => {
