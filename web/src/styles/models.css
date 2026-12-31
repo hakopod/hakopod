@@ -121,8 +121,8 @@ html[data-edition] .model-catalog-card h2 {
 }
 
 @media (max-width: 639px) {
-  /* The shared row leaves 44px for an icon; Disconnect is a text button. */
-  .model-connection-rows .resource-row {
+  /* The shared row leaves 44px for an icon; these actions are text buttons. */
+  :is(.model-connection-rows, .model-conversion-rows) .resource-row {
     grid-template-columns: minmax(0, 1fr) max-content;
   }
 }

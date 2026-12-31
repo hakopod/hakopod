@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { APIError, message, timestamp } from '../lib/api'
 import { client, unwrap } from '../lib/client'
@@ -46,6 +46,7 @@ export function HuggingFacePage({
     model: search.model || '',
     revision: search.revision || '',
   })
+  const field = useRef<HTMLInputElement>(null)
   const allowed = (projects.data?.items || []).filter(
     (item) => item.name !== gatewayProject && canManageModels(identity, item.name),
   )
@@ -120,6 +121,7 @@ export function HuggingFacePage({
             <label>
               Hugging Face model
               <Input
+                ref={field}
                 required
                 value={draft.model}
                 maxLength={600}
@@ -219,7 +221,8 @@ export function HuggingFacePage({
                 revision: '',
               })
               find(next)
-              window.scrollTo({ top: 0 })
+              // The pressed button is about to disappear.
+              field.current?.focus()
             }}
           />
         )}
@@ -299,10 +302,10 @@ export function HubResult({
         </FormSection>
       )}
       {!entry && model.conversions.length > 0 && (
-        <FormSection title="Conversions by other publishers">
+        <FormSection title="GGUF conversions">
           <p className="field-help m-0">
-            These publishers converted the model to GGUF. Choose one that you trust; Hakopod does
-            not check them.
+            Hugging Face lists these conversions of the model. Check who published one before you
+            choose it; Hakopod does not check them.
           </p>
           <ResourceRows label="Conversions" className="model-conversion-rows">
             {model.conversions.map((item) => (
@@ -380,14 +383,19 @@ export function HuggingFaceToken({
   }
   return (
     <details
-      className="config-details"
+      className="config-details bg-card"
       open={opened ?? needed}
       onToggle={(event) => {
         const next = event.currentTarget.open
         if (next !== (opened ?? needed)) setOpened(next)
       }}
     >
-      <summary>Access token for private or gated models {saved ? '(saved)' : '(optional)'}</summary>
+      <summary>
+        Access token for private or gated models
+        {(saved || !needed) && (
+          <span className="text-muted-foreground"> · {saved ? 'saved' : 'optional'}</span>
+        )}
+      </summary>
       <form
         className="grid min-w-0 gap-3 pt-3"
         onSubmit={(event) => {
