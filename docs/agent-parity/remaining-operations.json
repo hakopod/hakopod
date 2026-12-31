@@ -1669,6 +1669,25 @@
     "reason": "An installation administrator manages agent policies and approvals from a browser session."
   },
   {
+    "operation": "saveHuggingFaceToken",
+    "method": "PUT",
+    "path": "/models/hugging-face/token",
+    "policy": {
+      "boundary": "project",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [
+        "deployments:write"
+      ],
+      "prerequisite": "A person saves the token in the dashboard or with hakopod model token set. An agent never receives it.",
+      "review": "canonical",
+      "sensitive_fields": [
+        "body"
+      ]
+    },
+    "reason": "A person saves the token in the dashboard or with hakopod model token set. An agent never receives it."
+  },
+  {
     "operation": "setPlatformMigrationVariables",
     "method": "PUT",
     "path": "/migrations/{id}/variables",

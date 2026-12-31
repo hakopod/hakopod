@@ -1,6 +1,6 @@
 {
-  "contract_sha256": "bd3e8cbc4acc7d6a3417289d2bbecb3e6958fc1a9b0e4e7a8e39891bdb4283b7",
-  "contract_operation_count": 459,
+  "contract_sha256": "f3ec3bd9d3e23b414231065a7e5a99f3e56f24ee044da0a7e30d9b2d33e16cc1",
+  "contract_operation_count": 463,
   "literal_dashboard_call_count": 496,
   "dashboard_contract_gaps": [],
   "limitations": [
@@ -2481,6 +2481,28 @@
       ]
     },
     {
+      "operation": "deleteHuggingFaceToken",
+      "method": "DELETE",
+      "path": "/models/hugging-face/token",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "write",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "deleteManagedDatabase",
       "method": "DELETE",
       "path": "/databases/{id}",
@@ -4578,6 +4600,50 @@
         "prerequisite": "",
         "review": "canonical",
         "scope_requirement": "installation_owner",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getHuggingFaceModel",
+      "method": "GET",
+      "path": "/models/hugging-face",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "getHuggingFaceToken",
+      "method": "GET",
+      "path": "/models/hugging-face/token",
+      "dashboard_calls": [],
+      "current_interface": "generic scoped invocation",
+      "policy": {
+        "boundary": "project",
+        "category": "read",
+        "exposure": "generic",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "",
+        "review": "none",
         "sensitive_fields": []
       },
       "request_media": [],
@@ -10548,6 +10614,32 @@
         "prerequisite": "An installation administrator manages agent policies and approvals from a browser session.",
         "review": "canonical",
         "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "saveHuggingFaceToken",
+      "method": "PUT",
+      "path": "/models/hugging-face/token",
+      "dashboard_calls": [],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "project",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [
+          "deployments:write"
+        ],
+        "prerequisite": "A person saves the token in the dashboard or with hakopod model token set. An agent never receives it.",
+        "review": "canonical",
+        "sensitive_fields": [
+          "body"
+        ]
       },
       "request_media": [
         "application/json"

@@ -1,6 +1,6 @@
 # Interface coverage inventory
 
-Contract operations: 459. Literal dashboard calls: 496.
+Contract operations: 463. Literal dashboard calls: 496.
 
 This is source coverage. It is not runtime verification. Dynamic and alternate transports require manual review.
 
@@ -98,6 +98,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | deleteEmptyProject | DELETE /projects/{id} | separate installation invocation | web/src/components/delete-resource.tsx:75 |
 | deleteExternalDatabase | DELETE /external-databases/{id} | generic scoped invocation | web/src/routes/databases.external.$externalDatabaseId.tsx:164 |
 | deleteGitConnection | DELETE /git/connections/{id} | generic scoped invocation | web/src/components/git-connections.tsx:802 |
+| deleteHuggingFaceToken | DELETE /models/hugging-face/token | generic scoped invocation | No literal typed call |
 | deleteManagedDatabase | DELETE /databases/{id} | generic scoped invocation | web/src/components/database-workspace.tsx:495 |
 | deleteModel | DELETE /models/{id} | generic scoped invocation | web/src/components/model-delete.tsx:59 |
 | deleteModelKey | DELETE /models/{id}/keys/{key_id} | generic scoped invocation | web/src/components/model-keys.tsx:305 |
@@ -180,6 +181,8 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getGitConnection | GET /git/connections/{id} | generic scoped invocation | web/src/components/git-connections.tsx:154 |
 | getGitProviderSetup | GET /git/setup | generic scoped invocation | web/src/lib/git-connections.ts:72 |
 | getHostAccess | GET /host-access | separate installation invocation | web/src/routes/settings.host-access.tsx:28<br>web/src/routes/infrastructure.nodes.$node.terminal.tsx:14 |
+| getHuggingFaceModel | GET /models/hugging-face | generic scoped invocation | No literal typed call |
+| getHuggingFaceToken | GET /models/hugging-face/token | generic scoped invocation | No literal typed call |
 | getIdempotentDeployment | GET /idempotency/{key} | dedicated workflow | No literal typed call |
 | getIdentity | GET /me | separate installation invocation | web/src/components/shell.tsx:69 |
 | getInstallationAccess | GET /installation/access | separate installation invocation | web/src/lib/access-policy.ts:20 |
@@ -409,6 +412,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | rotateSiteCheckURL | POST /site-checks/{id}/check-in-url | generic scoped invocation | web/src/components/site-check-detail.tsx:324 |
 | runSourceBuild | POST /builds/{id}/run | generic scoped invocation | web/src/routes/builds.$buildId.tsx:642 |
 | saveAgentPolicyDraft | PUT /agent-policies/{id}/draft | human or protocol prerequisite | web/src/lib/agent-policies.ts:92 |
+| saveHuggingFaceToken | PUT /models/hugging-face/token | human or protocol prerequisite | No literal typed call |
 | scaleService | POST /applications/{id}/services/{service}/scale | generic scoped invocation | No literal typed call |
 | setAppearance | PATCH /settings/appearance | separate installation invocation | No literal typed call |
 | setPlatformMigrationVariables | PUT /migrations/{id}/variables | human or protocol prerequisite | web/src/routes/applications.migrate.tsx:469 |

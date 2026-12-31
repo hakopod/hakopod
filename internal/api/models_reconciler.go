@@ -245,7 +245,7 @@ func waitModel(m models.Model, message string, next time.Duration) store.ModelRe
 // failModel stops until the user retries.
 func failModel(m models.Model, code models.ErrorCode, detail string) store.ModelResult {
 	result := keepModel(m)
-	message, next := models.Explain(code)
+	message, next := models.ExplainFor(m.Selection, code)
 	if detail = strings.TrimSpace(detail); detail != "" {
 		message += " " + detail
 	}
@@ -266,7 +266,7 @@ func retryLater(m models.Model, code models.ErrorCode, limit int, detail string)
 		result.Attempts = attempts
 		return result
 	}
-	message, next := models.Explain(code)
+	message, next := models.ExplainFor(m.Selection, code)
 	delay := modelBackoff(attempts)
 	result := keepModel(m)
 	result.ErrorCode, result.NextStep, result.Attempts, result.Next = code, next, attempts, delay
@@ -489,10 +489,22 @@ func (r *modelReconciler) download(ctx context.Context, claim store.ModelClaim, 
 	m := claim.Model
 	m.WeightsCached = false
 	check, cancel := context.WithTimeout(ctx, modelStepTimeout)
-	found, err := r.engine.CheckUpstream(check, m.Selection)
+	pull := func(ctx context.Context, progress func(models.Progress)) error {
+		return r.engine.Pull(ctx, r.dial(m), m.Selection, progress)
+	}
+	var found string
+	var err error
+	if m.Selection.HuggingFace == nil {
+		found, err = r.engine.CheckUpstream(check, m.Selection)
+	} else {
+		pull, err = r.fromHuggingFace(check, m)
+	}
 	cancel()
 	if errors.Is(err, models.ErrUpstreamDigest) {
 		return upstreamChanged(m, found, err), nil
+	}
+	if errors.Is(err, models.ErrAccess) {
+		return failModel(m, models.ErrAccessDenied, sentence(err)), nil
 	}
 	if err != nil {
 		return downloadFailed(m, err), nil
@@ -519,7 +531,7 @@ func (r *modelReconciler) download(ctx context.Context, claim store.ModelClaim, 
 	progress := m.Progress
 	current := func() models.Progress { mu.Lock(); defer mu.Unlock(); return progress }
 	err = r.hold(ctx, claim, current, disk, func(ctx context.Context) error {
-		return r.engine.Pull(ctx, r.dial(m), m.Selection, func(p models.Progress) { mu.Lock(); progress = p; mu.Unlock() })
+		return pull(ctx, func(p models.Progress) { mu.Lock(); progress = p; mu.Unlock() })
 	})
 	m.Progress = current()
 	switch {
@@ -533,8 +545,33 @@ func (r *modelReconciler) download(ctx context.Context, claim store.ModelClaim, 
 		return failModel(m, models.ErrDiskLow, ""), nil
 	case errors.Is(err, models.ErrUpstreamDigest):
 		return upstreamChanged(m, "", err), nil
+	case errors.Is(err, models.ErrAccess):
+		return failModel(m, models.ErrAccessDenied, sentence(err)), nil
+	case errors.Is(err, models.ErrLoad):
+		// The files are complete; the engine refused to import them.
+		return retryLater(m, models.ErrLoadFailed, modelLoadAttempts, sentence(err)), nil
 	}
 	return downloadFailed(m, err), nil
+}
+
+// fromHuggingFace checks that the approved files are still published and
+// returns their download. The token is read again for each attempt, so a
+// replaced one is used at once.
+func (r *modelReconciler) fromHuggingFace(ctx context.Context, m models.Model) (func(context.Context, func(models.Progress)) error, error) {
+	token, err := r.s.Store.HuggingFaceToken(ctx, m.Project, m.Environment)
+	if err != nil {
+		return nil, err
+	}
+	hub := r.s.modelHub()
+	source, err := hub.CheckUpstream(ctx, m.Selection, token)
+	if err != nil {
+		return nil, err
+	}
+	selection := m.Selection
+	selection.HuggingFace = &source // the same bytes, perhaps at a newer commit
+	return func(ctx context.Context, progress func(models.Progress)) error {
+		return hub.Download(ctx, r.rt.ModelExec(m.ApplicationID, models.EngineService), r.dial(m), selection, token, progress)
+	}, nil
 }
 
 func downloadFailed(m models.Model, err error) store.ModelResult {
@@ -543,12 +580,11 @@ func downloadFailed(m models.Model, err error) store.ModelResult {
 
 func upstreamChanged(m models.Model, found string, err error) store.ModelResult {
 	detail := sentence(err)
-	if found != "" {
-		detail = "Approved digest " + m.Selection.Digest + "; the registry now has " + found + "."
-	}
 	var change *models.UpstreamChange
 	if found == "" && errors.As(err, &change) {
 		found = change.Found
+	} else if found != "" {
+		detail = "Approved digest " + m.Selection.Digest + "; the registry now has " + found + "."
 	}
 	result := failModel(m, models.ErrUpstreamChanged, detail)
 	result.UpstreamDigest = found
@@ -562,7 +598,7 @@ func diskLow(m models.Model, node string, free int64) store.ModelResult {
 func sentence(err error) string {
 	text := strings.TrimSpace(err.Error())
 	// The error code's own message already says this much.
-	for _, known := range []error{models.ErrDownload, models.ErrLoad} {
+	for _, known := range []error{models.ErrDownload, models.ErrLoad, models.ErrAccess} {
 		text = strings.TrimPrefix(text, known.Error()+": ")
 	}
 	if text == "" {

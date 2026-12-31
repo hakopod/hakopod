@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -74,6 +75,9 @@ func (f *modelFake) ModelNodes(_ context.Context, exclude string, reserved []mod
 }
 func (f *modelFake) ModelDial(string, string, int) models.Dial {
 	return func(context.Context) (net.Conn, error) { return nil, errors.New("not dialled in tests") }
+}
+func (f *modelFake) ModelExec(string, string) models.Exec {
+	return func(context.Context, []string, io.Reader, io.Writer) error { return errors.New("not run in tests") }
 }
 func (f *modelFake) ModelPod(_ context.Context, app, service string) (cluster.ModelPod, error) {
 	f.mu.Lock()
