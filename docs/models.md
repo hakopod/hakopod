@@ -129,7 +129,7 @@ not, the model ends in an error instead of quietly running on the CPU.
 | Fit | Meaning | Can you deploy? |
 | --- | --- | --- |
 | `fits` | Memory, disk and, with a GPU, its memory are known and sufficient | Yes |
-| `does_not_fit` | Something is known to be short. The plan says what, by how much, and what would fit instead | No |
+| `does_not_fit` | Something is known to be short. The plan tells an administrator what, by how much, and what would fit instead | No |
 | `unknown` | Hakopod could not find something out, such as memory use, GPU memory or free disk space | Only after you accept the risk |
 
 The check runs again when you deploy. If the server changed in the meantime, you
@@ -358,6 +358,12 @@ All keys and models share one gateway configuration of limited size. Access keys
 may use half of it, so there is always room to connect applications. When it is
 full, Hakopod refuses new keys, connections and models and says what to delete.
 Deleting always works.
+
+One project cannot take all of it. A project may always use a quarter, and more
+while at least a quarter of the whole is free. After that the space is kept for
+projects below their share. This holds for the whole configuration and for the
+half that access keys may use. A project that already uses more keeps all its
+models, connections and keys; only additions are refused until it is smaller.
 
 If the gateway cannot be updated, `hakopod model gateway show` and the dashboard
 give the cause. Hakopod stops after five failed attempts with the same settings.

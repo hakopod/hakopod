@@ -10332,6 +10332,8 @@ export interface components {
                 accelerator?: "cpu" | "gpu";
                 message: string;
             };
+            /** @description True for people who are not installation administrators. The available values are then -1 and the reasons do not name other servers. */
+            capacity_hidden?: boolean;
         };
         ModelCatalogQuant: {
             name: string;

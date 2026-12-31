@@ -283,23 +283,11 @@ func (s *Server) modelCatalog(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]any{"version": catalog.Version, "items": items, "gateway_status": gateway.Status, "inventory_available": available})
 }
 
-// summarizedFit keeps server names and free capacity from people who cannot
-// read the installation's nodes. -1 means the value is not shown.
+// summarizedFit is a catalog result for people who cannot read the
+// installation's servers. It also leaves out which server that would be.
 func summarizedFit(f models.FitResult) models.FitResult {
-	f.Node, f.GPUProduct = "", ""
-	f.AvailableMemory, f.AvailableVRAM, f.AvailableDisk = -1, -1, -1
-	f.Reasons, f.Warnings = []string{}, []string{}
-	switch f.Verdict {
-	case models.DoesNotFit:
-		f.Reasons = append(f.Reasons, "No server has enough free capacity for this model. Review a plan to see what is short.")
-	case models.UnknownFit:
-		f.Reasons = append(f.Reasons, "Hakopod cannot confirm that this model fits. Review a plan to see what is unknown.")
-	}
-	if f.Suggestion != nil {
-		suggestion := *f.Suggestion
-		suggestion.Message = "Another model or setting would fit."
-		f.Suggestion = &suggestion
-	}
+	f = f.WithoutCapacity()
+	f.Node, f.GPUProduct, f.Warnings = "", "", []string{}
 	return f
 }
 
@@ -626,7 +614,15 @@ func (s *Server) modelEffects(ctx context.Context, plan modelPlan, current *mode
 	return effects
 }
 
-func (p modelPlan) body() map[string]any {
+// fitFor leaves out what the principal cannot read about the installation.
+func (p modelPlan) fitFor(principal store.Principal) models.FitResult {
+	if principal.IsAdmin() {
+		return p.fit
+	}
+	return p.fit.WithoutCapacity()
+}
+
+func (p modelPlan) body(principal store.Principal) map[string]any {
 	var previous *spec.Application
 	id, failed := "", false
 	if p.previous != nil {
@@ -641,7 +637,7 @@ func (p modelPlan) body() map[string]any {
 		"application_id": id, "expected_revision": p.expected(), "spec": p.spec, "changes": spec.Diff(previous, p.spec), "warnings": warnings,
 		"resource_profiles": spec.Profiles, "provenance": map[string]store.SourceBuild{}, "last_release_failed": failed,
 		"required_secrets": []string{}, "missing_secrets": []string{},
-		"request": p.request, "selection": p.selection, "fit": p.fit, "effects": p.effects, "plan_digest": p.digest,
+		"request": p.request, "selection": p.selection, "fit": p.fitFor(principal), "effects": p.effects, "plan_digest": p.digest,
 	}
 }
 
@@ -655,7 +651,7 @@ func (s *Server) planModel(w http.ResponseWriter, r *http.Request) {
 		modelFailure(w, err)
 		return
 	}
-	write(w, 200, plan.body())
+	write(w, 200, plan.body(who(r)))
 }
 
 // modelRequestOf repeats the request that would produce a saved model, with
@@ -686,7 +682,7 @@ func (s *Server) planModelChange(w http.ResponseWriter, r *http.Request) {
 		modelFailure(w, err)
 		return
 	}
-	write(w, 200, plan.body())
+	write(w, 200, plan.body(who(r)))
 }
 
 func modelDoesNotFit(fit models.FitResult) error {
@@ -703,7 +699,7 @@ func (p modelPlan) refuse(principal store.Principal, digest string, acknowledged
 		return modelProblem{403, "administrator_required", firstModelAdministrator + " Ask an administrator to deploy it."}
 	}
 	if p.fit.Verdict == models.DoesNotFit {
-		return modelDoesNotFit(p.fit)
+		return modelDoesNotFit(p.fitFor(principal))
 	}
 	if digest != p.digest {
 		return modelProblem{409, "plan_changed", "The plan changed after you reviewed it. Review the new plan, then deploy again."}
@@ -861,7 +857,7 @@ func (s *Server) retryModel(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	retry, err := s.checkModelRetry(r.Context(), m, in.AcceptDigest)
+	retry, err := s.checkModelRetry(r.Context(), who(r), m, in.AcceptDigest)
 	if err != nil {
 		modelFailure(w, err)
 		return
@@ -878,7 +874,7 @@ func (s *Server) retryModel(w http.ResponseWriter, r *http.Request) {
 // try, because the server may have less room than when it was deployed. An
 // approved digest is another download, so its size is read first. A fit that
 // cannot be confirmed was acknowledged at deployment and may continue.
-func (s *Server) checkModelRetry(ctx context.Context, m models.Model, digest string) (store.ModelRetry, error) {
+func (s *Server) checkModelRetry(ctx context.Context, principal store.Principal, m models.Model, digest string) (store.ModelRetry, error) {
 	retry := store.ModelRetry{AcceptDigest: digest}
 	if m.Desired != "running" || m.Status == models.StatusReady && digest == "" {
 		return retry, nil
@@ -913,7 +909,7 @@ func (s *Server) checkModelRetry(ctx context.Context, m models.Model, digest str
 		return retry, modelProblem{400, "invalid_model", err.Error()}
 	}
 	if fit.Verdict == models.DoesNotFit {
-		return retry, modelDoesNotFit(fit)
+		return retry, modelDoesNotFit(modelPlan{fit: fit}.fitFor(principal))
 	}
 	retry.DownloadBytes, retry.MemoryMiB, retry.Reserved = selection.DownloadBytes, selection.MemoryMiB, reserved
 	return retry, nil

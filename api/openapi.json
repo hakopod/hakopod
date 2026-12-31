@@ -44294,6 +44294,10 @@
               "message"
             ],
             "additionalProperties": false
+          },
+          "capacity_hidden": {
+            "type": "boolean",
+            "description": "True for people who are not installation administrators. The available values are then -1 and the reasons do not name other servers."
           }
         },
         "required": [
