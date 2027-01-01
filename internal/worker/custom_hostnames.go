@@ -32,23 +32,42 @@ type customHostnameRuntime interface {
 	CustomHostnameCertificates(context.Context, cluster.Target, string) (map[string]cluster.CustomHostnameCertificate, bool, error)
 }
 
-// verifyHostnameDNS accepts a hostname whose CNAME chain ends at a name that is
+// hasCNAME reports whether host's CNAME chain leads to one of names. net.Resolver
+// sends several queries and answers with the first name of the chain or with its
+// end, whichever response comes first, so the chain is followed from each answer.
+// An answer can skip a name that is a CNAME itself; a later check then finds it.
+func hasCNAME(ctx context.Context, r hostnameResolver, host string, names ...string) bool {
+	for range 8 {
+		next, err := r.LookupCNAME(ctx, host)
+		next = strings.TrimSuffix(next, ".")
+		if err != nil || strings.EqualFold(next, host) {
+			return false // The end of the chain.
+		}
+		if slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(next, name) }) {
+			return true
+		}
+		host = next
+	}
+	return false
+}
+
+// verifyHostnameDNS accepts a hostname whose CNAME chain leads to a name that is
 // known to belong to this service: its generated hostname, or its custom target
 // when targetOwned says that target is a verified domain of the application.
-// The deployer writes the target, so a chain that ends at any other target, or
+// Where the chain goes after that name does not matter: whoever owns the
+// hostname, or a name they pointed it at, chose a name of this application.
+// The deployer writes the target, so a chain that leads to any other target, or
 // a hostname that is itself the target, proves nothing about who the domain's
 // owner chose. Neither does an address (an apex ALIAS or flattened CNAME),
 // because every service on the installation shares it. Those need the
 // per-hostname token in a TXT record; without it, any application could claim
 // a domain aimed at another.
 func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, generated, token string, targetOwned bool) (bool, string) {
-	targetOwned = targetOwned || strings.EqualFold(target, generated)
-	// The resolver reports only the end of a CNAME chain, and the name itself
-	// when it has no CNAME.
-	end, err := r.LookupCNAME(ctx, host)
-	end = strings.TrimSuffix(end, ".")
-	named := err == nil && !strings.EqualFold(end, host)
-	if named && (strings.EqualFold(end, generated) || targetOwned && strings.EqualFold(end, target)) {
+	own := []string{generated}
+	if targetOwned {
+		own = append(own, target)
+	}
+	if hasCNAME(ctx, r, host, own...) {
 		return true, ""
 	}
 	name := store.HostnameChallengeName(host)
@@ -59,10 +78,8 @@ func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, ge
 	addresses, err := r.LookupHost(ctx, host)
 	if err != nil || len(addresses) == 0 {
 		reason := fmt.Sprintf("%s does not resolve yet. Add a CNAME record pointing at %s.", host, target)
-		if !targetOwned {
-			if end, err := r.LookupCNAME(ctx, target); err != nil || !strings.EqualFold(strings.TrimSuffix(end, "."), generated) {
-				reason += " " + txt
-			}
+		if !targetOwned && !strings.EqualFold(target, generated) && !hasCNAME(ctx, r, target, generated) {
+			reason += " " + txt
 		}
 		return false, reason
 	}
@@ -87,11 +104,11 @@ func verifyHostnameDNS(ctx context.Context, r hostnameResolver, host, target, ge
 		found = "does not hold this hostname's verification value"
 	}
 	why := fmt.Sprintf("%s reaches %s by address but not through a CNAME to %s", host, target, generated)
-	if named && strings.EqualFold(end, target) {
+	if hasCNAME(ctx, r, host, target) {
 		why = fmt.Sprintf("the CNAME target %s is not a verified domain of this application", target)
 	}
 	reason := fmt.Sprintf("%s The record is needed because %s, and it %s.", txt, why, found)
-	// Where the installation's own domain is a CNAME, no chain can end here.
+	// Where the installation's own domain is a CNAME, a check can miss it.
 	if end, err := r.LookupCNAME(ctx, generated); err == nil && strings.EqualFold(strings.TrimSuffix(end, "."), generated) {
 		reason += fmt.Sprintf(" A CNAME record pointing at %s works without it.", generated)
 	}
