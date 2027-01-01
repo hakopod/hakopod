@@ -2,13 +2,16 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/hakopod/hakopod/internal/spec"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -195,6 +198,72 @@ func TestCustomHostnameAddRemoveAndCleanup(t *testing.T) {
 	}
 	if certs, _ := c.dynamic.Resource(certificateResource).Namespace(ns).List(ctx, metav1.ListOptions{}); len(certs.Items) != 0 {
 		t.Fatal("certificates outlived custom_hostnames", certs.Items)
+	}
+}
+
+func TestCustomHostnameRemovalUnderARefusedPatch(t *testing.T) {
+	ctx := context.Background()
+	for _, limit := range []int{50, 1000} { // One shard for all, and one for each.
+		c, target := customHostnameClient(t)
+		ns := Namespace(target.ApplicationID)
+		patch := func(text string) {
+			svc := target.Spec.Services["web"]
+			svc.CustomHostnames = &spec.CustomHostnames{Enabled: true, Max: limit}
+			svc.Kubernetes = &spec.KubernetesPatches{Ingress: text}
+			target.Spec.Services["web"] = svc
+		}
+		state := func() (hosts, tls, certificates []string) {
+			list, err := c.kube.NetworkingV1().Ingresses(ns).List(ctx, metav1.ListOptions{LabelSelector: customHostnameLabel})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, shard := range list.Items {
+				if shard.Annotations["haproxy.org/load-balance"] != "leastconn" {
+					t.Fatal("a shard lost its annotations", shard.Annotations)
+				}
+				for _, rule := range shard.Spec.Rules {
+					hosts = append(hosts, rule.Host)
+				}
+				for _, entry := range shard.Spec.TLS {
+					tls = append(tls, entry.Hosts...)
+				}
+			}
+			items, err := c.ownedCertificates(ctx, target, "web")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range items {
+				names, _, _ := unstructured.NestedStringSlice(item.Object, "spec", "dnsNames")
+				certificates = append(certificates, names...)
+			}
+			for _, list := range [][]string{hosts, tls, certificates} {
+				slices.Sort(list)
+			}
+			return hosts, tls, certificates
+		}
+		patch("metadata: {annotations: {haproxy.org/load-balance: leastconn}}")
+		if err := c.ReconcileCustomHostnames(ctx, target, "web", []string{"a.customer.com", "b.customer.com", "c.customer.com"}); err != nil {
+			t.Fatal(err)
+		}
+		patch("metadata: {annotations: {haproxy.org/load-balance: sticky}}")
+		for _, step := range []struct{ hosts, want []string }{
+			{[]string{"a.customer.com", "c.customer.com", "new.customer.com"}, []string{"a.customer.com", "c.customer.com"}},
+			{[]string{"c.customer.com", "new.customer.com"}, []string{"c.customer.com"}},
+			{[]string{"new.customer.com"}, nil},
+		} {
+			var refused *KubernetesPatchError
+			if err := c.ReconcileCustomHostnames(ctx, target, "web", step.hosts); !errors.As(err, &refused) {
+				t.Fatal("the refused patch was not reported", err)
+			}
+			hosts, tls, certificates := state()
+			if !slices.Equal(hosts, step.want) || !slices.Equal(tls, step.want) || !slices.Equal(certificates, step.want) {
+				t.Fatalf("limit %d, %v: routes %v, TLS %v, certificates %v, want %v", limit, step.hosts, hosts, tls, certificates, step.want)
+			}
+		}
+		patch("")
+		if err := c.ReconcileCustomHostnames(ctx, target, "web", nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

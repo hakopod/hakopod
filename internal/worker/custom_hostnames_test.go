@@ -11,6 +11,7 @@ import (
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/hakopod/hakopod/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 type fakeResolver struct {
@@ -258,7 +259,7 @@ func (h *hostnameRuntime) ServiceHostname(cluster.Target, string) string {
 }
 func (h *hostnameRuntime) ReconcileCustomHostnames(_ context.Context, _ cluster.Target, _ string, hosts []string) error {
 	h.routed = hosts
-	return nil
+	return h.err
 }
 func (h *hostnameRuntime) CustomHostnameCertificates(context.Context, cluster.Target, string) (map[string]cluster.CustomHostnameCertificate, bool, error) {
 	return nil, false, nil
@@ -344,5 +345,52 @@ func TestCustomTargetMustBeVerifiedWhenItIsUsed(t *testing.T) {
 	}
 	if h := check(a, names[2]); h.Status != store.HostnamePendingDNS || h.VerifiedAt != nil {
 		t.Fatal("a retry reused an old verification", h.Status)
+	}
+}
+
+// A patch that is refused after an upgrade holds back new hostnames, but a
+// removed one must not stay in the list or routed.
+func TestRefusedPatchStillRemovesHostnames(t *testing.T) {
+	db, p := workerDatabase(t)
+	ctx := context.Background()
+	app, err := spec.Normalize(spec.Application{Name: "storefront", Services: map[string]spec.Service{"web": {Image: "python@sha256:" + strings.Repeat("a", 64), Port: 8080, Public: true, CustomHostnames: &spec.CustomHostnames{Enabled: true}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Accept(ctx, p, "demo", "development", app, 0, "refused-patch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Application(ctx, d.ApplicationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []store.CustomHostname{}
+	for name, status := range map[string]string{"gone.customer.com": store.HostnameDeleting, "new.customer.com": store.HostnameIssuing} {
+		if _, _, err := db.CreateCustomHostname(ctx, p, a, "web", name); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Pool.Exec(ctx, "UPDATE custom_hostnames SET status=$2 WHERE hostname=$1", name, status); err != nil {
+			t.Fatal(err)
+		}
+		h, err := db.CustomHostname(ctx, a.ID, "web", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, h)
+	}
+	runtime := &hostnameRuntime{err: errors.New("the cluster is unavailable")}
+	w := Worker{Store: db, Cluster: &fixtureRuntime{}}
+	w.customHostnameService(ctx, runtime, a.ID, "web", items)
+	if _, err := db.CustomHostname(ctx, a.ID, "web", "gone.customer.com"); err != nil {
+		t.Fatal("a hostname was forgotten while it may still be routed", err)
+	}
+	runtime.err = fmt.Errorf("reconcile: %w", &cluster.KubernetesPatchError{Service: "web", Object: "ingress", Reason: "refused"})
+	w.customHostnameService(ctx, runtime, a.ID, "web", items)
+	if h, err := db.CustomHostname(ctx, a.ID, "web", "gone.customer.com"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("a removed hostname stayed", h.Status, err)
+	}
+	if h, err := db.CustomHostname(ctx, a.ID, "web", "new.customer.com"); err != nil || h.Status != store.HostnameIssuing {
+		t.Fatal("a hostname that is not routed must keep waiting", h.Status, err)
 	}
 }
