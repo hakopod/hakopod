@@ -232,7 +232,7 @@ func ParseHubReference(text string) (HubReference, error) {
 
 const (
 	hubAddress       = "https://huggingface.co"
-	hubBodyLimit     = 16 << 20
+	hubBodyLimit     = 8 << 20
 	hubErrorLimit    = 64 << 10
 	hubRedirects     = 5
 	hubFileLimit     = 20000
@@ -240,7 +240,7 @@ const (
 	hubPartLimit     = 32
 	hubConversions   = 10
 	hubHeaderReaders = 4
-	hubHeaderCache   = 128
+	hubHeaderCache   = 4 << 20 // bytes of all headers in memory
 )
 
 var (
@@ -259,7 +259,8 @@ type Hub struct {
 
 	mu      sync.Mutex
 	headers map[string]*ggufHeader // by SHA-256 of the file
-	order   []string
+	order   []string               // oldest first
+	cached  int64
 }
 
 func NewHub() *Hub {
@@ -715,25 +716,35 @@ func (h *Hub) readHeaders(ctx context.Context, repository, commit string, files 
 	call, cancel := context.WithTimeout(ctx, hubHeaderTimeout)
 	defer cancel()
 	headers, errs, used := make([]*ggufHeader, len(files)), make([]error, len(files)), make([]bool, len(files))
-	var wait sync.WaitGroup
-	for i, f := range files {
-		wait.Go(func() {
-			select {
-			case h.readers <- struct{}{}:
-				defer func() { <-h.readers }()
-			case <-call.Done():
-				errs[i] = call.Err()
-				return
-			}
-			used[i], errs[i] = h.as(token, func(token string) (err error) {
-				headers[i], err = h.header(call, repository, commit, f, token)
-				return err
-			})
-			if errs[i] != nil {
-				errs[i] = unsupported(repository, f.Path, errs[i])
-				cancel()
-			}
+	read := func(i int) {
+		f, limit := files[i], int64(ggufPartLimit)
+		if i == 0 {
+			limit = ggufHeaderLimit
+		}
+		select {
+		case h.readers <- struct{}{}:
+			defer func() { <-h.readers }()
+		case <-call.Done():
+			errs[i] = call.Err()
+			return
+		}
+		used[i], errs[i] = h.as(token, func(token string) (err error) {
+			headers[i], err = h.header(call, repository, commit, f, limit, token)
+			return err
 		})
+		if errs[i] == nil && i == 0 {
+			errs[i] = headers[i].usable(len(files))
+		}
+		if errs[i] != nil {
+			errs[i] = unsupported(repository, f.Path, errs[i])
+			cancel()
+		}
+	}
+	// The first part alone shows most of what rules a model out.
+	read(0)
+	var wait sync.WaitGroup
+	for i := 1; i < len(files) && errs[0] == nil; i++ {
+		wait.Go(func() { read(i) })
 	}
 	wait.Wait()
 	if ctx.Err() != nil {
@@ -756,7 +767,7 @@ func (h *Hub) readHeaders(ctx context.Context, repository, commit string, files 
 // header returns a file's header, from memory when the same bytes were read
 // before. Access is checked each time, so what one project's token could read
 // does not become visible to another.
-func (h *Hub) header(ctx context.Context, repository, commit string, f HubFile, token string) (*ggufHeader, error) {
+func (h *Hub) header(ctx context.Context, repository, commit string, f HubFile, limit int64, token string) (*ggufHeader, error) {
 	h.mu.Lock()
 	known := h.headers[f.SHA256]
 	h.mu.Unlock()
@@ -766,12 +777,12 @@ func (h *Hub) header(ctx context.Context, repository, commit string, f HubFile, 
 		}
 		return known, nil
 	}
-	body, err := h.open(ctx, repository, commit, f, token, 0, min(ggufHeaderLimit, f.Bytes))
+	body, err := h.open(ctx, repository, commit, f, token, 0, min(limit, f.Bytes))
 	if err != nil {
 		return nil, err
 	}
 	defer body.Close()
-	found, err := readGGUF(body, f.Bytes)
+	found, err := readGGUF(body, f.Bytes, limit)
 	if err != nil {
 		if errors.Is(err, errGGUF) || ctx.Err() != nil {
 			return nil, err
@@ -781,13 +792,14 @@ func (h *Hub) header(ctx context.Context, repository, commit string, f HubFile, 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.headers[f.SHA256] == nil {
-		if len(h.order) == hubHeaderCache {
-			delete(h.headers, h.order[0])
-			h.order = h.order[1:]
+		h.headers[f.SHA256], h.order, h.cached = found, append(h.order, f.SHA256), h.cached+found.kept
+		for h.cached > hubHeaderCache {
+			oldest := h.order[0]
+			h.cached -= h.headers[oldest].kept
+			delete(h.headers, oldest)
+			h.order = slices.Delete(h.order, 0, 1)
 		}
-		h.order = append(h.order, f.SHA256)
 	}
-	h.headers[f.SHA256] = found
 	return found, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"strings"
@@ -13,7 +14,7 @@ import (
 )
 
 func ggufDescribe(data []byte, size int) (ggufModel, error) {
-	h, err := readGGUF(bytes.NewReader(data), int64(size))
+	h, err := readGGUF(bytes.NewReader(data), int64(size), ggufHeaderLimit)
 	if err != nil {
 		return ggufModel{}, err
 	}
@@ -179,6 +180,43 @@ func TestGGUFFindsACutOffFile(t *testing.T) {
 	}
 }
 
+func TestGGUFKeepsLittleInMemory(t *testing.T) {
+	many := func(count int, value any) []byte {
+		f := hubtest.Llama("m")
+		for i := range count {
+			f.Pairs = append(f.Pairs, hubtest.Pair{Key: fmt.Sprintf("x.%d", i), Value: value})
+		}
+		return f.Bytes()
+	}
+	for name, data := range map[string][]byte{
+		"short lists": many(40, make([]bool, ggufMaxLayers)), // 8 KB each in memory, 1 KB in the file
+		"texts":       many(600, strings.Repeat("\u00e9", 500)),
+		"names":       many(2500, true),
+	} {
+		if _, err := ggufDescribe(data, len(data)); !errors.Is(err, errGGUF) || !strings.Contains(err.Error(), "far more than any known model") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A large real header: a list for each of 1,024 layers and 300 other values.
+	data := hubtest.Llama("m").Set("x.list", make([]bool, ggufMaxLayers)).Bytes()
+	if _, err := ggufDescribe(data, len(data)); err != nil {
+		t.Error(err)
+	}
+	data = many(300, "a value")
+	h, err := readGGUF(bytes.NewReader(data), int64(len(data)), ggufHeaderLimit)
+	if err != nil || h.kept < 300*128 || h.kept > ggufMaxKept/2 {
+		t.Errorf("%+v, %v", h, err)
+	}
+	// Text that is nearly all spaces must not hold on to them.
+	data = hubtest.Llama("m").Set("x", strings.Repeat(" ", 1000)+"a").Bytes()
+	if h, err = readGGUF(bytes.NewReader(data), int64(len(data)), ggufHeaderLimit); err != nil || h.texts["x"] != "a" {
+		t.Errorf("%q, %v", h.texts["x"], err)
+	}
+	if _, err = readGGUF(bytes.NewReader(data), int64(len(data)), 600); !errors.Is(err, errGGUF) || !strings.Contains(err.Error(), "larger than") {
+		t.Error("the limit is not used:", err)
+	}
+}
+
 type brokenReader struct{ err error }
 
 func (r brokenReader) Read([]byte) (int, error) { return 0, r.err }
@@ -186,7 +224,7 @@ func (r brokenReader) Read([]byte) (int, error) { return 0, r.err }
 func TestGGUFKeepsConnectionErrorsApart(t *testing.T) {
 	data := hubtest.Llama("c").Bytes()
 	cause := errors.New("connection reset")
-	_, err := readGGUF(io.MultiReader(bytes.NewReader(data[:100]), brokenReader{cause}), int64(len(data)))
+	_, err := readGGUF(io.MultiReader(bytes.NewReader(data[:100]), brokenReader{cause}), int64(len(data)), ggufHeaderLimit)
 	if !errors.Is(err, cause) || errors.Is(err, errGGUF) {
 		t.Fatal(err)
 	}
