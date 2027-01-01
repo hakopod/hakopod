@@ -149,6 +149,19 @@ def save_state(value):
     temp.replace(STATE / 'status.json')
 
 
+INTERRUPTED = 'Maintenance was interrupted. Inspect the host and backups before retrying.'
+
+
+def settle_state():
+    """Close the record of an upgrade that was cut off after the switch. Needs the installation lock."""
+    for path in (STATE / 'staging').glob('stage-*'): shutil.rmtree(path, ignore_errors=True)
+    try: value = json.loads((STATE / 'status.json').read_text())
+    except (FileNotFoundError, ValueError): return
+    open_or_interrupted = value.get('status') not in ('idle', 'queued', 'succeeded', 'failed') or value.get('message') == INTERRUPTED
+    if value.get('version') == current() and open_or_interrupted:
+        save_state({**value, 'status': 'succeeded', 'message': 'Upgrade complete, after it was cut off. Configuration and database backups are retained on the server.'})
+
+
 def status():
     result = dict(release_check())
     result['current_version'] = current()
@@ -372,8 +385,12 @@ def backup(config, directory):
         if max_bytes < 1 << 30: raise ValueError('Insufficient backup space')
         bound = ['prlimit', '--fsize=' + str(max_bytes), '--']
         if config.get('database_mode', 'managed') == 'managed':
-            command(bound + ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig', '-n', 'hakopod-system',
-                     'exec', 'deployment/postgres', '--', 'pg_dump', '-U', 'hakopod', '-d', 'hakopod', '-Fc'], stdout=output, timeout=300)
+            inside = ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig', '-n', 'hakopod-system', 'exec', 'deployment/postgres', '--']
+            # A backup that was cut off goes on in the pod. Its locks would keep the new release from changing the database.
+            command([*inside, 'psql', '-X', '-q', '-U', 'hakopod', '-d', 'hakopod', '-c',
+                     "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'pg_dump' AND client_addr IS NULL AND datname = current_database()"],
+                    stdout=subprocess.DEVNULL, timeout=60)
+            command([*bound, *inside, 'pg_dump', '-U', 'hakopod', '-d', 'hakopod', '-Fc'], stdout=output, timeout=300)
         else:
             connection = host.database.parse_url(host.database.read_url_file('/etc/hakopod/database-url'), config['database_mode'])
             env = host.database.command_environment(connection)
@@ -478,6 +495,7 @@ def perform_upgrade(target, install_lock):
                 # The last point where the old release can simply start again.
                 stops.check()
                 progress('restarting', 'Starting the new API and dashboard. Keep this page open.')
+                os.sync()  # a power cut after the switch must find a complete release and backup
                 link = CURRENT.with_name('current.next')
                 if link.is_symlink(): link.unlink()  # left by a killed upgrade
                 if link.exists(): raise ValueError('Unexpected release switch file')
@@ -776,7 +794,7 @@ def serve():
         try: locks.acquire(INSTALL_LOCK).close()
         except BlockingIOError: active = True
         if not active and previous.get('status') not in ('idle', 'succeeded', 'failed'):
-            previous.update(status='failed', message='Maintenance was interrupted. Inspect the host and backups before retrying.')
+            previous.update(status='failed', message=INTERRUPTED)
             save_state(previous)
     directory = Path(SOCKET).parent
     directory.mkdir(mode=0o750, parents=True, exist_ok=True)
@@ -847,6 +865,8 @@ if __name__ == '__main__':
         stops.install()
         try:
             upgrade(args.upgrade)
+        except BlockingIOError:
+            raise SystemExit('Hakopod upgrade: Another installer, module or upgrade is running; retry when it finishes') from None
         except ValueError as error:
             unchanged = '. The installed release stays in use' if isinstance(error, stops.Interrupted) else ''
             raise SystemExit('Hakopod upgrade: ' + str(error) + unchanged) from None

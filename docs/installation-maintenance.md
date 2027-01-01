@@ -96,7 +96,7 @@ can stay stopped. Run the same command again. If it says that the release is ins
 already, the switch has happened: run `sudo sh installer.sh --update runtime`, which also
 starts the API and dashboard. Do the same after a crash during an upgrade from the
 dashboard. To return to the old release before the switch instead, run
-`sudo systemctl start hakopod-api hakopod-dashboard`.
+`sudo systemctl restart hakopod-api hakopod-dashboard hakopod-maintenance`.
 
 If failure happens before the switch, the updater attempts to restart the old
 management services. After the switch, new migrations may already have committed:

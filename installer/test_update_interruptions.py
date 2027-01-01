@@ -72,8 +72,8 @@ elif name == 'kubectl':
     elif 'node' in args: print(json.dumps({'status': {'conditions': [{'type': 'Ready', 'status': 'True'}], 'nodeInfo': {'kubeletVersion': s['running']['hakopod-k3s']}}}))
     elif 'replicasets' in args: print(json.dumps({'items': [{'metadata': {'annotations': {'deployment.kubernetes.io/revision': str(n)}, 'ownerReferences': [{'kind': 'Deployment', 'name': 'postgres'}]},
         'spec': {'template': {'spec': {'containers': [{'name': 'postgres', 'image': image}]}}}} for n, image in enumerate(s['replicasets'])]}))
-    elif 'patch' in args: save(config=json.loads(Path(args[args.index('--patch-file') + 1]).read_text())[0]['value'])
-    elif 'configmap' in args: print(json.dumps({'metadata': {'managedFields': s['fields']}, 'data': s['config']}))
+    elif 'patch' in args: save(config=next(item['value'] for item in json.loads(Path(args[args.index('--patch-file') + 1]).read_text()) if item['path'] == '/data'))
+    elif 'configmap' in args: print(json.dumps({'metadata': {'resourceVersion': '7', 'managedFields': s['fields']}, 'data': s['config']}))
     elif 'set' in args:
         image = args[-2].split('=', 1)[1]; save(postgres=image, ready=False, replicasets=[*s['replicasets'], image])
     elif 'rollout' in args:

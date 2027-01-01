@@ -278,8 +278,8 @@ a type. These values may have worked before and are refused now:
 - `request-set-header` for `Host`, `X-Real-IP` or another header Hakopod Edge reads;
 - `patterns/` files in address lists, and more than 40 addresses in
   `rate-limit-whitelist`;
-- `rate-limit-requests` without `rate-limit-period`. **Remove this one before you update
-  HAProxy or restart the server**; see below;
+- `rate-limit-requests` without `rate-limit-period`, or with one above 24 days. **Remove
+  this one before you update HAProxy or restart the server**; see below;
 - `cors-allow-credentials` and `cors-respond-to-options` with `on`, `1` or `enabled`, which
   had no effect, and both cookie annotations together, which set no cookie;
 - a `rate-limit-size` below `100k` or above `1m`, and a `scale-server-slots` above
@@ -296,7 +296,7 @@ rollback fails with the name of the annotation. New custom hostnames of that
 service wait; hostnames you remove are still taken out of the routing at once.
 Change or remove the annotation in the patch and deploy.
 
-**A rate limit without a period can stop all public traffic.** With such an annotation in
+**A rate limit without a valid period can stop all public traffic.** With such an annotation in
 the cluster, HAProxy refuses the settings of every application. A running controller keeps
 its last good settings, but a controller that starts again never becomes ready. This is also
 so in earlier releases. `installer.sh --update ingress` and the public TCP module check for it
@@ -307,8 +307,9 @@ sudo /opt/hakopod/tools/kubectl --kubeconfig=/etc/hakopod/admin-kubeconfig get i
   -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,REQUESTS:.metadata.annotations.haproxy\.org/rate-limit-requests,PERIOD:.metadata.annotations.haproxy\.org/rate-limit-period'
 ```
 
-Every row with a number under `REQUESTS` needs a time under `PERIOD`. If it says `<none>`,
-take the annotation out of the patch of the application, then remove it from the cluster:
+Every row with a number under `REQUESTS` needs a time of up to 24 days under `PERIOD`. If it
+does not have one, take the annotation out of the patch of the application, then remove it
+from the cluster:
 
 ```sh
 sudo /opt/hakopod/tools/kubectl --kubeconfig=/etc/hakopod/admin-kubeconfig \

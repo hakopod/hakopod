@@ -25,7 +25,7 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.status, self.changed_at, self.helm_at, self.notes = 'deployed', '', '', {'hakopod.io/proxy-revision': '4'}
         for target, name, value in ((modules, 'INGRESS_COPY', root / 'haproxy-settings.json'), (modules.stops, 'install', lambda: None)):
             patcher = patch.object(target, name, value); patcher.start(); self.addCleanup(patcher.stop)
-        self.claims, self.ingresses = [], []
+        self.claims, self.ingresses, self.helm_config, self.refused = [], [], {}, 0
         self.live = {'maxconn': '4096', 'frontend-config-snippet': 'traffic rules'}
         self.after_helm, self.after_notes, self.helm_fails, self.patched = None, None, False, None
         self.values = {'kubernetes-ingress': {'controller': {'service': {'type': 'ClusterIP', 'tcpPorts': []}}}}
@@ -37,9 +37,10 @@ class PublicTCPModuleTest(unittest.TestCase):
         if 'configmaps' in args: return {'items': [{'metadata': {'name': 'hakopod-tcp-port-' + str(p)}} for p in self.claims]}
         if 'ingresses' in args: return {'items': [{'metadata': {'name': 'web', 'namespace': 'shop', 'annotations': item}} for item in self.ingresses]}
         if 'deployment' in args: return {'spec': {'replicas': 2}}
-        return {'data': self.live, 'metadata': {'annotations': {**self.notes, 'meta.helm.sh/release-name': 'x'}, 'managedFields': [{'manager': 'helm', 'time': self.helm_at}, {'manager': 'hakopod', 'time': self.changed_at}]}}
+        return {'data': self.live, 'metadata': {'resourceVersion': '7', 'annotations': {**self.notes, 'meta.helm.sh/release-name': 'x'}, 'managedFields': [{'manager': 'helm', 'time': self.helm_at}, {'manager': 'hakopod', 'time': self.changed_at}]}}
 
     def output(self, command, **_):
+        if '--all' in command and 'values' in command: return json.dumps({'kubernetes-ingress': {'controller': {'config': self.helm_config}}})
         if 'list' in command: return json.dumps([{'name': 'hakopod-ingress', 'status': self.status}] if self.status and '--all' in command else [])
         if 'history' in command: return json.dumps([{'revision': 1, 'status': 'superseded'}, {'revision': 2, 'status': 'deployed'}, {'revision': 3, 'status': self.status}])
         return json.dumps(self.values)
@@ -53,6 +54,9 @@ class PublicTCPModuleTest(unittest.TestCase):
                 if self.after_helm is not None: self.live = self.after_helm
                 if self.after_notes is not None: self.notes = self.after_notes
                 if self.helm_fails: raise subprocess.CalledProcessError(1, 'helm')
+            if '--patch-file' in args and self.refused:
+                self.refused -= 1; self.live, self.notes, self.changed_at = self.after_refusal
+                raise subprocess.CalledProcessError(1, 'kubectl')
             if '--patch-file' in args:
                 self.patched = json.loads(Path(args[args.index('--patch-file') + 1]).read_text())
         return modules.set_public_tcp_ports(
@@ -80,7 +84,7 @@ class PublicTCPModuleTest(unittest.TestCase):
             if self.helm_fails:
                 with self.assertRaises(subprocess.CalledProcessError): self.apply([465, 587, 2525])
             else: self.apply([465, 587, 993])
-            self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': live}])
+            self.assertEqual(self.patched, [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': '7'}, {'op': 'add', 'path': '/data', 'value': live}])
         self.assertEqual(json.loads(self.config.read_text())['public_tcp_ports'], [465, 587, 993])
 
     def test_an_interrupted_helm_change_is_undone_first(self):
@@ -89,18 +93,19 @@ class PublicTCPModuleTest(unittest.TestCase):
         verbs = [next(verb for verb in ('rollback', 'upgrade', 'patch', 'restart') if verb in command) for command in self.commands]
         self.assertEqual(verbs, ['rollback', 'patch', 'upgrade', 'restart'])
         self.assertEqual(self.commands[0][self.commands[0].index('rollback'):][:3], ('rollback', 'hakopod-ingress', '2'))
-        self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': live}])
+        self.assertEqual(self.patched, [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': '7'}, {'op': 'add', 'path': '/data', 'value': live}])
         self.assertFalse(modules.INGRESS_COPY.exists())
         self.status = ''
         with self.assertRaisesRegex(ValueError, 'HAProxy is not installed by Hakopod'): self.apply([465])
 
     def test_a_rate_limit_without_a_period_stops_before_any_change(self):
         for notes in ({'haproxy.org/rate-limit-requests': '7'}, {'haproxy.org/rate-limit-requests': '0', 'haproxy.org/rate-limit-period': ''},
-                      {'haproxy.com/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': 'soon'}):
+                      {'haproxy.com/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': 'soon'},
+                      {'haproxy.org/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': '30d'}, {'haproxy.org/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': '2147483648'}):
             self.ingresses = [None, {'haproxy.org/check': 'true'}, notes]
             with self.assertRaisesRegex(ValueError, 'Nothing was changed(.|\n)*annotate ingress -n shop web haproxy.org/rate-limit-requests-'): self.apply([465, 587])
             self.assertEqual(self.commands, [])
-        self.ingresses = [{'haproxy.org/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': '10s'}, {'haproxy.org/rate-limit-requests': ''}]
+        self.ingresses = [{'haproxy.org/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': '10s'}, {'haproxy.org/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': '24d'}, {'haproxy.org/rate-limit-requests': ''}]
         self.apply([465, 587])
         self.assertTrue(self.commands)
 
@@ -118,7 +123,7 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.changed_at, self.notes = '2999-01-01T00:00:00Z', {'hakopod.io/proxy-revision': '4', 'hakopod.io/new': 'x'}
         modules.INGRESS_COPY.write_text(json.dumps(saved))
         self.apply([465, 587])
-        self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': data}, {'op': 'add', 'path': '/metadata/annotations/hakopod.io~1max-content-length', 'value': '1024'},
+        self.assertEqual(self.patched, [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': '7'}, {'op': 'add', 'path': '/data', 'value': data}, {'op': 'add', 'path': '/metadata/annotations/hakopod.io~1max-content-length', 'value': '1024'},
                                         {'op': 'remove', 'path': '/metadata/annotations/hakopod.io~1new'}])
         self.patched, self.notes = None, {'hakopod.io/proxy-revision': '5'}
         modules.INGRESS_COPY.write_text(json.dumps(saved))
@@ -126,16 +131,38 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.assertIsNone(self.patched)
         self.assertEqual(json.loads(modules.INGRESS_COPY.with_suffix('.old').read_text()), saved)
 
+    def test_a_save_that_the_rollback_of_helm_overwrote_is_no_change_by_a_person(self):
+        saved = {'data': {'maxconn': '2000', 'frontend-config-snippet': 'rules'}, 'annotations': {'hakopod.io/proxy-revision': '4'}}
+        modules.INGRESS_COPY.write_text(json.dumps(saved))
+        self.helm_config, self.live = {'maxconn': '1024'}, {'maxconn': '1024', 'log-format': 'x', 'logasap': 'false'}
+        self.notes, self.changed_at = {'hakopod.io/proxy-revision': '5'}, '2999-01-01T00:00:00Z'
+        with contextlib.redirect_stdout(io.StringIO()) as output: self.apply([465, 587])
+        self.assertEqual(self.patched[1]['value'], saved['data']); self.assertIn('are lost', output.getvalue())
+        self.assertFalse(modules.INGRESS_COPY.with_suffix('.old').exists())
+
     def test_settings_saved_while_helm_runs_are_kept(self):
         live, self.changed_at, self.after_notes = dict(self.live), '2999-01-01T00:00:02Z', {'hakopod.io/proxy-revision': '5'}
         self.after_helm, self.helm_at = dict(live, maxconn='9000'), '2999-01-01T00:00:01Z'
         self.apply([465, 587])
         self.assertIsNone(self.patched)
+        # Two saves: the first may have been there before Helm wrote.
+        self.live, self.notes = dict(live, maxconn='1'), {'hakopod.io/proxy-revision': '4'}
+        self.after_helm, self.after_notes = dict(live, maxconn='2'), {'hakopod.io/proxy-revision': '6'}
+        with contextlib.redirect_stdout(io.StringIO()) as output: self.apply([465, 993])
+        self.assertIsNone(self.patched); self.assertIn('only the last save is certain', output.getvalue())
+        self.after_notes = {'hakopod.io/proxy-revision': '5'}
         # Helm wrote after the dashboard, so its record no longer matches the settings.
         self.live, self.notes, self.helm_at = live, {'hakopod.io/proxy-revision': '4'}, '2999-01-01T00:00:03Z'
         with contextlib.redirect_stdout(io.StringIO()) as output: self.apply([465, 587, 993])
-        self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': live}, {'op': 'add', 'path': '/metadata/annotations/hakopod.io~1proxy-revision', 'value': '4'}])
+        self.assertEqual(self.patched, [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': '7'}, {'op': 'add', 'path': '/data', 'value': live}, {'op': 'add', 'path': '/metadata/annotations/hakopod.io~1proxy-revision', 'value': '4'}])
         self.assertIn('are lost', output.getvalue())
+
+    def test_a_save_just_before_the_settings_return_is_looked_at_again(self):
+        live, self.helm_at, self.changed_at = dict(self.live), '2999-01-01T00:00:01Z', '2999-01-01T00:00:00Z'
+        self.after_helm, self.refused = dict(live, extra='default'), 1
+        self.after_refusal = (dict(live, maxconn='9000'), {'hakopod.io/proxy-revision': '5'}, '2999-01-01T00:00:02Z')
+        self.apply([465, 587])
+        self.assertEqual((self.live['maxconn'], self.refused), ('9000', 0)); self.assertFalse(modules.INGRESS_COPY.exists())
 
     def test_helm_keeps_the_installation_lock(self):
         with patch.object(modules, 'LOCK_FILES', (7,)), patch.object(modules.subprocess, 'run') as run:
