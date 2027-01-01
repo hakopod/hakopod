@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -213,14 +214,18 @@ func (w *Worker) customHostnameService(ctx context.Context, runtime customHostna
 	if err != nil {
 		return
 	}
+	var refused *cluster.KubernetesPatchError
 	if err := runtime.ReconcileCustomHostnames(ctx, target, service, hosts); err != nil {
 		slog.Warn("custom hostname routing deferred", "application", appID, "service", service, "error", err)
-		return
+		if !errors.As(err, &refused) {
+			return
+		}
 	}
+	// A refused patch holds back new hostnames only; removed ones are gone.
 	if err := w.Store.PurgeDeletedCustomHostnames(ctx, appID, service, asOf); err != nil {
 		return
 	}
-	if len(issuing) == 0 {
+	if len(issuing) == 0 || refused != nil {
 		return
 	}
 	certificates, tls, err := runtime.CustomHostnameCertificates(ctx, target, service)

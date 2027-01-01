@@ -3,9 +3,11 @@ package cluster
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"maps"
+	"slices"
 	"sort"
 
 	"github.com/hakopod/hakopod/internal/spec"
@@ -79,7 +81,9 @@ func customHostnameLabels(t Target, service string) map[string]string {
 // ReconcileCustomHostnames makes the service's shard Ingresses, Certificates and
 // TLS Secrets match hosts, given oldest first. Only shards whose content
 // changed are written. A service that no longer routes tenant hostnames, or
-// an empty list, removes everything.
+// an empty list, removes everything. When the service's ingress patch is refused,
+// it only removes what hosts no longer lists and returns the
+// *KubernetesPatchError: a hostname must not stay routed because of a patch.
 func (c *Client) ReconcileCustomHostnames(ctx context.Context, t Target, service string, hosts []string) error {
 	if err := beforeStep(ctx, t); err != nil {
 		return err
@@ -105,15 +109,24 @@ func (c *Client) ReconcileCustomHostnames(ctx context.Context, t Target, service
 			break
 		}
 	}
+	var refused *KubernetesPatchError
 	if len(hosts) > 0 {
 		base, err := c.ingressObject(ctx, t, service, svc)
 		if err != nil {
 			return err
 		}
-		if base, err = patchIngress(service, svc, base); err != nil {
+		if base, err = patchIngress(service, svc, base); errors.As(err, &refused) {
+			if hosts, err = c.keepCustomHostnames(ctx, t, existing, hosts); err != nil {
+				return err
+			}
+		} else if err != nil {
 			return err
 		}
-		for n, members := range customHostnameShards(hosts, svc.CustomHostnames.Limit()) {
+		shards := map[int][]string{}
+		if refused == nil {
+			shards = customHostnameShards(hosts, svc.CustomHostnames.Limit())
+		}
+		for n, members := range shards {
 			wanted := customHostnameShard(base, t, service, n, members, issuer != "")
 			delete(existing, wanted.Name)
 			if err := c.applyCustomHostnameShard(ctx, t, wanted); err != nil {
@@ -132,7 +145,47 @@ func (c *Client) ReconcileCustomHostnames(ctx context.Context, t Target, service
 	if issuer == "" {
 		hosts = nil
 	}
-	return c.reconcileCustomHostnameCertificates(ctx, t, service, hosts, issuer, kind)
+	if err := c.reconcileCustomHostnameCertificates(ctx, t, service, hosts, issuer, kind); err != nil {
+		return err
+	}
+	if refused != nil {
+		return refused
+	}
+	return nil
+}
+
+// keepCustomHostnames drops every host that is not in hosts from the shards and
+// changes nothing else in them. It takes the shards that still route a host out
+// of the map, and returns those hosts.
+func (c *Client) keepCustomHostnames(ctx context.Context, t Target, shards map[string]networkingv1.Ingress, hosts []string) ([]string, error) {
+	wanted, routed := map[string]bool{}, []string{}
+	for _, host := range hosts {
+		wanted[host] = true
+	}
+	for name, shard := range shards {
+		rules := slices.DeleteFunc(slices.Clone(shard.Spec.Rules), func(r networkingv1.IngressRule) bool { return !wanted[r.Host] })
+		if len(rules) == 0 {
+			continue
+		}
+		delete(shards, name)
+		for _, rule := range rules {
+			routed = append(routed, rule.Host)
+		}
+		if len(rules) == len(shard.Spec.Rules) {
+			continue
+		}
+		if err := owned(&shard, t); err != nil {
+			return nil, err
+		}
+		shard.Spec.Rules = rules
+		shard.Spec.TLS = slices.DeleteFunc(slices.Clone(shard.Spec.TLS), func(tls networkingv1.IngressTLS) bool {
+			return !slices.ContainsFunc(tls.Hosts, func(host string) bool { return wanted[host] })
+		})
+		if _, err := c.kube.NetworkingV1().Ingresses(shard.Namespace).Update(ctx, &shard, metav1.UpdateOptions{}); err != nil {
+			return nil, err
+		}
+	}
+	return routed, nil
 }
 
 // customHostnameShard mirrors the service's main ingress: same class, backend,
