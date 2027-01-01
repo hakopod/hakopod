@@ -364,6 +364,8 @@ func checkHAProxyOrigin(value string) string {
 		return "it is longer than 1 KiB"
 	case value[0] == '-':
 		return "it cannot start with -"
+	case strings.Count(value, "(") > 50:
+		return "it has more than 50 groups" // PCRE stops at 250 nested ones.
 	case slices.Contains([]string{"if", "unless", "or", "||"}, value):
 		return fmt.Sprintf("%q is a word of HAProxy's own conditions", value)
 	}
@@ -428,10 +430,11 @@ func haproxyHeader(line string, response bool) string {
 	if i := strings.IndexAny(text, `"\$`); i >= 0 {
 		return fmt.Sprintf("the text of %q contains %s, which is not allowed", name, text[i:i+1])
 	}
-	return haproxyFormat(text, response)
+	_, reason := haproxyFormat(text, response)
+	return reason
 }
 
-var haproxyRedirectText = regexp.MustCompile(`^[0-9A-Za-z._~:/?@!&*+,;=\[\]%-]+$`)
+var haproxyRedirectText = regexp.MustCompile(`^[0-9A-Za-z._~:/?@!&*+,;=\[\]-]*$`)
 
 func checkHAProxyRedirect(value string) string {
 	if len(value) > haproxyLine {
@@ -444,11 +447,13 @@ func checkHAProxyRedirect(value string) string {
 	if target == "" || strings.ContainsAny(target[:1], "/?:,;=&-") {
 		return fmt.Sprintf("%q does not name a host", value)
 	}
-	if reason := haproxyFormat(target, false); reason != "" {
+	plain, reason := haproxyFormat(target, false)
+	if reason != "" {
 		return reason
 	}
-	// Expressions were checked above; what is left is plain text.
-	if plain := haproxyInterpolation.ReplaceAllString(target, ""); plain != "" && !haproxyRedirectText.MatchString(plain) {
+	// The controller does not quote a redirect, so a # would end the line before
+	// its condition and redirect the visitors of every application.
+	if !haproxyRedirectText.MatchString(plain) {
 		return fmt.Sprintf("%q contains a character that is not allowed in a redirect", plain)
 	}
 	return ""
@@ -457,24 +462,26 @@ func checkHAProxyRedirect(value string) string {
 var haproxyInterpolation = regexp.MustCompile(`%\[[^\]]*\]`)
 
 // haproxyFormat checks text in HAProxy's log format, where % starts an alias, a
-// flag or an expression. Only %% and %[expression] are allowed.
-func haproxyFormat(text string, response bool) string {
+// flag or an expression. Only %% and %[expression] are allowed. It returns all
+// the other text, for callers that allow only some characters there. A second
+// way to take the expressions out could read %%[...] differently.
+func haproxyFormat(text string, response bool) (plain, reason string) {
 	for {
 		i := strings.IndexByte(text, '%')
 		if i < 0 {
-			return ""
+			return plain + text, ""
 		}
-		text = text[i:]
+		plain, text = plain+text[:i], text[i:]
 		if strings.HasPrefix(text, "%%") {
 			text = text[2:]
 			continue
 		}
 		at := haproxyInterpolation.FindStringIndex(text)
 		if at == nil || at[0] != 0 {
-			return fmt.Sprintf("%q is not an expression in the form %%[...]; write %%%% for a percent sign", text[:min(len(text), 16)])
+			return "", fmt.Sprintf("%q is not an expression in the form %%[...]; write %%%% for a percent sign", text[:min(len(text), 16)])
 		}
 		if reason := haproxyExpression(text[2:at[1]-1], response); reason != "" {
-			return reason
+			return "", reason
 		}
 		text = text[at[1]:]
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -83,7 +84,7 @@ var haproxySamples = map[string]haproxySample{
 	"cors-allow-origin": {kind: "regular expression", with: map[string]string{"cors-enable": "true"}, accept: []string{
 		"*", `^https?://(www\.)?example[0-9]{1,2}\.com$`, `(?i)^https://[a-z0-9-]+\.example\.(com|org)(:[0-9]+)?$`, "https://example.com", `^https://([a-z0-9_-]+\.)*example[.]com$`, `^null$|^https://a\.b$`, `^https://[\w.-]{1,1000}$`, `^.*$`, strings.Repeat("a", 1024),
 	}, refuse: []string{
-		"([", "-f", "--", "-i", "if", "||", "a b", `a\`, `a\\`, "a#", "'a'", `"a"`, "a$b", "${HOME}", "$HOME", "a**", "a++", "a{2}{3}", "a{1001}", "a{,3}", "{", "}", "a)", "[[.a.]]", "[[=a=]]", "[[:nope:]]", "[[:alpha:]]", "[:a:]", "[.a.]", "^*", "a$+", "a(?i)*", `\b{2}`, `\x41`, `\x{41}`, `\pL`, `\Qa\E`, `[a-\d]`, `[\d-a]`, "(?=a)", "(?P<n>a)", "é",
+		"([", "-f", "--", "-i", "if", "||", "a b", `a\`, `a\\`, "a#", "'a'", `"a"`, "a$b", "${HOME}", "$HOME", "a**", "a++", "a{2}{3}", "a{1001}", "a{,3}", "{", "}", "a)", "[[.a.]]", "[[=a=]]", "[[:nope:]]", "[[:alpha:]]", "[:a:]", "[.a.]", "^*", "a$+", "a(?i)*", `\b{2}`, `\x41`, `\x{41}`, `\pL`, `\Qa\E`, `[a-\d]`, `[\d-a]`, "(?=a)", "(?P<n>a)", "é", strings.Repeat("(", 251) + "a" + strings.Repeat(")", 251),
 		"x }\n  http-request deny", "x } or { always_true", strings.Repeat("a", 1025),
 	}},
 
@@ -112,7 +113,7 @@ var haproxySamples = map[string]haproxySample{
 	"rate-limit-status-code": {kind: "deny status", accept: []string{"200", "400", "401", "403", "404", "405", "407", "408", "410", "413", "421", "422", "425", "429", "500", "501", "502", "503", "504"}, refuse: []string{"0", "100", "204", "301", "418", "499", "599", "600", "-1", "abc"}, with: map[string]string{"rate-limit-requests": "100", "rate-limit-period": "12s"}},
 	"rate-limit-whitelist":   {kind: "address list of at most 40", accept: []string{"10.0.0.0/8", "192.0.2.1, ::1", addressList(40)}, refuse: append([]string{addressList(41)}, listRefuse...), with: map[string]string{"rate-limit-requests": "100", "rate-limit-period": "13s"}},
 
-	"request-redirect":      {kind: "redirect target", accept: []string{"example.com", "https://example.com", "http://example.com:8080/a/b?c=d", "https://www.%[hdr(host)]", "https://%[req.hdr(host),field(1,:),lower]/%[method]", "[2001:db8::1]:8443", "example.com/a%%20b"}, refuse: append(wrap("https://%%[%s]", expressionRefuse), "https://", "/path", "-x", "example.com #", "a b", "example.com\nhttp-request deny", "$HOME", "a\\", "a'b", `a"b`, "a%20b", "a%s", "%ci", "%[src", "%{+Q}[src]", strings.Repeat("a", 1025))},
+	"request-redirect":      {kind: "redirect target", accept: []string{"example.com", "https://example.com", "http://example.com:8080/a/b?c=d", "https://www.%[hdr(host)]", "https://%[req.hdr(host),field(1,:),lower]/%[method]", "[2001:db8::1]:8443", "example.com/a%%20b"}, refuse: append(wrap("https://%%[%s]", expressionRefuse), "https://", "/path", "-x", "example.com #", "a b", "example.com\nhttp-request deny", "$HOME", "a\\", "a'b", `a"b`, "a%20b", "a%s", "x/%%[#]", "x/%%[a #]", "x/%%[a b]", "x/%%%%[#]", "x/%%[\\]", "%ci", "%[src", "%{+Q}[src]", strings.Repeat("a", 1025))},
 	"request-redirect-code": {kind: "redirect status", accept: codeAccept, refuse: codeRefuse, with: map[string]string{"request-redirect": "example.com"}, emptyIsRefused: true},
 	"ssl-redirect-code":     {kind: "redirect status", accept: codeAccept, refuse: codeRefuse, with: map[string]string{"ssl-redirect": "true"}, emptyIsRefused: true},
 	"ssl-redirect-port":     {kind: "port", accept: []string{"1", "443", "65535"}, refuse: []string{"0", "-1", "65536", "https"}, with: map[string]string{"ssl-redirect": "true"}, emptyIsRefused: true},
@@ -208,10 +209,34 @@ func TestHAProxyAnnotationErrorsNameTheRefusedPart(t *testing.T) {
 			t.Errorf("%s=%q: %q does not contain %q", c.name, c.value, got, c.want)
 		}
 	}
-	// Alone, the controller writes a rule without its table, which HAProxy refuses.
+	// Alone, the limit cannot work: the controller writes a rule without its table.
 	err := haproxyIngressRules(map[string]string{"haproxy.org/rate-limit-requests": "0"})
 	if err == nil || !strings.Contains(err.Error(), "rate-limit-period") {
 		t.Errorf("a rate limit without a period: %v", err)
+	}
+}
+
+// The controller writes a redirect without quotes. No accepted value may contain
+// a character that ends the word or the line there, wherever it stands.
+func TestHAProxyRedirectHasNoHiddenCharacters(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	parts := []string{"%", "%%", "%[", "]", "[", "src", "method", "hdr(host)", "(", ")", ",", "a", "/", "#", " ", "\t", "'", `"`, `\`, "$", "{", "\n"}
+	accepted := 0
+	for range 300_000 {
+		value := "x"
+		for range 1 + random.IntN(7) {
+			value += parts[random.IntN(len(parts))]
+		}
+		if checkHAProxyRedirect(value) != "" {
+			continue
+		}
+		accepted++
+		if strings.ContainsAny(value, "# \t\n'\"\\${}") {
+			t.Fatalf("%q was accepted", value)
+		}
+	}
+	if accepted < 1000 {
+		t.Fatalf("only %d values were accepted", accepted)
 	}
 }
 

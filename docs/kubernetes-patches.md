@@ -270,10 +270,11 @@ a type. These values may have worked before and are refused now:
   `X-Real-IP` or another header Hakopod Edge reads;
 - `patterns/` files in address lists, and more than 40 addresses in
   `rate-limit-whitelist`;
+- `rate-limit-requests` without `rate-limit-period`, which never limited anything;
 - a `rate-limit-size` below `100k` or above `1m`, and a `scale-server-slots` above
   1000;
 - a `cors-allow-origin` that uses spaces, quotes, `#`, look-around or other
-  constructs beyond a simple regular expression;
+  constructs beyond a simple regular expression, or more than 50 groups;
 - a `check-http` with more than a method, a path and a version;
 - a header line, expression, origin, redirect, header list or check path longer
   than 1 KiB.
