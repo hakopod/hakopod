@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import type { components } from '../lib/api.generated'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import { client, unwrap } from '../lib/client'
 import { useScope } from '../lib/scope'
 import {
@@ -240,7 +240,7 @@ function GitConnectionForm({
   const [replaceWebhook, setReplaceWebhook] = useState(false)
   const [review, setReview] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [conflict, setConflict] = useState(false)
   const [saved, setSaved] = useState<GitConnection | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -443,7 +443,7 @@ function GitConnectionForm({
             void cache.invalidateQueries({ queryKey: ['git-connections'] })
             void cache.invalidateQueries({ queryKey: ['git-connection', current?.id] })
           } catch (cause) {
-            setError(message(cause))
+            setError(requestFailure(cause))
             if (
               cause instanceof APIError &&
               ['git_connection_conflict', 'git_connection_changed', 'conflict'].includes(
@@ -809,7 +809,7 @@ function GitConnectionForm({
               void cache.invalidateQueries({ queryKey: ['git-connections'] })
               back()
             } catch (cause) {
-              setError(message(cause))
+              setError(requestFailure(cause))
             } finally {
               setBusy(false)
             }

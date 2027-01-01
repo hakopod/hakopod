@@ -4878,6 +4878,22 @@
                         "challenge"
                       ],
                       "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connected",
+                        "provider"
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 }
@@ -4906,6 +4922,90 @@
           "sensitive_fields": []
         },
         "summary": "Complete authentication with the identity provider."
+      }
+    },
+    "/auth/oauth/{provider}/connect": {
+      "post": {
+        "operationId": "connectLoginProvider",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github",
+                "google",
+                "gitlab",
+                "oidc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authorization_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "authorization_url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "identity",
+          "category": "human",
+          "exposure": "prerequisite",
+          "permissions": [],
+          "prerequisite": "Complete the dedicated identity or protocol flow.",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Connect a sign-in provider to the current account."
       }
     },
     "/auth/passkeys/register/start": {
@@ -4989,6 +5089,13 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "recovery_codes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "New recovery codes, present when the account had none left. They are shown once."
                     }
                   },
                   "required": [
@@ -5160,6 +5267,200 @@
           "sensitive_fields": []
         },
         "summary": "Complete authentication with a passkey."
+      }
+    },
+    "/auth/passkeys/verify/start": {
+      "post": {
+        "operationId": "beginPasskeyVerification",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyChallenge"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "identity",
+          "category": "human",
+          "exposure": "prerequisite",
+          "permissions": [],
+          "prerequisite": "Complete the dedicated identity or protocol flow.",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Start verifying the current session with a passkey."
+      }
+    },
+    "/auth/passkeys/verify/finish": {
+      "post": {
+        "operationId": "finishPasskeyVerification",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "verified": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "verified"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "challenge": {
+                    "type": "string"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "challenge",
+                  "credential"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "identity",
+          "category": "human",
+          "exposure": "prerequisite",
+          "permissions": [],
+          "prerequisite": "Complete the dedicated identity or protocol flow.",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Finish verifying the current session with a passkey."
+      }
+    },
+    "/auth/mfa/recovery-codes": {
+      "post": {
+        "operationId": "replaceRecoveryCodes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recovery_codes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "recovery_codes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "identity",
+          "category": "human",
+          "exposure": "prerequisite",
+          "permissions": [],
+          "prerequisite": "Complete the dedicated identity or protocol flow.",
+          "review": "none",
+          "sensitive_fields": []
+        },
+        "summary": "Replace the recovery codes of the current account."
       }
     },
     "/auth/passkeys/{id}": {
@@ -5389,6 +5690,78 @@
           ]
         },
         "summary": "Update the user."
+      }
+    },
+    "/users/{id}/mfa/reset": {
+      "post": {
+        "operationId": "resetUserFactors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reset": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "reset"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-hakopod-agent": {
+          "boundary": "installation",
+          "category": "admin",
+          "exposure": "prerequisite",
+          "permissions": [
+            "admin",
+            "agent:admin"
+          ],
+          "prerequisite": "An installation administrator resets sign-in methods from a browser session in Settings.",
+          "review": "canonical",
+          "sensitive_fields": []
+        },
+        "summary": "Remove the authenticator, passkeys and recovery codes of a user."
       }
     },
     "/teams": {
@@ -34965,6 +35338,17 @@
               "$ref": "#/components/schemas/Passkey"
             }
           },
+          "address_confirmed": {
+            "type": "boolean",
+            "description": "Whether the email address was proven by a mailed link or a provider sign-in. An invitation link that was copied by hand does not prove it."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sign-in providers connected to this account."
+          },
           "mfa_verified": {
             "type": "boolean"
           },
@@ -38337,10 +38721,14 @@
               "failed",
               "skipped"
             ],
-            "description": "created: written now. exists: identical records were already there. conflict: a different value occupies the name and replace_existing was false. failed: the provider refused or did not answer. skipped: not attempted, for a hostname this application is not awaiting verification for, or one left when the request ran out of time."
+            "description": "created: written now. exists: identical records were already there. conflict: something else occupies the name and was left alone; the message says why and can_replace whether replace_existing would help. failed: the provider refused or did not answer. skipped: not attempted, for a hostname this application is not awaiting verification for, or one left when the request ran out of time."
           },
           "message": {
             "type": "string"
+          },
+          "can_replace": {
+            "type": "boolean",
+            "description": "Whether repeating the request with replace_existing may overwrite what is there. Without the permission to manage the DNS provider only records this application created can be replaced."
           },
           "records": {
             "type": "array",
@@ -38375,7 +38763,7 @@
           },
           "replace_existing": {
             "type": "boolean",
-            "description": "Overwrite a different value already at the record name. Without it such a name is reported as a conflict and left alone."
+            "description": "Overwrite a different value already at the record name. Without it such a name is reported as a conflict and left alone. Replacing a record this application did not create takes the permission to manage the DNS provider."
           }
         },
         "required": [

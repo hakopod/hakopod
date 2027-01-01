@@ -7,7 +7,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
@@ -92,25 +91,27 @@ func validTOTP(secret []byte, code string, last int64) (int64, bool) {
 	}
 	return 0, false
 }
-func recoveryDigest(code string) []byte {
-	sum := sha256.Sum256([]byte(strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), "-", ""))))
-	return sum[:]
-}
+
+// verifyMFA accepts a current authenticator code or a recovery code. An account
+// whose only factor is a passkey has no authenticator, but its recovery codes
+// work the same way.
 func (s *Server) verifyMFA(ctx context.Context, id string, encrypted []byte, last int64, code string) error {
-	secret, err := s.decryptAuth(encrypted)
-	if err != nil {
-		return err
-	}
-	if step, ok := validTOTP(secret, strings.TrimSpace(code), last); ok {
-		result, err := s.Store.Pool.Exec(ctx, "UPDATE identities SET totp_step=$2 WHERE id=$1 AND totp_step<$2 AND totp_secret=$3", id, step, encrypted)
-		if err == nil && result.RowsAffected() == 1 {
-			return nil
-		}
+	if len(encrypted) > 0 {
+		secret, err := s.decryptAuth(encrypted)
 		if err != nil {
 			return err
 		}
+		if step, ok := validTOTP(secret, strings.TrimSpace(code), last); ok {
+			result, err := s.Store.Pool.Exec(ctx, "UPDATE identities SET totp_step=$2 WHERE id=$1 AND totp_step<$2 AND totp_secret=$3", id, step, encrypted)
+			if err == nil && result.RowsAffected() == 1 {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
 	}
-	result, err := s.Store.Pool.Exec(ctx, "DELETE FROM recovery_codes WHERE identity_id=$1 AND digest=$2", id, recoveryDigest(code))
+	result, err := s.Store.Pool.Exec(ctx, "DELETE FROM recovery_codes WHERE identity_id=$1 AND digest=$2", id, store.RecoveryDigest(code))
 	if err == nil && result.RowsAffected() == 1 {
 		return nil
 	}
@@ -118,8 +119,22 @@ func (s *Server) verifyMFA(ctx context.Context, id string, encrypted []byte, las
 		return err
 	}
 	_, _ = s.Store.Pool.Exec(ctx, "UPDATE identities SET failed_logins=failed_logins+1,locked_until=CASE WHEN failed_logins>=4 THEN now()+interval '15 minutes' ELSE locked_until END WHERE id=$1", id)
-	return store.ErrUnauthorized
+	return errWrongCode
 }
+
+// codeError is an ErrUnauthorized that says what was wrong with a code. The
+// password was already accepted at this point, so it tells a caller nothing new.
+type codeError string
+
+func (e codeError) Error() string { return string(e) }
+func (codeError) Unwrap() error   { return store.ErrUnauthorized }
+
+const (
+	errWrongCode      = codeError("this code is wrong or was already used; enter the current authenticator code or an unused recovery code")
+	errWrongSetupCode = codeError("this code is wrong; start the setup again and enter the code your authenticator shows")
+	errCodesPaused    = codeError("too many wrong codes or passwords; wait 15 minutes, then try again")
+)
+
 func human(w http.ResponseWriter, r *http.Request) bool {
 	if who(r).CredentialType != "browser" {
 		authFailure(w, store.ErrForbidden)
@@ -132,9 +147,10 @@ func (s *Server) authSecurity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := who(r)
-	var totp, password bool
+	var totp, password, confirmed bool
 	var codes int
-	if err := s.Store.Pool.QueryRow(r.Context(), "SELECT totp_secret IS NOT NULL,password_hash IS NOT NULL,(SELECT count(*) FROM recovery_codes WHERE identity_id=$1) FROM identities WHERE id=$1", p.ID).Scan(&totp, &password, &codes); err != nil {
+	var providers []string
+	if err := s.Store.Pool.QueryRow(r.Context(), "SELECT totp_secret IS NOT NULL,password_hash IS NOT NULL,email_verified AND NOT email_proof_unknown,(SELECT count(*) FROM recovery_codes WHERE identity_id=$1),ARRAY(SELECT DISTINCT split_part(provider,':',1) FROM oauth_identities WHERE identity_id=$1 ORDER BY 1) FROM identities WHERE id=$1", p.ID).Scan(&totp, &password, &confirmed, &codes, &providers); err != nil {
 		authFailure(w, err)
 		return
 	}
@@ -148,7 +164,7 @@ func (s *Server) authSecurity(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	write(w, 200, map[string]any{"mfa_verified": p.MFAVerified, "mfa_required": p.MFARequired, "organization_mfa_required": required, "totp_enabled": totp, "password_enabled": password, "recovery_codes_remaining": codes, "passkeys": keys})
+	write(w, 200, map[string]any{"mfa_verified": p.MFAVerified, "mfa_required": p.MFARequired, "organization_mfa_required": required, "totp_enabled": totp, "password_enabled": password, "address_confirmed": confirmed, "providers": providers, "recovery_codes_remaining": codes, "passkeys": keys})
 }
 func (s *Server) authTOTPStart(w http.ResponseWriter, r *http.Request) {
 	if !human(w, r) {
@@ -167,6 +183,10 @@ func (s *Server) authTOTPStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(p.TOTPSecret) > 0 {
 		problem(w, 409, "already_enabled", "two-factor authentication is already enabled")
+		return
+	}
+	if err = s.Store.RequireProvenFactor(r.Context(), who(r)); err != nil {
+		authFailure(w, err)
 		return
 	}
 	secret := make([]byte, 20)
@@ -219,7 +239,7 @@ func (s *Server) authTOTPConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	step, valid := validTOTP(secret, in.Code, -1)
 	if !valid {
-		authFailure(w, store.ErrUnauthorized)
+		authFailure(w, errWrongSetupCode)
 		return
 	}
 	tx, err := s.Store.Pool.Begin(r.Context())
@@ -228,6 +248,10 @@ func (s *Server) authTOTPConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if _, err = s.Store.RequireProvenFactorTx(r.Context(), tx, who(r)); err != nil {
+		authFailure(w, err)
+		return
+	}
 	result, err := tx.Exec(r.Context(), "UPDATE identities SET totp_secret=$2,totp_step=$3,updated_at=now() WHERE id=$1 AND totp_secret IS NULL", pending.IdentityID, pending.Secret, step)
 	if err != nil {
 		authFailure(w, err)
@@ -237,20 +261,10 @@ func (s *Server) authTOTPConfirm(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, store.ErrConflict)
 		return
 	}
-	codes := []string{}
-	for i := 0; i < 10; i++ {
-		random := make([]byte, 8)
-		if _, err = rand.Read(random); err != nil {
-			authFailure(w, err)
-			return
-		}
-		encoded := strings.ToUpper(hex.EncodeToString(random))
-		code := encoded[:8] + "-" + encoded[8:]
-		codes = append(codes, code)
-		if _, err = tx.Exec(r.Context(), "INSERT INTO recovery_codes(identity_id,digest) VALUES($1,$2)", pending.IdentityID, recoveryDigest(code)); err != nil {
-			authFailure(w, err)
-			return
-		}
+	codes, err := s.Store.IssueRecoveryCodesTx(r.Context(), tx, pending.IdentityID)
+	if err != nil {
+		authFailure(w, err)
+		return
 	}
 	if _, err = tx.Exec(r.Context(), "UPDATE api_keys SET mfa_verified=true WHERE id=$1", who(r).KeyID); err != nil {
 		authFailure(w, err)
@@ -304,11 +318,11 @@ func (s *Server) authTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), "DELETE FROM recovery_codes WHERE identity_id=$1", p.ID); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE api_keys SET revoked_at=now() WHERE identity_id=$1 AND kind IN ('browser','cli') AND id<>$2 AND revoked_at IS NULL", p.ID, who(r).KeyID); err != nil {
 		authFailure(w, err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), "UPDATE api_keys SET revoked_at=now() WHERE identity_id=$1 AND kind IN ('browser','cli') AND id<>$2 AND revoked_at IS NULL", p.ID, who(r).KeyID); err != nil {
+	if _, err = tx.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'mfa.disable',$1)", p.ID, who(r).KeyID); err != nil {
 		authFailure(w, err)
 		return
 	}
@@ -317,4 +331,29 @@ func (s *Server) authTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, 200, map[string]bool{"disabled": true})
+}
+
+// authRecoveryCodes replaces the recovery codes. It is how an account that added
+// its passkey before passkeys came with codes gets a way back in.
+func (s *Server) authRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	if !human(w, r) {
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.reauthenticateHuman(r.Context(), who(r), in.Password, in.Code); err != nil {
+		authFailure(w, err)
+		return
+	}
+	codes, err := s.Store.ReplaceRecoveryCodes(r.Context(), who(r))
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, map[string]any{"recovery_codes": codes})
 }

@@ -52,6 +52,13 @@ func (f *fakeDNSClient) Records(_ context.Context, _ dnsprovider.Zone, name, kin
 	return f.present[fakeKey(kind, name)], nil
 }
 
+func (f *fakeDNSClient) Existing(_ context.Context, _ dnsprovider.Zone, hostname string) ([]dnsprovider.Record, error) {
+	if err := f.refuse(hostname); err != nil {
+		return nil, err
+	}
+	return f.present[fakeKey("CNAME", hostname)], nil
+}
+
 func (f *fakeDNSClient) Create(_ context.Context, _ dnsprovider.Zone, r dnsprovider.Record) error {
 	if err := f.refuse(r.Name); err != nil {
 		return err
@@ -99,7 +106,7 @@ func TestDNSRecordsMixedBulk(t *testing.T) {
 		failOn: map[string]bool{"_hakopod.failed.example.test": true},
 	}
 	hostnames := []string{"created.example.test", "exists.example.test", "conflict.example.test", "failed.example.test", "not-this-application.example.test"}
-	results, err := createDNSRecords(context.Background(), client, testDNSProvider(), "demo", "development", desired, hostnames, false)
+	results, err := createDNSRecords(context.Background(), client, testDNSProvider(), "demo", "development", desired, hostnames, false, dnsAuthority{manage: true})
 	if err != nil {
 		t.Fatal("a per-hostname failure became a request failure", err)
 	}
@@ -153,7 +160,7 @@ func TestDNSRecordsReplaceExisting(t *testing.T) {
 	client := &fakeDNSClient{present: map[string][]dnsprovider.Record{
 		fakeKey("TXT", "_hakopod.conflict.example.test"): {ownershipRecord("conflict.example.test", "someone-elses-value")},
 	}}
-	results, err := createDNSRecords(context.Background(), client, testDNSProvider(), "demo", "development", desired, []string{"conflict.example.test"}, true)
+	results, err := createDNSRecords(context.Background(), client, testDNSProvider(), "demo", "development", desired, []string{"conflict.example.test"}, true, dnsAuthority{manage: true})
 	if err != nil || len(results) != 1 || results[0].Status != dnsRecordCreated {
 		t.Fatal("replacement refused", err, results)
 	}
@@ -178,7 +185,7 @@ func TestDNSRecordsProviderScopeRefused(t *testing.T) {
 		{"another environment", scoped, "demo", "staging"},
 		{"disabled", func() dnsprovider.Provider { p := testDNSProvider(); p.Enabled = false; return p }(), "demo", "development"},
 	} {
-		results, err := createDNSRecords(context.Background(), client, c.provider, c.project, c.environment, desired, []string{"app.example.test"}, false)
+		results, err := createDNSRecords(context.Background(), client, c.provider, c.project, c.environment, desired, []string{"app.example.test"}, false, dnsAuthority{manage: true})
 		if !errors.Is(err, store.ErrForbidden) || results != nil {
 			t.Fatalf("%s: provider used out of scope: %v %v", c.name, err, results)
 		}

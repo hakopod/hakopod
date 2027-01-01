@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { APIError, message } from '../lib/api'
+import { APIError, message, requestFailure, type RequestFailure } from '../lib/api'
 import { useLicense } from '../lib/license'
 import {
   CredentialError,
@@ -201,7 +201,7 @@ function ProviderForm({
   const [review, setReview] = useState(false)
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   // Shown at the credential instead of in a message over the form.
   const [problem, setProblem] = useState<CredentialError | null>(null)
   const [conflict, setConflict] = useState(false)
@@ -232,7 +232,7 @@ function ProviderForm({
       await cache.invalidateQueries({ queryKey: ['auth-status'] })
       await navigate({ to: '/settings', search: { tab: 'login-providers' } })
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
       if (cause instanceof APIError && cause.status === 409) {
         setConflict(true)
         void cache.invalidateQueries({ queryKey: ['installation-login-provider', provider] })
@@ -267,7 +267,7 @@ function ProviderForm({
           } catch (cause) {
             const credential = cause instanceof CredentialError
             setProblem(credential ? cause : null)
-            setError(credential ? '' : message(cause))
+            setError(credential ? '' : requestFailure(cause))
           }
         }}
       >

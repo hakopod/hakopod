@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useScope } from '../lib/scope'
 import { useAuthStatus } from '../lib/installation-settings'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Dialog } from './ui/dialog'
@@ -154,7 +154,7 @@ export function InstallationUpdates() {
   const [review, setReview] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [submitted, setSubmitted] = useState(false)
   const operation = status.data?.operation
   const running = operation && !['idle', 'succeeded', 'failed'].includes(operation.status)
@@ -175,7 +175,7 @@ export function InstallationUpdates() {
       setConfirmation('')
       void status.refetch()
     } catch (e) {
-      setError(message(e))
+      setError(requestFailure(e))
     } finally {
       setSaving(false)
     }

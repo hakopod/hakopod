@@ -58,8 +58,8 @@ import '../lib/database-monitoring.test'
 import '../lib/external-databases.test'
 import '../lib/database-placement.test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Copy, ErrorState } from './shared'
-import { APIError, message } from '../lib/api'
+import { Copy, ErrorState, RequestErrorCode } from './shared'
+import { APIError, message, requestFailure } from '../lib/api'
 import { specToTOML } from '../lib/toml'
 import { serviceProfileLabel, serviceResources } from '../lib/service-resources'
 import { canAccess, canOpenHostTerminal } from '../lib/scope'
@@ -454,3 +454,15 @@ test('new failure reopens a group already marked by an earlier warning', () => {
 })
 import './log-history.test'
 import './application-security.test'
+
+test('a refusal for a missing second factor links to account security', () => {
+  const link = 'href="/settings?tab=account"'
+  const refused = renderToStaticMarkup(<RequestErrorCode code="mfa_verification_required" />)
+  assert.ok(refused.includes(link))
+  // What was typed into the form stays in its own tab.
+  assert.ok(refused.includes('target="_blank"'))
+  assert.ok(!renderToStaticMarkup(<RequestErrorCode code="forbidden" />).includes(link))
+  const error = new APIError('verify the session', 403, 'mfa_verification_required')
+  assert.equal(requestFailure(error), error)
+  assert.equal(requestFailure(undefined), 'An unexpected error occurred.')
+})

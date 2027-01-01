@@ -23,6 +23,11 @@ func (s *Store) RotateKey(ctx context.Context, p Principal, oldID string, expire
 	if err != nil {
 		return Key{}, "", err
 	}
+	if in.administers() {
+		if err = s.RequireProvenSession(ctx, tx, p); err != nil {
+			return Key{}, "", err
+		}
+	}
 	in.ExpiresAt, in.NeverExpires = expires, neverExpires
 	if err = validKeyInput(in, s.allowNeverExpiringKey(p)); err != nil {
 		return Key{}, "", err

@@ -276,7 +276,7 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(contract.OpenAPI)
 	})
-	mux.Handle("/api/v1/", s.authenticate(routes))
+	mux.Handle("/api/v1/", s.authenticate(s.proven(routes)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -312,6 +312,8 @@ func failure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrUnauthorized):
 		problem(w, 401, "unauthorized", err.Error())
+	case errors.Is(err, store.ErrFactorUnproven):
+		problem(w, 403, "mfa_verification_required", err.Error())
 	case errors.Is(err, store.ErrRepositoryApproval):
 		problem(w, 403, "repository_approval_required", err.Error())
 	case errors.Is(err, store.ErrForbidden):
@@ -1009,6 +1011,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key, raw, err := s.Store.CreateKey(r.Context(), who(r), in)
+	if errors.Is(err, store.ErrFactorUnproven) {
+		failure(w, err)
+		return
+	}
 	if err != nil {
 		problem(w, 400, "invalid_key", err.Error())
 		return
@@ -1057,6 +1063,10 @@ func (s *Server) rotateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key, raw, err := s.Store.RotateKey(r.Context(), who(r), r.PathValue("id"), in.ExpiresAt, in.NeverExpires)
+	if errors.Is(err, store.ErrFactorUnproven) {
+		failure(w, err)
+		return
+	}
 	if err != nil {
 		problem(w, 400, "invalid_key", err.Error())
 		return

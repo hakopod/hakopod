@@ -32,18 +32,26 @@ before enabling the requirement. The confirmation applies it immediately to
 human browser and CLI sessions. Machine credentials remain independently scoped.
 
 Unverified sessions can access account recovery and enroll or verify a factor,
-but cannot operate workloads. A password-only session can verify its authenticator
-or a recovery code under **Account security**. A passkey login requires user
-verification. CLI device consent carries the browser's verified assurance into
-the scoped CLI session; older unverified CLI sessions must authenticate again.
+but cannot operate workloads. A password-only session can verify with a passkey,
+an authenticator code or a recovery code under **Account security**. An account
+that already has a factor must do that before it can add another one; see
+[second factors](accounts.md#second-factors), also for a lost passkey. Changes
+that give somebody administrator or host access, or that would outlive a
+password reset, need a verified session even when the requirement is off. A
+passkey login requires user verification. CLI device consent carries the
+browser's verified assurance into the scoped CLI session; older unverified CLI
+sessions must authenticate again.
 
 People cannot remove their final factor while the policy requires it. Removing
 all factors when permitted clears existing session assurance. License expiry
 never silently disables an enabled policy. An authorized verified administrator
-may explicitly disable it after expiry.
+may explicitly disable it after expiry. Disabling needs a browser session: a CLI
+session, an API key and an agent get `403`, whatever their permissions. They can
+still enable the requirement from a verified session.
 
 The API exposes `GET/PUT /api/v1/organization/security` and
-`POST /api/v1/auth/mfa/verify`. Policy edits use optimistic revisions. TOTP and
+`POST /api/v1/auth/mfa/verify`, and `POST /api/v1/auth/passkeys/verify/start` and
+`/finish` for a passkey. Policy edits use optimistic revisions. TOTP and
 recovery-code verification retain the existing replay and login-attempt limits.
 
 ## Embedding boundaries

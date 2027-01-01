@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import { client, unwrap } from '../lib/client'
 import type { Project } from '../lib/types'
 import {
@@ -45,7 +45,7 @@ export function SecretProviderForm({
   const [current, setCurrent] = useState<SecretProvider>()
   const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const controller = useRef<AbortController | null>(null)
   const heading = useRef<HTMLDivElement | null>(null)
   const hasReviewed = useRef(false)
@@ -72,7 +72,7 @@ export function SecretProviderForm({
       const { credentials: _credentials, ...publicConfiguration } = input()
       setReview(publicConfiguration)
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
     }
   }
   async function save() {
@@ -95,7 +95,7 @@ export function SecretProviderForm({
       await navigate({ to: '/settings', search: { tab: 'secret-providers', saved: result.name } })
     } catch (cause) {
       if (!request.signal.aborted) {
-        setError(message(cause))
+        setError(requestFailure(cause))
         if (cause instanceof APIError && cause.status === 409) {
           if (provider) setConflict(true)
           else {
@@ -129,7 +129,7 @@ export function SecretProviderForm({
         )
       setCurrent(latest)
     } catch (cause) {
-      if (!request.signal.aborted) setError(message(cause))
+      if (!request.signal.aborted) setError(requestFailure(cause))
     } finally {
       if (!request.signal.aborted) setBusy(false)
     }

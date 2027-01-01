@@ -92,6 +92,10 @@ func (s *Store) PutInstallationSMTP(ctx context.Context, p Principal, c SMTPSett
 		return c, err
 	}
 	defer tx.Rollback(ctx)
+	// Whoever controls the mail server receives everybody's password resets.
+	if err = s.RequireProvenSession(ctx, tx, p); err != nil {
+		return c, err
+	}
 	// The lock also serializes first writes, before the singleton row exists.
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(793044244)"); err != nil {
 		return c, err

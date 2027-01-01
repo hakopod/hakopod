@@ -103,6 +103,9 @@ func (s *Store) SetHostGrant(ctx context.Context, p Principal, g HostGrant) (Hos
 		return g, err
 	}
 	defer tx.Rollback(ctx)
+	if err = s.RequireProvenSession(ctx, tx, p); err != nil {
+		return g, err
+	}
 	var allowed, eligible bool
 	err = tx.QueryRow(ctx, "SELECT owner AND admin AND NOT disabled FROM identities WHERE id=$1 FOR SHARE", p.ID).Scan(&allowed)
 	if err != nil {

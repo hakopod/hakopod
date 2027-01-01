@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { type BackupSource, type BackupSchedule, useBackupSchedules } from '../lib/backups'
 import { FormPage } from './form-page'
 import { BackupSourceFields } from './backup-source-fields'
@@ -64,7 +65,8 @@ function BackupScheduleForm({ schedule }: { schedule?: BackupSchedule }) {
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true)
   const [issue, setIssue] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const sourceName = source ? names.source(source) : ''
   // Suggested from the database and interval until someone types a name.
   const name = nameTouched ? typedName : `${sourceName} ${everyHours(hours)}`.slice(0, 80)
@@ -110,7 +112,7 @@ function BackupScheduleForm({ schedule }: { schedule?: BackupSchedule }) {
       void cache.invalidateQueries({ queryKey: ['backup-schedules'] })
       back()
     } catch (err) {
-      setError(message(err))
+      setError(requestFailure(err))
     } finally {
       setBusy(false)
     }
@@ -281,13 +283,19 @@ function BackupScheduleForm({ schedule }: { schedule?: BackupSchedule }) {
             </>
           )
         )}
-        {issue && <p className="field-error" role="alert">{issue}</p>}
+        {issue && (
+          <p className="field-error" role="alert">
+            {issue}
+          </p>
+        )}
         {error && <RequestError error={error} />}
       </div>
       <div className="form-footer deploy-footer">
         <span className="dialog-footer-note">
           <Icon name="lock" size={13} />
-          {step === 'review' ? 'Saves only the reviewed schedule' : 'Nothing is saved until the review'}
+          {step === 'review'
+            ? 'Saves only the reviewed schedule'
+            : 'Nothing is saved until the review'}
         </span>
         <div className="deploy-footer-actions">
           <Button

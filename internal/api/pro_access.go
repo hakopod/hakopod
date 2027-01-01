@@ -66,6 +66,7 @@ func mfaRecoveryRoute(method, path string) bool {
 	switch method + " " + path {
 	case "GET /api/v1/me", "GET /api/v1/auth/security", "GET /api/v1/auth/profile", "GET /api/v1/auth/sessions", "GET /api/v1/settings/appearance", "GET /api/v1/license",
 		"POST /api/v1/auth/logout", "POST /api/v1/auth/mfa/totp/start", "POST /api/v1/auth/mfa/totp/confirm", "POST /api/v1/auth/mfa/verify",
+		"POST /api/v1/auth/passkeys/verify/start", "POST /api/v1/auth/passkeys/verify/finish",
 		"POST /api/v1/auth/passkeys/register/start", "POST /api/v1/auth/passkeys/register/finish":
 		return true
 	}
@@ -84,15 +85,20 @@ func (s *Server) authMFAVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	var secret []byte
 	var step int64
-	if err := s.Store.Pool.QueryRow(r.Context(), "SELECT totp_secret,totp_step FROM identities WHERE id=$1 AND NOT disabled AND (locked_until IS NULL OR locked_until<now())", who(r).ID).Scan(&secret, &step); err != nil {
+	var paused bool
+	if err := s.Store.Pool.QueryRow(r.Context(), "SELECT totp_secret,totp_step,COALESCE(locked_until>=now(),false) FROM identities WHERE id=$1 AND NOT disabled", who(r).ID).Scan(&secret, &step, &paused); err != nil {
 		authFailure(w, store.ErrUnauthorized)
+		return
+	}
+	if paused {
+		authFailure(w, errCodesPaused)
 		return
 	}
 	if err := s.verifyMFA(r.Context(), who(r).ID, secret, step, in.Code); err != nil {
 		authFailure(w, err)
 		return
 	}
-	if _, err := s.Store.Pool.Exec(r.Context(), "UPDATE api_keys SET mfa_verified=true WHERE id=$1 AND revoked_at IS NULL", who(r).KeyID); err != nil {
+	if err := s.Store.VerifySession(r.Context(), who(r)); err != nil {
 		authFailure(w, err)
 		return
 	}

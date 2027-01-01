@@ -61,6 +61,60 @@ func (s *Server) oauthConfig(provider string) (*oauth2.Config, error) {
 	}
 	return c, nil
 }
+
+// oauthAuthorization begins one provider round trip. The state holds what the
+// callback may do, and the cookie ties the callback to this browser.
+func (s *Server) oauthAuthorization(w http.ResponseWriter, r *http.Request, provider string, config *oauth2.Config, settings loginProvider, pending map[string]string) (string, error) {
+	verifier := oauth2.GenerateVerifier()
+	binding := store.NewID() + store.NewID()
+	pending["provider"], pending["verifier"], pending["binding"], pending["nonce"], pending["fingerprint"] = provider, verifier, binding, binding, providerFingerprint(settings)
+	state, err := s.Store.NewChallenge(r.Context(), "oauth", pending, 5*time.Minute)
+	if err != nil {
+		return "", err
+	}
+	http.SetCookie(w, &http.Cookie{Name: "hakopod_oauth", Value: binding, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(s.Auth.PublicURL, "https://"), SameSite: http.SameSiteLaxMode, MaxAge: 300})
+	return config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("nonce", binding)), nil
+}
+
+// authOAuthConnect adds a provider to the signed-in account. It is the way in
+// for an account whose address was never proven, which a provider sign-in alone
+// may not join: here the password and session prove the account.
+func (s *Server) authOAuthConnect(w http.ResponseWriter, r *http.Request) {
+	if !human(w, r) {
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.reauthenticateHuman(r.Context(), who(r), in.Password, in.Code); err != nil {
+		authFailure(w, err)
+		return
+	}
+	if err := s.Store.RequireProvenFactor(r.Context(), who(r)); err != nil {
+		authFailure(w, err)
+		return
+	}
+	provider := r.PathValue("provider")
+	config, _, settings, err := s.configuredOAuth(r.Context(), provider)
+	if err != nil {
+		if errors.Is(err, store.ErrLicenseRequired) {
+			authFailure(w, err)
+			return
+		}
+		problem(w, 409, "provider_not_configured", "this sign-in provider has not been configured by the operator")
+		return
+	}
+	address, err := s.oauthAuthorization(w, r, provider, config, settings, map[string]string{"intent": "connect", "identity_id": who(r).ID, "key_id": who(r).KeyID})
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, map[string]string{"authorization_url": address})
+}
 func (s *Server) authOAuthStart(w http.ResponseWriter, r *http.Request) {
 	intent := r.URL.Query().Get("intent")
 	if intent != "" && intent != "login" && intent != "register" {
@@ -91,15 +145,12 @@ func (s *Server) authOAuthStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	verifier := oauth2.GenerateVerifier()
-	binding := store.NewID() + store.NewID()
-	state, err := s.Store.NewChallenge(r.Context(), "oauth", map[string]string{"provider": provider, "verifier": verifier, "binding": binding, "intent": intent, "invite_token": r.URL.Query().Get("invite_token"), "fingerprint": providerFingerprint(settings), "nonce": binding}, 5*time.Minute)
+	address, err := s.oauthAuthorization(w, r, provider, config, settings, map[string]string{"intent": intent, "invite_token": r.URL.Query().Get("invite_token")})
 	if err != nil {
 		authFailure(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "hakopod_oauth", Value: binding, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(s.Auth.PublicURL, "https://"), SameSite: http.SameSiteLaxMode, MaxAge: 300})
-	http.Redirect(w, r, config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("nonce", binding)), http.StatusFound)
+	http.Redirect(w, r, address, http.StatusFound)
 }
 
 type oauthIdentity struct{ Subject, Email, Name string }
@@ -248,6 +299,14 @@ func (s *Server) authOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	latest, err := s.readLoginProvider(ctx, provider)
 	if err != nil || !latest.Enabled || providerFingerprint(latest) != pending["fingerprint"] {
 		authFailure(w, store.ErrUnauthorized)
+		return
+	}
+	if pending["intent"] == "connect" {
+		if err = s.Store.ConnectProvider(ctx, pending["identity_id"], pending["key_id"], identityProvider, verified.Subject, verified.Email); err != nil {
+			authFailure(w, err)
+			return
+		}
+		write(w, 200, map[string]any{"connected": true, "provider": provider})
 		return
 	}
 	id, err := s.Store.ResolveOAuthAccount(ctx, identityProvider, verified.Subject, verified.Email, verified.Name, s.Auth.PublicSignupEnabled() && pending["intent"] == "register", pending["invite_token"])

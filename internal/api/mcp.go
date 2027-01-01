@@ -48,7 +48,7 @@ func (s *Server) registerMCPRoutes(routes *http.ServeMux) {
 	if s.CloudControlPlane {
 		return
 	}
-	routes.HandleFunc("/api/v1/mcp", func(w http.ResponseWriter, r *http.Request) { s.mcp(w, r, routes) })
+	routes.HandleFunc("/api/v1/mcp", func(w http.ResponseWriter, r *http.Request) { s.mcp(w, r, s.proven(routes)) })
 }
 func mcpAccept(value string) bool {
 	jsonOK, sseOK := false, false

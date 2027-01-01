@@ -216,6 +216,11 @@ func TestPublicRegistrationVerificationAndPrivateWorkspace(t *testing.T) {
 	if user["owner"] == true || user["admin"] == true {
 		t.Fatal("public account gained installation access")
 	}
+	// The mailed token proves the address, so later rules must not doubt it.
+	var unknown bool
+	if err := h.db.Pool.QueryRow(ctx, "SELECT email_proof_unknown FROM identities WHERE id=$1", user["id"]).Scan(&unknown); err != nil || unknown {
+		t.Fatal("a verified registration does not count as proof of the address", unknown, err)
+	}
 	session := registered["token"].(string)
 	h.call("POST", "/auth/register/verify", "", map[string]string{"token": token}, 401)
 	h.call("GET", "/users", session, nil, 403)

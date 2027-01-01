@@ -128,7 +128,8 @@ https://YOUR_DASHBOARD_ORIGIN/api/v1/auth/oauth/gitlab/callback
 
 The callback uses an HttpOnly browser state binding, one-use state, S256 PKCE and
 the GitLab.com token/userinfo endpoints. It requires `email_verified:true` and an
-existing enabled local account, a matching live invitation, or the Cloud signup policy.
+existing enabled local account with a confirmed address, a matching live invitation, or
+the Cloud signup policy.
 TOTP continuation applies in the same way as other provider logins. OAuth login
 credentials and source-integration tokens are separate. No GitLab self-hosted
 issuer URL can be supplied by an API caller.

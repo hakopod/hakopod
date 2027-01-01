@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import {
   edgeDraft,
   editableProxySettings,
@@ -189,7 +189,7 @@ function ProxyForm({ current }: { current: ProxyStatus }) {
   const [compared, setCompared] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const formRef = useInstallationFormFocus(Boolean(review))
   const navigate = useNavigate()
   const cache = useQueryClient()
@@ -229,7 +229,7 @@ function ProxyForm({ current }: { current: ProxyStatus }) {
       void cache.invalidateQueries({ queryKey })
       await navigate({ to: '/settings', search: { tab: 'edge' } })
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
       if (cause instanceof APIError && cause.status === 409) setConflict(true)
     } finally {
       setBusy(false)
@@ -243,7 +243,7 @@ function ProxyForm({ current }: { current: ProxyStatus }) {
     try {
       changes = prepare()
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
       return
     }
     setBusy(true)
@@ -261,7 +261,7 @@ function ProxyForm({ current }: { current: ProxyStatus }) {
       setConflict(false)
       setCompared(true)
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
     } finally {
       setBusy(false)
     }
@@ -284,7 +284,7 @@ function ProxyForm({ current }: { current: ProxyStatus }) {
           setReview(prepare())
           setError('')
         } catch (cause) {
-          setError(message(cause))
+          setError(requestFailure(cause))
           setShowAdvanced(true)
         }
       }}

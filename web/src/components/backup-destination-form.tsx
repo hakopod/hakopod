@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message } from '../lib/api'
+import { requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { type BackupDestination, useBackupDestinations } from '../lib/backups'
 import { FormPage } from './form-page'
 import { ChoiceCards, FlowSteps, PendingButton } from './create-flow'
@@ -55,7 +56,8 @@ function BackupDestinationForm({ destination }: { destination?: BackupDestinatio
   const [saved, setSaved] = useState(false)
   const [issue, setIssue] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const back = () => void navigate({ to: '/backups', search: { tab: 'destinations' } })
   const location = [bucket, prefix].filter(Boolean).join('/')
   const credentialsChanged = Boolean(access || secret || session)
@@ -122,7 +124,7 @@ function BackupDestinationForm({ destination }: { destination?: BackupDestinatio
       if (key) setRecovery(key)
       else back()
     } catch (err) {
-      setError(message(err))
+      setError(requestFailure(err))
     } finally {
       setBusy(false)
     }
@@ -424,8 +426,8 @@ function BackupDestinationForm({ destination }: { destination?: BackupDestinatio
                     check the bucket and credentials.
                   </Consequence>
                   <Consequence tone="warning">
-                    Endpoint, bucket, prefix and encryption key cannot change later. To move
-                    backups elsewhere, add another destination.
+                    Endpoint, bucket, prefix and encryption key cannot change later. To move backups
+                    elsewhere, add another destination.
                   </Consequence>
                   {!identity && (
                     <Consequence>
@@ -449,7 +451,9 @@ function BackupDestinationForm({ destination }: { destination?: BackupDestinatio
       <div className="form-footer deploy-footer">
         <span className="dialog-footer-note">
           <Icon name="lock" size={13} />
-          {step === 'review' ? 'Saves only the reviewed storage' : 'Nothing is saved until the review'}
+          {step === 'review'
+            ? 'Saves only the reviewed storage'
+            : 'Nothing is saved until the review'}
         </span>
         <div className="deploy-footer-actions">
           <Button

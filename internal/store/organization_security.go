@@ -38,6 +38,16 @@ func (s *Store) SetOrganizationSecurity(ctx context.Context, p Principal, requir
 		return OrganizationSecurity{}, err
 	}
 	defer tx.Rollback(ctx)
+	// Without the requirement a password alone opens a working session again, so
+	// only a person at a browser may drop it, and no agent on their behalf.
+	if !required {
+		if p.CredentialType != "browser" {
+			return OrganizationSecurity{}, fmt.Errorf("%w: only an administrator in a browser session can make MFA optional", ErrForbidden)
+		}
+		if err = s.RequireProvenSession(ctx, tx, p); err != nil {
+			return OrganizationSecurity{}, err
+		}
+	}
 	if required {
 		if err = s.requireFeaturesTx(ctx, tx, "team_mfa"); err != nil {
 			return OrganizationSecurity{}, err
@@ -97,6 +107,9 @@ func (s *Store) CheckFactorRemovalTx(ctx context.Context, tx pgx.Tx, p Principal
 		return fmt.Errorf("%w: your organization requires at least one authenticator or passkey", ErrForbidden)
 	}
 	if !remaining {
+		if _, err := tx.Exec(ctx, "DELETE FROM recovery_codes WHERE identity_id=$1", p.ID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, "UPDATE api_keys SET mfa_verified=false WHERE identity_id=$1 AND kind IN ('browser','cli')", p.ID)
 		return err
 	}

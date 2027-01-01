@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/hakopod/hakopod/internal/models"
 )
 
 // Mail limits survive API restarts and do not retain raw email addresses.
@@ -46,6 +48,10 @@ func (s *Store) AllowAuthMail(ctx context.Context, email string) (bool, error) {
 	}
 	return tag.RowsAffected() == 1, tx.Commit(ctx)
 }
+
+// ErrAddressUnproven refuses to join an account to its address owner while
+// somebody else may hold its password or a session.
+var ErrAddressUnproven = errors.New("this account's email address was never confirmed; sign in with its password first, then connect the provider under Account security")
 
 type registrationDraft struct {
 	Email, Name  string
@@ -116,7 +122,7 @@ func (s *Store) createVerifiedAccountTx(ctx context.Context, tx pgx.Tx, name, em
 		name = "New account"
 	}
 	id := NewID()
-	_, err := tx.Exec(ctx, "INSERT INTO identities(id,name,email,email_verified,password_hash,onboarding_required) VALUES($1,$2,$3,true,$4,true)", id, name, email, hash)
+	_, err := tx.Exec(ctx, "INSERT INTO identities(id,name,email,email_verified,email_proof_unknown,password_hash,onboarding_required) VALUES($1,$2,$3,true,false,$4,true)", id, name, email, hash)
 	if err != nil {
 		var pgError *pgconn.PgError
 		if errors.As(err, &pgError) && pgError.Code == "23505" {
@@ -151,6 +157,17 @@ func (s *Store) CompleteRegistration(ctx context.Context, token string) (string,
 	return id, tx.Commit(ctx)
 }
 
+// ErrResetNeedsAdministrator: a passkey signs in without the password, so on an
+// account whose address was never proven a mailed reset would leave the access
+// of whoever added it. Removing it instead would take away a second factor.
+var ErrResetNeedsAdministrator = fmt.Errorf("%w: this account has a passkey and its email address was never confirmed; sign in with the passkey, or ask an administrator to reset its sign-in methods", ErrForbidden)
+
+// unprovenAddress holds for an account whose address nobody has shown to own.
+// The installation owner is excluded where access ends because of it: they
+// created the account with the installer secret.
+const unprovenAddress = "(NOT i.email_verified OR i.email_proof_unknown)"
+const resetRefused = "(NOT i.owner AND " + unprovenAddress + " AND EXISTS(SELECT 1 FROM passkeys WHERE identity_id=i.id))"
+
 func (s *Store) BeginPasswordReset(ctx context.Context, email string) (string, error) {
 	email, err := NormalizeEmail(email)
 	if err != nil {
@@ -162,12 +179,16 @@ func (s *Store) BeginPasswordReset(ctx context.Context, email string) (string, e
 	}
 	var id string
 	var hash []byte
-	err = s.Pool.QueryRow(ctx, "SELECT id,password_hash FROM identities WHERE lower(email)=$1 AND NOT disabled", email).Scan(&id, &hash)
+	var refused bool
+	err = s.Pool.QueryRow(ctx, "SELECT id,password_hash,"+resetRefused+" FROM identities i WHERE lower(email)=$1 AND NOT disabled", email).Scan(&id, &hash, &refused)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
+	}
+	if refused {
+		return "", ErrResetNeedsAdministrator
 	}
 	sum := sha256.Sum256(hash)
 	return s.NewChallenge(ctx, "password-reset", map[string]string{"identity_id": id, "password_digest": hex.EncodeToString(sum[:])}, 15*time.Minute)
@@ -192,26 +213,43 @@ func (s *Store) ResetPassword(ctx context.Context, token, password string) error
 		return ErrUnauthorized
 	}
 	var old []byte
-	if err = tx.QueryRow(ctx, "SELECT password_hash FROM identities WHERE id=$1 AND NOT disabled FOR UPDATE", draft["identity_id"]).Scan(&old); err != nil {
+	var first bool
+	if err = tx.QueryRow(ctx, "SELECT password_hash,NOT owner AND "+unprovenAddress+" FROM identities i WHERE id=$1 AND NOT disabled FOR UPDATE", draft["identity_id"]).Scan(&old, &first); err != nil {
 		return ErrUnauthorized
+	}
+	// A separate statement, so it sees a passkey committed while waiting above.
+	var refused bool
+	if err = tx.QueryRow(ctx, "SELECT "+resetRefused+" FROM identities i WHERE id=$1", draft["identity_id"]).Scan(&refused); err != nil {
+		return err
+	}
+	if refused {
+		return ErrResetNeedsAdministrator
 	}
 	sum := sha256.Sum256(old)
 	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(draft["password_digest"])) != 1 {
 		return ErrUnauthorized
 	}
-	if _, err = tx.Exec(ctx, "UPDATE identities SET password_hash=$2,email_verified=true,failed_logins=0,locked_until=NULL,updated_at=now() WHERE id=$1", draft["identity_id"], hash); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE identities SET password_hash=$2,email_verified=true,email_proof_unknown=false,failed_logins=0,locked_until=NULL,updated_at=now() WHERE id=$1", draft["identity_id"], hash); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE api_keys SET revoked_at=now() WHERE identity_id=$1 AND kind IN ('browser','cli') AND revoked_at IS NULL", draft["identity_id"]); err != nil {
+	if err = endSessionsTx(ctx, tx, draft["identity_id"]); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE device_codes SET approved=false WHERE identity_id=$1 AND consumed_at IS NULL", draft["identity_id"]); err != nil {
+	// The first proof of the address also ends API keys made before it, and the
+	// grants behind automatic deployments: whoever set one up can still deploy
+	// with this account's rights by pushing to the repository they chose. Later
+	// resets keep both, so automation survives a forgotten password. The model
+	// gateway's grant stays, since only the server itself uses it and it reaches
+	// nothing but the gateway.
+	if first {
+		if _, err = tx.Exec(ctx, "UPDATE api_keys SET revoked_at=now() WHERE identity_id=$1 AND revoked_at IS NULL AND NOT (kind='integration' AND project=$2 AND environment=$3 AND application=$4)", draft["identity_id"], models.GatewayProject, models.GatewayEnvironment, models.GatewayApplication); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM auth_challenges WHERE data->>'identity_id'=$1", draft["identity_id"]); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "DELETE FROM auth_challenges WHERE kind IN ('password-reset','mfa-login') AND data->>'identity_id'=$1", draft["identity_id"]); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(ctx, "INSERT INTO audit_events(identity_id,action,resource) VALUES($1,'account.password.reset',$1)", draft["identity_id"]); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO audit_events(identity_id,action,resource,metadata) VALUES($1,'account.password.reset',$1,$2)", draft["identity_id"], JSON(map[string]bool{"api_keys_revoked": first})); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -372,15 +410,17 @@ func (s *Store) inviteDetailsTx(ctx context.Context, tx pgx.Tx, token string) (I
 	if len(parts) != 2 || len(parts[0]) != 32 || len(parts[1]) != 64 {
 		return Invite{}, ErrUnauthorized
 	}
-	sum := sha256.Sum256([]byte(parts[1]))
 	var v Invite
-	var digest []byte
-	err := tx.QueryRow(ctx, "SELECT id,email,COALESCE(team_id,''),COALESCE(project,''),role,expires_at,digest FROM invites WHERE id=$1 AND accepted_at IS NULL AND expires_at>now() FOR UPDATE", parts[0]).Scan(&v.ID, &v.Email, &v.TeamID, &v.Project, &v.Role, &v.ExpiresAt, &digest)
-	if errors.Is(err, pgx.ErrNoRows) || subtle.ConstantTimeCompare(sum[:], digest) != 1 {
+	var link, mail []byte
+	err := tx.QueryRow(ctx, "SELECT id,email,COALESCE(team_id,''),COALESCE(project,''),role,expires_at,digest,mail_digest FROM invites WHERE id=$1 AND accepted_at IS NULL AND expires_at>now() FOR UPDATE", parts[0]).Scan(&v.ID, &v.Email, &v.TeamID, &v.Project, &v.Role, &v.ExpiresAt, &link, &mail)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Invite{}, ErrUnauthorized
 	}
 	if err != nil {
 		return Invite{}, err
+	}
+	if valid, _ := inviteTokenMatch(parts[1], link, mail); !valid {
+		return Invite{}, ErrUnauthorized
 	}
 	features := []string{"invitations"}
 	if v.TeamID != "" {
@@ -406,7 +446,11 @@ func (s *Store) ResolveOAuthAccount(ctx context.Context, provider, subject, emai
 	var id string
 	err = tx.QueryRow(ctx, "SELECT i.id FROM oauth_identities o JOIN identities i ON i.id=o.identity_id WHERE o.provider=$1 AND o.subject=$2 AND NOT i.disabled", provider, subject).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, "SELECT id FROM identities WHERE lower(email)=$1 AND NOT disabled FOR UPDATE", email).Scan(&id)
+		var unproven bool
+		err = tx.QueryRow(ctx, "SELECT id,"+unprovenAddress+" FROM identities i WHERE lower(email)=$1 AND NOT disabled FOR UPDATE", email).Scan(&id, &unproven)
+		if err == nil && unproven {
+			return "", ErrAddressUnproven
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			var invited bool
 			if inviteToken != "" {
@@ -430,8 +474,56 @@ func (s *Store) ResolveOAuthAccount(ctx context.Context, provider, subject, emai
 	} else if err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE identities SET email_verified=true WHERE id=$1 AND lower(email)=$2", id, email); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE identities SET email_verified=true,email_proof_unknown=false WHERE id=$1 AND lower(email)=$2", id, email); err != nil {
 		return "", err
 	}
 	return id, tx.Commit(ctx)
 }
+
+// ConnectProvider links a provider to the account of a live session. The
+// session proves the account and the provider proves the address, so both must
+// name the same one.
+func (s *Store) ConnectProvider(ctx context.Context, identity, key, provider, subject, email string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(793044216)"); err != nil {
+		return err
+	}
+	// This also refuses when the session has ended meanwhile.
+	if _, err = s.RequireProvenFactorTx(ctx, tx, Principal{ID: identity, KeyID: key}); err != nil {
+		return err
+	}
+	var address string
+	if err = tx.QueryRow(ctx, "SELECT lower(email) FROM identities WHERE id=$1 AND email IS NOT NULL", identity).Scan(&address); err != nil {
+		return ErrUnauthorized
+	}
+	if address != email {
+		return ErrProviderAddress
+	}
+	var owner string
+	err = tx.QueryRow(ctx, "SELECT identity_id FROM oauth_identities WHERE provider=$1 AND subject=$2", provider, subject).Scan(&owner)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if owner != "" && owner != identity {
+		return ErrProviderInUse
+	}
+	if owner == "" {
+		if _, err = tx.Exec(ctx, "INSERT INTO oauth_identities(provider,subject,identity_id) VALUES($1,$2,$3)", provider, subject, identity); err != nil {
+			return fmt.Errorf("%w: another account at this provider is already connected", ErrConflict)
+		}
+	}
+	if _, err = tx.Exec(ctx, "UPDATE identities SET email_verified=true,email_proof_unknown=false WHERE id=$1", identity); err != nil {
+		return err
+	}
+	if err = auditIdentityTx(ctx, tx, Principal{ID: identity, KeyID: key}, "account.provider.connect", identity, map[string]string{"provider": provider}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+var ErrProviderAddress = errors.New("the provider account uses a different email address than this account")
+var ErrProviderInUse = errors.New("this provider account already signs in to another account")

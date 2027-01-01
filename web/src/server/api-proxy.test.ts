@@ -49,22 +49,27 @@ test('database reliability requests preserve browser authority, revision and can
     const controller = new AbortController()
     const input = new Request(request(path, 'POST', body), { signal: controller.signal })
     assert.equal(
-      (await proxy({ request: request(path, 'POST', body, false), params: { _splat: path } })).status,
+      (await proxy({ request: request(path, 'POST', body, false), params: { _splat: path } }))
+        .status,
       401,
     )
     const foreign = new Request(input.clone())
     foreign.headers.set('Origin', 'https://untrusted.example')
     assert.equal((await proxy({ request: foreign, params: { _splat: path } })).status, 403)
-    const mocked = t.mock.method(globalThis, 'fetch', async (url: unknown, init: RequestInit = {}) => {
-      assert.equal(new URL(String(url)).pathname, `/api/v1/${path}`)
-      assert.equal(init.method, 'POST')
-      assert.equal(init.body, JSON.stringify(body))
-      assert.equal(new Headers(init.headers).get('Authorization'), `Bearer ${token}`)
-      assert.equal(init.signal?.aborted, false)
-      controller.abort()
-      assert.equal(init.signal?.aborted, true)
-      return Response.json({ accepted: true })
-    })
+    const mocked = t.mock.method(
+      globalThis,
+      'fetch',
+      async (url: unknown, init: RequestInit = {}) => {
+        assert.equal(new URL(String(url)).pathname, `/api/v1/${path}`)
+        assert.equal(init.method, 'POST')
+        assert.equal(init.body, JSON.stringify(body))
+        assert.equal(new Headers(init.headers).get('Authorization'), `Bearer ${token}`)
+        assert.equal(init.signal?.aborted, false)
+        controller.abort()
+        assert.equal(init.signal?.aborted, true)
+        return Response.json({ accepted: true })
+      },
+    )
     assert.equal((await proxy({ request: input, params: { _splat: path } })).status, 200)
     assert.equal(mocked.mock.callCount(), 1)
     mocked.mock.restore()
@@ -734,6 +739,44 @@ test('OIDC start is public while forwarding only its temporary OAuth state', asy
   assert.equal(response.headers.get('Location'), 'https://identity.example.test/authorize')
   assert.match(response.headers.get('Set-Cookie') || '', /HttpOnly.*SameSite=Lax/)
   assert.equal(response.headers.get('Set-Cookie')?.includes('Domain='), false)
+})
+
+test('second-factor and provider connection routes need a session and a same-origin request', async (t) => {
+  const reached: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    reached.push(String(url).split('/api/v1/')[1])
+    return Response.json(
+      { authorization_url: 'https://accounts.google.com/o/oauth2/auth?state=unit' },
+      { headers: { 'Set-Cookie': 'hakopod_oauth=unit_state; Path=/' } },
+    )
+  })
+  const cookie = `hakopod_session=${sealSession('hs_unit_test_not_a_real_session_12345678')}`
+  const paths = [
+    'auth/passkeys/verify/start',
+    'auth/passkeys/verify/finish',
+    'auth/mfa/recovery-codes',
+    'auth/oauth/google/connect',
+    'users/user_unit/mfa/reset',
+  ]
+  for (const path of paths) {
+    const send = (headers: Record<string, string>) =>
+      proxy({
+        request: new Request(`http://127.0.0.1:4173/api/v1/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: '{}',
+        }),
+        params: { _splat: path },
+      })
+    assert.equal((await send({ Origin: 'http://127.0.0.1:4173' })).status, 401, path)
+    assert.equal((await send({ Origin: 'https://other.example', Cookie: cookie })).status, 403)
+    assert.equal((await send({ Origin: 'http://127.0.0.1:4173', Cookie: cookie })).status, 200)
+  }
+  assert.deepEqual(reached, paths)
+  assert.equal(
+    allowed.some((pattern) => pattern.test('auth/oauth/other/connect')),
+    false,
+  )
 })
 
 test('Slack callback uses a short-lived callback session and forwards only an approved relative redirect', async (t) => {

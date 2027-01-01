@@ -8,7 +8,7 @@ import { Badge } from './ui/surfaces'
 import type { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
 import { useScope, canOpenHostTerminal } from '../lib/scope'
 import { Button } from './ui/button'
 import { Icon } from './icons'
@@ -46,7 +46,7 @@ export default function PodTerminal({
   const [state, setState] = useState('Disconnected')
   const [busy, setBusy] = useState(false)
   const [connected, setConnected] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [copied, setCopied] = useState(false)
   const element = useRef<HTMLDivElement>(null)
   const active = useRef<Session | null>(null)
@@ -258,7 +258,7 @@ export default function PodTerminal({
           }
         } catch (err) {
           if (!abort.signal.aborted && alive.current) {
-            setError(message(err))
+            setError(requestFailure(err))
             close('Input connection closed')
           }
         } finally {
@@ -312,7 +312,7 @@ export default function PodTerminal({
         generation === attempt.current &&
         !(err instanceof DOMException && err.name === 'AbortError')
       ) {
-        setError(message(err))
+        setError(requestFailure(err))
         close('Connection unavailable')
       }
     } finally {

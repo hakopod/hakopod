@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -72,6 +73,10 @@ func TestOAuthVerifiedIdentityStateAndPKCE(t *testing.T) {
 	})
 	ownerToken := h.owner()
 	owner := h.call("GET", "/me", ownerToken, nil, 200)
+	// A provider joins by address only after the address was proven.
+	if _, err := h.db.Pool.Exec(context.Background(), "UPDATE identities SET email_verified=true,email_proof_unknown=false WHERE id=$1", owner["id"]); err != nil {
+		t.Fatal(err)
+	}
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	begin := func(name string) (string, *http.Cookie) {
 		t.Helper()

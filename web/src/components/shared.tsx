@@ -100,14 +100,30 @@ export function RequestError({
 }) {
   return (
     <ErrorToast message={message(error)} remember={remember}>
-      {error instanceof APIError && error.code && (
-        <details className="text-xs">
-          <summary>Error details</summary>
-          <code>{error.code}</code>
-        </details>
-      )}
+      {error instanceof APIError && error.code && <RequestErrorCode code={error.code} />}
       {children}
     </ErrorToast>
+  )
+}
+
+/** What a failed request says beyond its message: the way out, and the code. */
+export function RequestErrorCode({ code }: { code: string }) {
+  return (
+    <>
+      {code === 'mfa_verification_required' && (
+        // A new tab keeps what was typed here. Both tabs share the session.
+        <Button asChild size="sm">
+          <a href="/settings?tab=account" target="_blank" rel="noreferrer">
+            Open Account security
+            <span className="sr-only"> in a new tab</span>
+          </a>
+        </Button>
+      )}
+      <details className="text-xs">
+        <summary>Error details</summary>
+        <code>{code}</code>
+      </details>
+    </>
   )
 }
 

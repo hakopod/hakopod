@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import {
   accessQueryKey,
   confirmPolicy,
@@ -63,7 +63,7 @@ function AccessPolicyForm({ current }: { current: Access }) {
   const [vpnOnly, setVPNOnly] = useState(Boolean(policy.vpn_only))
   const [elsewhere, setElsewhere] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const pending = current.pending_until ? new Date(current.pending_until) : null
 
   async function run(action: () => Promise<Access>) {
@@ -73,7 +73,7 @@ function AccessPolicyForm({ current }: { current: Access }) {
     try {
       cache.setQueryData(accessQueryKey, await action())
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
       if (cause instanceof APIError && cause.status === 409)
         void cache.invalidateQueries({ queryKey: accessQueryKey })
     } finally {

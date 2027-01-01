@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { authenticatedResponse, oauth, pendingMFA, signIn, signOut } from './auth.ts'
+import {
+  authenticatedResponse,
+  connectProvider,
+  oauth,
+  pendingMFA,
+  signIn,
+  signOut,
+} from './auth.ts'
 import { openSession, sealSession, sessionToken } from './session.ts'
 
 const origin = 'http://127.0.0.1:4173'
@@ -198,4 +205,71 @@ test('OAuth state is host-only, errors stay private, and sign-out revokes upstre
   )
   assert.equal((await logout.json()).server_session_revoked, true)
   assert.match(logout.headers.get('Set-Cookie')!, /Max-Age=0/)
+})
+
+test('connecting a provider binds the round trip to this browser and returns only a secure address', async (t) => {
+  let upstreamHeaders: Record<string, string> = {
+    'Set-Cookie': 'hakopod_oauth=unit_state; Path=/; HttpOnly; SameSite=Lax',
+  }
+  let result: unknown = {
+    authorization_url: 'https://github.com/login/oauth/authorize?state=unit',
+    token,
+  }
+  let status = 200
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit = {}) => {
+    assert.match(String(url), /auth\/oauth\/github\/connect$/)
+    assert.equal(init.method, 'POST')
+    assert.equal(new Headers(init.headers).get('Authorization'), `Bearer ${token}`)
+    return Response.json(result, { status, headers: upstreamHeaders })
+  })
+  const connect = () =>
+    connectProvider(request({ password: 'unit' }), 'auth/oauth/github/connect', token)
+  const started = await connect()
+  assert.equal(started.status, 200)
+  assert.deepEqual(await started.json(), {
+    authorization_url: 'https://github.com/login/oauth/authorize?state=unit',
+  })
+  assert.match(
+    started.headers.get('Set-Cookie')!,
+    /hakopod_oauth=unit_state.*HttpOnly.*SameSite=Lax/,
+  )
+  result = { authorization_url: 'javascript:alert(1)' }
+  assert.equal((await connect()).status, 502)
+  result = { authorization_url: 'https://github.com/login/oauth/authorize?state=unit' }
+  upstreamHeaders = {}
+  assert.equal((await connect()).status, 502)
+  status = 403
+  result = { error: { code: 'mfa_verification_required', message: 'Verify this session', token } }
+  const refused = await connect()
+  assert.equal(refused.status, 403)
+  assert.equal((await refused.text()).includes(token), false)
+})
+
+test('provider outcomes lead to a page with the next step and never open a session', async (t) => {
+  let status = 403
+  let result: unknown = { error: { code: 'address_unconfirmed', message: 'Not confirmed' } }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(result, { status }))
+  const callback = () =>
+    oauth(
+      new Request(`${origin}/api/v1/auth/oauth/google/callback?state=test&code=unit`),
+      'auth/oauth/google/callback',
+    )
+  const expect = async (location: string) => {
+    const response = await callback()
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('Location'), location)
+    const cookies = response.headers.getSetCookie()
+    assert.equal(cookies.length, 1)
+    assert.match(cookies[0], /^hakopod_oauth=;.*Max-Age=0/)
+  }
+  await expect('/#notice=address_unconfirmed')
+  result = { error: { code: 'provider_address_mismatch', message: 'Different address' } }
+  await expect('/settings?tab=account#provider_error=provider_address_mismatch')
+  status = 200
+  result = { connected: true, provider: 'google' }
+  await expect('/settings?tab=account#provider=google')
+  // Any other refusal keeps the plain answer; names on Object.prototype are not outcomes.
+  status = 400
+  result = { error: { code: 'constructor', message: 'Refused' } }
+  assert.equal((await callback()).status, 400)
 })

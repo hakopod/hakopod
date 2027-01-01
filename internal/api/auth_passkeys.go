@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/hakopod/hakopod/internal/store"
+	"github.com/jackc/pgx/v5"
 	"io"
 	"net"
 	"net/http"
@@ -91,10 +93,13 @@ func (s *Server) passkeyList(ctx context.Context, id string) ([]passkeyInfo, err
 
 type pendingPasskey struct {
 	IdentityID string               `json:"identity_id"`
+	KeyID      string               `json:"key_id,omitempty"`
 	Name       string               `json:"name"`
 	Session    webauthn.SessionData `json:"session"`
 }
 
+// reauthenticateHuman asks for the password again and, with an authenticator, for
+// a code. The code proves the factor, so it also verifies this session.
 func (s *Server) reauthenticateHuman(ctx context.Context, p store.Principal, password, code string) error {
 	v, err := s.Store.CheckPassword(ctx, p.Email, password)
 	if err != nil {
@@ -107,7 +112,10 @@ func (s *Server) reauthenticateHuman(ctx context.Context, p store.Principal, pas
 		if code == "" {
 			return store.ErrMFARequired
 		}
-		return s.verifyMFA(ctx, v.ID, v.TOTPSecret, v.TOTPStep, code)
+		if err = s.verifyMFA(ctx, v.ID, v.TOTPSecret, v.TOTPStep, code); err != nil {
+			return err
+		}
+		return s.Store.VerifySession(ctx, p)
 	}
 	return nil
 }
@@ -131,6 +139,10 @@ func (s *Server) authPasskeyRegisterStart(w http.ResponseWriter, r *http.Request
 		authFailure(w, err)
 		return
 	}
+	if err := s.Store.RequireProvenFactor(r.Context(), who(r)); err != nil {
+		authFailure(w, err)
+		return
+	}
 	wa, err := s.webAuthn()
 	if err != nil {
 		problem(w, 409, "passkeys_not_configured", "passkeys require a configured HTTPS or local development public URL")
@@ -150,7 +162,7 @@ func (s *Server) authPasskeyRegisterStart(w http.ResponseWriter, r *http.Request
 		authFailure(w, store.ErrInput)
 		return
 	}
-	challenge, err := s.Store.NewChallenge(r.Context(), "passkey-register", pendingPasskey{user.ID, in.Name, *session}, 5*time.Minute)
+	challenge, err := s.Store.NewChallenge(r.Context(), "passkey-register", pendingPasskey{IdentityID: user.ID, Name: in.Name, Session: *session}, 5*time.Minute)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -201,13 +213,12 @@ func (s *Server) authPasskeyRegisterFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var id string
-	if err = tx.QueryRow(r.Context(), "SELECT id FROM identities WHERE id=$1 AND NOT disabled FOR UPDATE", user.ID).Scan(&id); err != nil {
-		authFailure(w, store.ErrUnauthorized)
+	if _, err = s.Store.RequireProvenFactorTx(r.Context(), tx, who(r)); err != nil {
+		authFailure(w, err)
 		return
 	}
-	var count int
-	if err = tx.QueryRow(r.Context(), "SELECT count(*) FROM passkeys WHERE identity_id=$1", user.ID).Scan(&count); err != nil {
+	var count, codesLeft int
+	if err = tx.QueryRow(r.Context(), "SELECT (SELECT count(*) FROM passkeys WHERE identity_id=$1),(SELECT count(*) FROM recovery_codes WHERE identity_id=$1)", user.ID).Scan(&count, &codesLeft); err != nil {
 		authFailure(w, err)
 		return
 	}
@@ -220,11 +231,29 @@ func (s *Server) authPasskeyRegisterFinish(w http.ResponseWriter, r *http.Reques
 		authFailure(w, store.ErrConflict)
 		return
 	}
+	// The ceremony proved the new passkey, so this session counts as verified,
+	// and an account without recovery codes gets them now: a lost passkey must
+	// not lock its owner out.
+	out := map[string]any{"id": key, "name": pending.Name}
+	if codesLeft == 0 {
+		if out["recovery_codes"], err = s.Store.IssueRecoveryCodesTx(r.Context(), tx, user.ID); err != nil {
+			authFailure(w, err)
+			return
+		}
+	}
+	if _, err = tx.Exec(r.Context(), "UPDATE api_keys SET mfa_verified=true WHERE id=$1", who(r).KeyID); err != nil {
+		authFailure(w, err)
+		return
+	}
+	if err = passkeyAudit(r.Context(), tx, who(r), "passkey.add", key, pending.Name); err != nil {
+		authFailure(w, err)
+		return
+	}
 	if err = tx.Commit(r.Context()); err != nil {
 		authFailure(w, err)
 		return
 	}
-	write(w, 201, map[string]string{"id": key, "name": pending.Name})
+	write(w, 201, out)
 }
 func (s *Server) authPasskeyLoginStart(w http.ResponseWriter, r *http.Request) {
 	var in struct{}
@@ -292,14 +321,8 @@ func (s *Server) authPasskeyLoginFinish(w http.ResponseWriter, r *http.Request) 
 		problem(w, 401, "invalid_passkey", "the passkey assertion could not be verified")
 		return
 	}
-	key := base64.RawURLEncoding.EncodeToString(credential.ID)
-	result, err := s.Store.Pool.Exec(r.Context(), "UPDATE passkeys SET credential=$2,last_used_at=now() WHERE id=$1 AND identity_id=$4 AND credential=$3", key, store.JSON(credential), loaded.Original[key], loaded.ID)
-	if err != nil {
+	if err = s.recordPasskeyUse(r.Context(), loaded, credential); err != nil {
 		authFailure(w, err)
-		return
-	}
-	if result.RowsAffected() != 1 {
-		authFailure(w, store.ErrUnauthorized)
 		return
 	}
 	session, err := s.Store.NewVerifiedSession(r.Context(), loaded.ID, "browser", "", "", nil, true)
@@ -308,6 +331,108 @@ func (s *Server) authPasskeyLoginFinish(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.sessionResponse(w, r, session)
+}
+
+// recordPasskeyUse stores the new signature counter only over the state that was
+// checked, so the same assertion cannot be used twice at once.
+func (s *Server) recordPasskeyUse(ctx context.Context, user *passkeyUser, credential *webauthn.Credential) error {
+	key := base64.RawURLEncoding.EncodeToString(credential.ID)
+	result, err := s.Store.Pool.Exec(ctx, "UPDATE passkeys SET credential=$2,last_used_at=now() WHERE id=$1 AND identity_id=$4 AND credential=$3", key, store.JSON(credential), user.Original[key], user.ID)
+	if err == nil && result.RowsAffected() != 1 {
+		return store.ErrUnauthorized
+	}
+	return err
+}
+
+func passkeyAudit(ctx context.Context, tx pgx.Tx, p store.Principal, action, key, name string) error {
+	_, err := tx.Exec(ctx, "INSERT INTO audit_events(identity_id,key_id,action,resource,metadata) VALUES($1,$2,$3,$1,$4)", p.ID, p.KeyID, action, store.JSON(map[string]string{"passkey": key, "name": name}))
+	return err
+}
+
+// authPasskeyVerifyStart and authPasskeyVerifyFinish make a passkey the second
+// step of a password sign-in: the session exists already and becomes verified.
+// The challenge belongs to that session and names only the account's passkeys.
+func (s *Server) authPasskeyVerifyStart(w http.ResponseWriter, r *http.Request) {
+	if !human(w, r) {
+		return
+	}
+	var in struct{}
+	if !decode(w, r, &in) {
+		return
+	}
+	wa, err := s.webAuthn()
+	if err != nil {
+		problem(w, 409, "passkeys_not_configured", "passkeys require a configured HTTPS or local development public URL")
+		return
+	}
+	user, err := s.passkeyUser(r.Context(), who(r).ID)
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	if len(user.Credentials) == 0 {
+		authFailure(w, fmt.Errorf("%w: this account has no passkey", store.ErrInput))
+		return
+	}
+	options, session, err := wa.BeginLogin(user, webauthn.WithUserVerification(protocol.VerificationRequired))
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	challenge, err := s.Store.NewChallenge(r.Context(), "passkey-verify", pendingPasskey{IdentityID: user.ID, KeyID: who(r).KeyID, Session: *session}, 5*time.Minute)
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, map[string]any{"challenge": challenge, "options": options})
+}
+func (s *Server) authPasskeyVerifyFinish(w http.ResponseWriter, r *http.Request) {
+	if !human(w, r) {
+		return
+	}
+	var in struct {
+		Challenge  string          `json:"challenge"`
+		Credential json.RawMessage `json:"credential"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	c, err := s.Store.ConsumeChallenge(r.Context(), in.Challenge, "passkey-verify")
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	var pending pendingPasskey
+	if json.Unmarshal(c.Data, &pending) != nil || pending.IdentityID != who(r).ID || pending.KeyID != who(r).KeyID {
+		authFailure(w, store.ErrUnauthorized)
+		return
+	}
+	user, err := s.passkeyUser(r.Context(), who(r).ID)
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	wa, err := s.webAuthn()
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	request := r.Clone(r.Context())
+	request.Body = io.NopCloser(bytes.NewReader(in.Credential))
+	credential, err := wa.FinishLogin(user, pending.Session, request)
+	if err != nil || credential.Authenticator.CloneWarning {
+		problem(w, 401, "invalid_passkey", "the passkey assertion could not be verified")
+		return
+	}
+	if err = s.recordPasskeyUse(r.Context(), user, credential); err != nil {
+		authFailure(w, err)
+		return
+	}
+	if err = s.Store.VerifySession(r.Context(), who(r)); err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, map[string]bool{"verified": true})
 }
 func (s *Server) authPasskeyDelete(w http.ResponseWriter, r *http.Request) {
 	if !human(w, r) {
@@ -330,17 +455,25 @@ func (s *Server) authPasskeyDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if _, err = s.Store.RequireProvenFactorTx(r.Context(), tx, who(r)); err != nil {
+		authFailure(w, err)
+		return
+	}
 	if err = s.Store.CheckFactorRemovalTx(r.Context(), tx, who(r), r.PathValue("id"), false); err != nil {
 		authFailure(w, err)
 		return
 	}
-	result, err := tx.Exec(r.Context(), "DELETE FROM passkeys WHERE id=$1 AND identity_id=$2", r.PathValue("id"), who(r).ID)
+	var name string
+	err = tx.QueryRow(r.Context(), "DELETE FROM passkeys WHERE id=$1 AND identity_id=$2 RETURNING name", r.PathValue("id"), who(r).ID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = store.ErrUnauthorized
+	}
 	if err != nil {
 		authFailure(w, err)
 		return
 	}
-	if result.RowsAffected() != 1 {
-		authFailure(w, store.ErrUnauthorized)
+	if err = passkeyAudit(r.Context(), tx, who(r), "passkey.remove", r.PathValue("id"), name); err != nil {
+		authFailure(w, err)
 		return
 	}
 	if err = tx.Commit(r.Context()); err != nil {

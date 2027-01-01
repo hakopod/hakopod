@@ -2241,6 +2241,13 @@ export const policyOperations = [
     "summary": "Read observed request routing for the service."
   },
   {
+    "id": "resetUserFactors",
+    "method": "POST",
+    "path": "/users/{id}/mfa/reset",
+    "category": "admin",
+    "summary": "Remove the authenticator, passkeys and recovery codes of a user."
+  },
+  {
     "id": "resizeManagedDatabase",
     "method": "POST",
     "path": "/databases/{id}/resize",

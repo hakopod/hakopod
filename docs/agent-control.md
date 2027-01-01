@@ -67,6 +67,7 @@ See [contract generation](agent-parity/contract-generation.md) for the generatio
 | Administer the installation | `admin` and `agent:admin` | `--installation --allow-admin` | `installation=true` and `allow_admin=true` |
 
 Each option enables only its action category. An option does not grant an API permission.
+An agent cannot make [organization MFA](pro-access.md#organization-mfa) optional. Only an administrator in a browser session can, and that session must be verified when the administrator has a second factor.
 CLI and MCP resource inspection also require `deployments:read`. Include it when creating an execution key for those interfaces.
 Machine keys require explicit execution permissions and a project/environment scope.
 CLI credentials also require explicit execution permissions. An administrator wildcard does not enable machine or CLI execution.

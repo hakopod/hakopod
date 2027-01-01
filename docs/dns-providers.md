@@ -61,6 +61,34 @@ Every save and delete writes an audit event, `dns.provider.configure` or
 `dns.provider.delete`, in the same transaction as the row. A provider that still
 owns records cannot be deleted.
 
+## Who can write records
+
+Anyone who may deploy an application can use the providers of its scope for the
+hostnames of that application. What they can do depends on whether they manage the
+provider. An administrator manages every provider. A delegated project owner
+manages the providers of exactly their project and environment, not an
+installation-wide one.
+
+Someone who manages the provider can create records and replace any record that is
+in the way. Someone who only deploys the application can:
+
+- create records for a hostname at which no DNS record exists, or whose existing
+  records already name this application
+- create records for a hostname this application has proven
+- replace a record that this application created here and that still has the value
+  Hakopod wrote
+
+They cannot replace any other record. They also cannot use a hostname that another
+application uses, or one that has not been proven while a record of any type or a
+wildcard record answers for it. The answer is then `conflict` with
+`can_replace: false`. An administrator can create the records, or you can add the
+TXT record at the DNS provider yourself and verify the domain, which proves it.
+
+Hakopod remembers the records it writes from this release on. Records written by
+earlier releases count as records of somebody else, so replacing them takes someone
+who manages the provider. A TXT value that the provider returns in quotes is the
+same value.
+
 ## Creating records
 
 `POST /api/v1/applications/{id}/domains/dns-records` takes a provider, up to 20
@@ -74,6 +102,13 @@ Existing records are read before anything is written. An identical record is lef
 alone and reported as `exists`. A different value at the same name and type is a
 `conflict` and is left alone unless you asked for `replace_existing`, and then only
 the exact record that was read is replaced. Nothing is ever blind-written.
+`can_replace` in each result says whether you may ask for the replacement; see
+[who can write records](#who-can-write-records). For someone who does not manage the
+provider the routing record is written first. If the provider refuses it, for
+example because somebody else took the name a moment earlier, the ownership record
+is not written. A name that gets only a TXT or MX record in that moment is not
+noticed. Without a routing target only the ownership record is written, after the
+same check that the name is free.
 
 Each hostname has six seconds and the whole request has 60, since the hostnames are
 written one after another; the provider client holds a single connection, so
@@ -95,5 +130,6 @@ endpoint are covered by tests against a real PostgreSQL with an injected DNS
 client: a mixed bulk over four hostnames returning four different statuses with a
 200, a hostname the application does not own refused, a provider out of scope
 refused, the idempotency header enforced, and no provider text or stored token in
-any response body. Nothing here has been exercised against a real Cloudflare
+any response body. A fake zone also covers what a deployer may and may not change,
+including CNAME records, wildcards and hostnames of other applications. Nothing here has been exercised against a real Cloudflare
 account.

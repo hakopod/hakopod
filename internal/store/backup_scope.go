@@ -73,6 +73,16 @@ func authorizeBackupSource(ctx context.Context, q backupQuerier, p Principal, so
 func (s *Store) AuthorizeBackupSource(ctx context.Context, p Principal, source backup.Source) error {
 	return authorizeBackupSource(ctx, s.Pool, p, source)
 }
+
+// CarriesManagementBackup reports whether id, a schedule, a destination or a
+// backup, belongs to a copy of the management database.
+func (s *Store) CarriesManagementBackup(ctx context.Context, id string) (bool, error) {
+	var carries bool
+	err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backup_schedules WHERE (id=$1 OR destination_id=$1) AND source->>'kind'='management')
+ OR EXISTS(SELECT 1 FROM backup_artifacts WHERE (id=$1 OR destination_id=$1) AND deleted_at IS NULL AND source->>'kind'='management')
+ OR EXISTS(SELECT 1 FROM backup_jobs WHERE destination_id=$1 AND status IN ('queued','running') AND source->>'kind'='management')`, id).Scan(&carries)
+	return carries, err
+}
 func authorizeBackupJob(ctx context.Context, q backupQuerier, p Principal, j backup.Job) error {
 	if j.Kind == "restore" && !p.IsAdmin() {
 		if !p.CanManageBackups() || (j.Source.Kind != "database" && j.Source.Kind != "managed_database" && j.Source.Kind != "docker_import") || j.Target == nil {

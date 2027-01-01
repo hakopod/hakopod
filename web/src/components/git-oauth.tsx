@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message } from '../lib/api'
+import { requestFailure, type RequestFailure } from '../lib/api'
 import { useScope } from '../lib/scope'
 import { useGitProviderSetup, type GitConnection } from '../lib/git-connections'
 import { Button } from './ui/button'
@@ -37,7 +37,7 @@ export function GitWebhookAddress({ path }: { path: string }) {
 }
 export function GitOAuthAuthorize({ connection }: { connection: GitConnection }) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   return (
     <div className="grid gap-3">
       <p className="field-help">
@@ -68,7 +68,7 @@ export function GitOAuthAuthorize({ connection }: { connection: GitConnection })
               throw new Error('GitLab returned an unsupported authorization address.')
             window.location.assign(target.href)
           } catch (cause) {
-            setError(message(cause))
+            setError(requestFailure(cause))
             setBusy(false)
           }
         }}
@@ -88,7 +88,7 @@ export function GitOAuthCallback() {
   const cache = useQueryClient()
   const started = useRef(false)
   const [result, setResult] = useState<GitConnection | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   useEffect(() => {
     if (!(scope.identity.admin || scope.identity.can_manage_git) || started.current) return
     started.current = true
@@ -110,7 +110,7 @@ export function GitOAuthCallback() {
         void cache.invalidateQueries({ queryKey: ['git-connections'] })
         void cache.invalidateQueries({ queryKey: ['git-connection', connection.id] })
       })
-      .catch((cause) => setError(message(cause)))
+      .catch((cause) => setError(requestFailure(cause)))
   }, [scope.identity.admin || scope.identity.can_manage_git, cache])
   if (!(scope.identity.admin || scope.identity.can_manage_git))
     return (

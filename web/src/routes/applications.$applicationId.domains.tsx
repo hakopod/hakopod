@@ -1,10 +1,11 @@
 import { Input } from '../components/ui/input'
 import { SelectField } from '../components/ui/select'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
 import { message, timestamp } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { useScope, useResourceScope } from '../lib/scope'
 import type { components } from '../lib/api.generated'
 import type { Plan } from '../lib/types'
@@ -74,6 +75,17 @@ function ApplicationDomains() {
   const [recordAction, setRecordAction] = useState<RecordAction | null>(null)
   const [recordResults, setRecordResults] = useState<RecordResult[] | null>(null)
   const [recordProvider, setRecordProvider] = useState('')
+  useReturnedFocus(busy)
+  // The pressed button leaves with the section it replaces, so the focus moves
+  // to the heading of the section that takes its place.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const view = plan ? 'plan' : recordAction ? 'records' : recordResults ? 'results' : 'domains'
+  const shown = useRef(view)
+  useEffect(() => {
+    if (shown.current === view) return
+    shown.current = view
+    heading.current?.focus()
+  }, [view])
   if (application.isPending || domains.isPending) return <Loading />
   if (application.error || domains.error || !application.data)
     return <ErrorState error={application.error || domains.error} />
@@ -89,7 +101,7 @@ function ApplicationDomains() {
   const provider = providers.find((item) => item.id === recordProvider) || providers[0]
   const awaitingDNS = (domains.data?.items || []).filter((domain) => !domain.verified)
   const conflicting = (recordResults || [])
-    .filter((result) => result.status === 'conflict')
+    .filter((result) => result.status === 'conflict' && result.can_replace)
     .map((result) => result.hostname)
   function reviewRecords(hostnames: string[], replace = false) {
     setError('')
@@ -190,6 +202,7 @@ function ApplicationDomains() {
       <div className="form-body">
         {plan ? (
           <FormSection
+            headingRef={heading}
             title="Routing revision"
             description={`Revision ${plan.expected_revision} to ${plan.expected_revision + 1}`}
             icon="globe"
@@ -210,6 +223,7 @@ function ApplicationDomains() {
           </FormSection>
         ) : recordAction ? (
           <FormSection
+            headingRef={heading}
             title="Review DNS records"
             description="The records that will be created at your DNS provider."
           >
@@ -279,7 +293,7 @@ function ApplicationDomains() {
             ) : (
               <p className="field-help">
                 Records that already exist are reported, never replaced. Replacing is offered once a
-                name is reported as taken by something else.
+                name is reported as taken by a record you may replace.
               </p>
             )}
             {recordAction.replace && (
@@ -294,6 +308,7 @@ function ApplicationDomains() {
           <>
             {recordResults && (
               <FormSection
+                headingRef={heading}
                 title="DNS record results"
                 description="What your DNS provider reported for each hostname."
               >
@@ -315,7 +330,7 @@ function ApplicationDomains() {
                         <p className="field-help">
                           {result.status === 'created'
                             ? 'These records are now at the provider.'
-                            : 'These are the records for this hostname; they were not written now.'}
+                            : 'These are the records this hostname needs. One of them may already have been written.'}
                         </p>
                         <dl className="service-definition-list">
                           {result.records?.map((record) => (
@@ -351,6 +366,7 @@ function ApplicationDomains() {
               Deployment status, DNS resolution, and certificate readiness are reported separately.
             </Note>
             <FormSection
+              headingRef={recordResults ? undefined : heading}
               title="Custom domains"
               description="Saved domain mappings and ownership verification for this application."
               icon="globe"
@@ -361,8 +377,7 @@ function ApplicationDomains() {
                     disabled={busy}
                     onClick={() => reviewRecords(awaitingDNS.map((domain) => domain.hostname))}
                   >
-                    Create DNS records for {awaitingDNS.length} domain
-                    {awaitingDNS.length === 1 ? '' : 's'} awaiting DNS
+                    Create DNS records for {awaitingDNS.length} domains
                   </Button>
                 </div>
               )}

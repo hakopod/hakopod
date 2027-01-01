@@ -206,6 +206,71 @@ export async function signIn(request: Request) {
   }
 }
 
+// The API binds each provider round trip to this browser with a cookie. Take its
+// value from the API response and store it under this dashboard's own name.
+function providerBinding(request: Request, response: Response) {
+  const value = response.headers
+    .getSetCookie()
+    .find((item) => item.startsWith('hakopod_oauth='))
+    ?.split(';')[0]
+    .slice('hakopod_oauth='.length)
+  return value && value.length <= 1024
+    ? temporaryCookie(request, 'hakopod_oauth', value, true)
+    : undefined
+}
+
+// Connecting a provider starts from a signed-in page with a password, so it is a
+// POST. The browser then follows the returned address.
+export async function connectProvider(request: Request, path: string, token: string) {
+  try {
+    const input = await boundedBody(request, 4096)
+    if (input === null) return failure(413, 'The request is too large.')
+    const response = await fetch(apiURL(path), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: input,
+      redirect: 'error',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+    })
+    const text = await boundedBody(response, 64 * 1024)
+    if (text === null)
+      return failure(502, 'The identity provider response exceeded its size limit.')
+    const result = JSON.parse(text)
+    if (!response.ok) return upstreamFailure(response.status, result?.error)
+    const cookie = providerBinding(request, response)
+    if (
+      !cookie ||
+      typeof result?.authorization_url !== 'string' ||
+      new URL(result.authorization_url).protocol !== 'https:'
+    )
+      return failure(502, 'The identity provider did not initialize securely.')
+    return Response.json(
+      { authorization_url: result.authorization_url },
+      { headers: { ...privateHeaders, 'Set-Cookie': cookie } },
+    )
+  } catch {
+    return failure(
+      503,
+      'The provider could not be connected. Try again when the management API is ready.',
+      'connection_failed',
+    )
+  }
+}
+
+// Outcomes of a provider round trip that a person can act on. They belong on a
+// page with the next step, not in a bare API response.
+const providerOutcomes: Record<string, string> = {
+  address_unconfirmed: '/#notice=address_unconfirmed',
+  provider_address_mismatch: '/settings?tab=account#provider_error=provider_address_mismatch',
+  provider_in_use: '/settings?tab=account#provider_error=provider_in_use',
+  mfa_verification_required: '/settings?tab=account#provider_error=mfa_verification_required',
+  conflict: '/settings?tab=account#provider_error=conflict',
+}
+
 export async function oauth(request: Request, path: string) {
   const match = path.match(/^auth\/oauth\/(github|google|gitlab|oidc)\/(start|callback)$/)
   if (!match || request.method !== 'GET') return failure(404, 'Unknown sign-in endpoint.')
@@ -230,18 +295,14 @@ export async function oauth(request: Request, path: string) {
       }
       if (new URL(location).protocol !== 'https:')
         return failure(502, 'The identity provider did not return a secure redirect.')
-      const stateCookie = response.headers
-        .getSetCookie()
-        .find((item) => item.startsWith('hakopod_oauth='))
-      const value = stateCookie?.split(';')[0].slice('hakopod_oauth='.length)
-      if (!value || value.length > 1024)
-        return failure(502, 'The identity provider did not initialize securely.')
+      const binding = providerBinding(request, response)
+      if (!binding) return failure(502, 'The identity provider did not initialize securely.')
       return new Response(null, {
         status: 302,
         headers: {
           ...privateHeaders,
           Location: location,
-          'Set-Cookie': temporaryCookie(request, 'hakopod_oauth', value, true),
+          'Set-Cookie': binding,
         },
       })
     }
@@ -270,6 +331,22 @@ export async function oauth(request: Request, path: string) {
       )
       return new Response(null, { status: 303, headers })
     }
+    const code = (result.error as Record<string, unknown> | undefined)?.code
+    const outcome =
+      response.ok && result.connected === true
+        ? `/settings?tab=account#provider=${match[1]}`
+        : !response.ok && typeof code === 'string' && Object.hasOwn(providerOutcomes, code)
+          ? providerOutcomes[code]
+          : undefined
+    if (outcome)
+      return new Response(null, {
+        status: 303,
+        headers: {
+          ...privateHeaders,
+          Location: outcome,
+          'Set-Cookie': temporaryCookie(request, 'hakopod_oauth', '', true),
+        },
+      })
     const authenticated = await authenticatedResponse(
       request,
       new Response(body, {

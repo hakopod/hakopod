@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, type ReactNode, type Ref } from 'react'
 import { Card } from '@hakopod/hatch-ui/components/card'
 import { HeadingHelp, PageHeader } from './shared'
 
@@ -64,10 +64,9 @@ function revealFormControl(page: HTMLElement, target: HTMLElement) {
     )
   )
     return
-  const focusBounds =
-    target.matches('input[type="checkbox"], input[type="radio"]')
-      ? target.closest<HTMLElement>('label') || target
-      : target
+  const focusBounds = target.matches('input[type="checkbox"], input[type="radio"]')
+    ? target.closest<HTMLElement>('label') || target
+    : target
   const rect = focusBounds.getBoundingClientRect()
   if (!rect.width || !rect.height) return
   const viewport = window.visualViewport
@@ -122,17 +121,22 @@ export function FormSection({
   title,
   description,
   children,
+  headingRef,
 }: {
   title: string
   description?: string
   children: ReactNode
   icon?: string
+  /** Lets a page move the focus here when this section replaces another. */
+  headingRef?: Ref<HTMLHeadingElement>
 }) {
   const id = useId()
   return (
     <Card className="form-card hako-form-section" role="region" aria-labelledby={id}>
       <header>
-        <h2 id={id}>{title}</h2>
+        <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+          {title}
+        </h2>
         {description && <HeadingHelp title={title}>{description}</HeadingHelp>}
       </header>
       <div className="form-card-content">{children}</div>

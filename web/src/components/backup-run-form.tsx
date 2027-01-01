@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message } from '../lib/api'
+import { requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import {
   engineLabel,
   engineManagedSource,
@@ -36,12 +37,11 @@ export default function BackupRunForm({
   const [touched, setTouched] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const preset = touched
     ? undefined
-    : names.targets.data?.items.find(
-        (item) => item.available && sourceKey(item) === initialSource,
-      )
+    : names.targets.data?.items.find((item) => item.available && sourceKey(item) === initialSource)
   const source = picked || (preset ? sourceFromTarget(preset) : null)
   const destination =
     pickedDestination ||
@@ -68,7 +68,7 @@ export default function BackupRunForm({
       void cache.invalidateQueries({ queryKey: ['backups'] })
       void navigate({ to: '/backups/$jobId', params: { jobId: job.id } })
     } catch (err) {
-      setError(message(err))
+      setError(requestFailure(err))
     } finally {
       setBusy(false)
     }
@@ -122,8 +122,8 @@ export default function BackupRunForm({
               </Consequence>
               {engineManagedSource(source) ? (
                 <Consequence>
-                  {engineLabel(source.engine)} writes this backup to the bucket itself. Hakopod waits
-                  for it for up to two hours.
+                  {engineLabel(source.engine)} writes this backup to the bucket itself. Hakopod
+                  waits for it for up to two hours.
                 </Consequence>
               ) : (
                 <Consequence>

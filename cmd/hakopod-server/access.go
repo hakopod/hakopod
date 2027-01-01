@@ -38,6 +38,30 @@ func runAccessReset() error {
 	return nil
 }
 
+// runFactorReset readmits a person who lost every second factor when no
+// administrator can do it in the dashboard, which is always so for the owner.
+func runFactorReset(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: hakopod-server factor-reset <email address>")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := accessStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	actor := os.Getenv("HAKOPOD_ACCESS_RESET_ACTOR")
+	if actor == "" {
+		actor = "host"
+	}
+	if err = db.ResetFactorsFromHost(ctx, args[0], actor); err != nil {
+		return fmt.Errorf("reset the second factors: %w", err)
+	}
+	fmt.Println("The authenticator, passkeys and recovery codes of this account are removed and its sessions ended. Sign in with the password and add a new factor.")
+	return nil
+}
+
 func accessStore(ctx context.Context) (*store.Store, error) {
 	if err := loadOperatorConfig(); err != nil {
 		return nil, err

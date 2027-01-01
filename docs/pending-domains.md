@@ -26,7 +26,9 @@ Record creation never marks a domain verified and never runs verification itself
 which also keeps a premature lookup from caching a negative answer and spoiling
 your next retry. Records that were already present come back as existing, a
 different value at the same name comes back as a conflict and is left alone, and a
-failure on one hostname does not stop the others.
+failure on one hostname does not stop the others. Replacing a record that this
+application did not create takes someone who manages the DNS provider; see
+[who can write records](dns-providers.md#who-can-write-records).
 
 For an apex domain, use your DNS provider's supported alias or flattening facility,
 or route the host's address appropriately. Hakopod never creates an address record

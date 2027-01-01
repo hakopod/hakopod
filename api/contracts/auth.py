@@ -16,7 +16,7 @@ schemas["ProjectMember"] = obj({"identity_id":S,"team_id":S,"name":S,"role":S},[
 schemas["Invite"] = obj({"id":S,"email":S,"team_id":S,"project":S,"role":S,"expires_at":T},["id","email","role","expires_at"])
 schemas["InviteCreated"] = obj({"invite":ref("Invite"),"invite_url":S,"delivered":B},["invite","invite_url","delivered"])
 schemas["Passkey"] = obj({"id":S,"name":S,"created_at":T,"last_used_at":{"anyOf":[T,{"type":"null"}]}},["id","name","created_at","last_used_at"])
-schemas["AccountSecurity"] = obj({"totp_enabled":B,"password_enabled":B,"recovery_codes_remaining":I,"passkeys":array(ref("Passkey"))},["totp_enabled","password_enabled","recovery_codes_remaining","passkeys"])
+schemas["AccountSecurity"] = obj({"totp_enabled":B,"password_enabled":B,"recovery_codes_remaining":I,"passkeys":array(ref("Passkey")),"address_confirmed":{**B,"description":"Whether the email address was proven by a mailed link or a provider sign-in. An invitation link that was copied by hand does not prove it."},"providers":{**array(S),"description":"Sign-in providers connected to this account."}},["totp_enabled","password_enabled","recovery_codes_remaining","passkeys"])
 schemas["PasskeyChallenge"] = obj({"challenge":S,"options":obj({"publicKey":mapping({})},["publicKey"])},["challenge","options"])
 schemas["DeviceAuthorization"] = obj({"device_code":S,"user_code":S,"verification_uri":S,"verification_uri_complete":S,"expires_in":I,"interval":I},["device_code","user_code","verification_uri","verification_uri_complete","expires_in","interval"])
 schemas["DeviceScope"] = obj({"id":S,"label":S,"project":S,"environment":S,"permissions":array(S)},["id","label","project","environment"])
@@ -50,18 +50,23 @@ authroute("/auth/device","get","getDeviceConsent",ref("DeviceDetails"))
 paths["/auth/device"]["get"]["parameters"].append({"name":"user_code","in":"query","required":True,"schema":S})
 authroute("/auth/device/approve","post","approveDeviceAuthorization",obj({"approved":B},["approved"]),obj({"user_code":S,"approve":B,"project":S,"environment":S,"scope_id":S},["user_code","approve"]))
 authroute("/auth/oauth/{provider}/start","get","startProviderLogin",obj({}),status="302",public=True)
-authroute("/auth/oauth/{provider}/callback","get","finishProviderLogin",{"oneOf":[ref("HumanSessionCreated"),obj({"mfa_required":B,"challenge":S},["mfa_required","challenge"])]},public=True)
+authroute("/auth/oauth/{provider}/callback","get","finishProviderLogin",{"oneOf":[ref("HumanSessionCreated"),obj({"mfa_required":B,"challenge":S},["mfa_required","challenge"]),obj({"connected":B,"provider":S},["connected","provider"])]},public=True)
+authroute("/auth/oauth/{provider}/connect","post","connectLoginProvider",obj({"authorization_url":S},["authorization_url"]),obj({"password":S,"code":S},["password"]))
 paths["/auth/oauth/{provider}/callback"]["get"]["parameters"] += [{"name":v,"in":"query","schema":S} for v in ["state","code","error"]]
-for path in ["/auth/oauth/{provider}/start","/auth/oauth/{provider}/callback"]:
-    for parameter in paths[path]["get"]["parameters"]:
+for path, method in [("/auth/oauth/{provider}/start","get"),("/auth/oauth/{provider}/callback","get"),("/auth/oauth/{provider}/connect","post")]:
+    for parameter in paths[path][method]["parameters"]:
         if parameter["name"] == "provider":parameter["schema"]={"type":"string","enum":["github","google","gitlab","oidc"]}
 authroute("/auth/passkeys/register/start","post","beginPasskeyRegistration",ref("PasskeyChallenge"),obj({"name":S,"password":S,"code":S},["name","password"]))
-authroute("/auth/passkeys/register/finish","post","finishPasskeyRegistration",obj({"id":S,"name":S},["id","name"]),obj({"challenge":S,"credential":mapping({})},["challenge","credential"]),"201")
+authroute("/auth/passkeys/register/finish","post","finishPasskeyRegistration",obj({"id":S,"name":S,"recovery_codes":{**array(S),"description":"New recovery codes, present when the account had none left. They are shown once."}},["id","name"]),obj({"challenge":S,"credential":mapping({})},["challenge","credential"]),"201")
 authroute("/auth/passkeys/login/start","post","beginPasskeyLogin",ref("PasskeyChallenge"),obj({}),public=True)
 authroute("/auth/passkeys/login/finish","post","finishPasskeyLogin",ref("HumanSessionCreated"),obj({"challenge":S,"credential":mapping({})},["challenge","credential"]),public=True)
+authroute("/auth/passkeys/verify/start","post","beginPasskeyVerification",ref("PasskeyChallenge"),obj({}))
+authroute("/auth/passkeys/verify/finish","post","finishPasskeyVerification",obj({"verified":B},["verified"]),obj({"challenge":S,"credential":mapping({})},["challenge","credential"]))
+authroute("/auth/mfa/recovery-codes","post","replaceRecoveryCodes",obj({"recovery_codes":array(S)},["recovery_codes"]),obj({"password":S,"code":S},["password"]))
 authroute("/auth/passkeys/{id}","delete","deletePasskey",obj({"deleted":B},["deleted"]),obj({"password":S,"code":S},["password"]))
 authroute("/users","get","listUsers",items("User"))
 authroute("/users/{id}","patch","updateUser",obj({"updated":B},["updated"]),obj({"disabled":B,"admin":B},["disabled","admin"]))
+authroute("/users/{id}/mfa/reset","post","resetUserFactors",obj({"reset":B},["reset"]),obj({}))
 authroute("/teams","get","listTeams",items("Team"))
 authroute("/teams","post","createTeam",ref("Team"),obj({"name":S},["name"]),"201")
 authroute("/teams/{id}","delete","deleteTeam",obj({"deleted":B},["deleted"]))

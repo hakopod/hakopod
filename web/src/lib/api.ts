@@ -13,6 +13,10 @@ export function message(error: unknown) {
   const value = error instanceof Error ? error.message : error
   return typeof value === 'string' && value.trim() ? value : 'An unexpected error occurred.'
 }
+/** What a form keeps of a failed request: the error itself, so its code survives. */
+export type RequestFailure = Error | string
+export const requestFailure = (error: unknown): RequestFailure =>
+  error instanceof Error ? error : message(error)
 export const activeDeployment = (status?: string) => status === 'queued' || status === 'running'
 export function timestamp(date?: string | null) {
   return date

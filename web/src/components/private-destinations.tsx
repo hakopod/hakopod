@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
 import type { components } from '../lib/api.generated'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -49,7 +49,7 @@ export function PrivateDestinations() {
   const [proposals, setProposals] = useState<Proposal[] | null>(null)
   const [region, setRegion] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const refresh = () => void cache.invalidateQueries({ queryKey: ['private-egress-bindings'] })
   const run = async (action: () => Promise<unknown>, done: () => void) => {
     setBusy(true)
@@ -58,7 +58,7 @@ export function PrivateDestinations() {
       await action()
       done()
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
     } finally {
       setBusy(false)
     }

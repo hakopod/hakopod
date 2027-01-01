@@ -53,6 +53,26 @@ func (s *Server) backupEncryption(w http.ResponseWriter) bool {
 	}
 	return true
 }
+
+// provenForManagement asks for a proven factor before anything that makes,
+// moves or opens a copy of the management database. It holds the password hashes
+// and every stored credential. id names a schedule, a destination or a backup
+// that may carry such a copy already.
+func (s *Server) provenForManagement(w http.ResponseWriter, r *http.Request, source backup.Source, id string) bool {
+	carries := source.Kind == "management"
+	var err error
+	if !carries && id != "" {
+		carries, err = s.Store.CarriesManagementBackup(r.Context(), id)
+	}
+	if err == nil && carries {
+		err = s.Store.RequireProvenSession(r.Context(), s.Store.Pool, who(r))
+	}
+	if err != nil {
+		backupFailure(w, err)
+		return false
+	}
+	return true
+}
 func backupIdempotency(w http.ResponseWriter, r *http.Request) (string, bool) {
 	key := r.Header.Get("Idempotency-Key")
 	if len(key) < 8 || len(key) > 128 {
@@ -121,6 +141,9 @@ func (s *Server) putBackupDestination(w http.ResponseWriter, r *http.Request) {
 		}
 		if old.Revision != in.ExpectedRevision {
 			backupFailure(w, backup.ErrConflict)
+			return
+		}
+		if !s.provenForManagement(w, r, backup.Source{}, old.ID) {
 			return
 		}
 		if old.Endpoint != d.Endpoint || old.Region != d.Region || old.Bucket != d.Bucket || old.Prefix != d.Prefix || old.PathStyle != d.PathStyle || old.AllowHTTP != d.AllowHTTP {
@@ -258,6 +281,9 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 		backupFailure(w, err)
 		return
 	}
+	if !s.provenForManagement(w, r, in.Source, "") {
+		return
+	}
 	if in.Source.Kind != "managed_database" {
 		if _, err := s.Backups.Runtime.Resolve(r.Context(), in.Source); err != nil {
 			problem(w, 409, "backup_target_unavailable", err.Error())
@@ -378,6 +404,9 @@ func (s *Server) planBackupRestore(w http.ResponseWriter, r *http.Request) {
 		backupFailure(w, err)
 		return
 	}
+	if !s.provenForManagement(w, r, a.Source, "") {
+		return
+	}
 	application, err := s.Store.Application(r.Context(), in.ApplicationID)
 	if err != nil {
 		failure(w, err)
@@ -440,6 +469,9 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if !s.provenForManagement(w, r, backup.Source{}, r.PathValue("id")) {
+		return
+	}
 	job, err := s.Store.AcceptBackupRestore(r.Context(), who(r), r.PathValue("id"), in.PlanID, in.Confirmation, idem)
 	if err != nil {
 		backupFailure(w, err)
@@ -483,6 +515,9 @@ func (s *Server) putBackupSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.Store.AuthorizeBackupSource(r.Context(), who(r), in.Source); err != nil {
 		backupFailure(w, err)
+		return
+	}
+	if !s.provenForManagement(w, r, in.Source, r.PathValue("id")) {
 		return
 	}
 	if in.Source.Kind != "managed_database" {

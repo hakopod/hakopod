@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/store"
 	"net/http"
@@ -105,6 +106,12 @@ func authFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrBusy):
 		w.Header().Set("Retry-After", "3")
 		problem(w, 429, "auth_busy", err.Error())
+	case errors.Is(err, store.ErrAddressUnproven):
+		problem(w, 403, "address_unconfirmed", err.Error())
+	case errors.Is(err, store.ErrProviderAddress):
+		problem(w, 403, "provider_address_mismatch", err.Error())
+	case errors.Is(err, store.ErrProviderInUse):
+		problem(w, 409, "provider_in_use", err.Error())
 	case errors.Is(err, store.ErrMFARequired):
 		problem(w, 401, "mfa_required", err.Error())
 	case errors.Is(err, store.ErrPending):
@@ -142,6 +149,10 @@ func (s *Server) registerAuthRoutes(public, protected *http.ServeMux) {
 	protected.HandleFunc("DELETE /api/v1/auth/sessions/{id}", s.authRevokeSession)
 	protected.HandleFunc("GET /api/v1/auth/security", s.authSecurity)
 	protected.HandleFunc("POST /api/v1/auth/mfa/verify", s.authMFAVerify)
+	protected.HandleFunc("POST /api/v1/auth/mfa/recovery-codes", s.authRecoveryCodes)
+	protected.HandleFunc("POST /api/v1/auth/passkeys/verify/start", s.authPasskeyVerifyStart)
+	protected.HandleFunc("POST /api/v1/auth/passkeys/verify/finish", s.authPasskeyVerifyFinish)
+	protected.HandleFunc("POST /api/v1/auth/oauth/{provider}/connect", s.authOAuthConnect)
 	protected.HandleFunc("GET /api/v1/roles", s.customRoles)
 	protected.HandleFunc("POST /api/v1/roles", s.customRoles)
 	protected.HandleFunc("PUT /api/v1/roles/{role}", s.customRoles)
@@ -158,6 +169,7 @@ func (s *Server) registerAuthRoutes(public, protected *http.ServeMux) {
 	protected.HandleFunc("POST /api/v1/auth/device/approve", s.authDeviceApprove)
 	protected.HandleFunc("GET /api/v1/users", s.authUsers)
 	protected.HandleFunc("PATCH /api/v1/users/{id}", s.authUpdateUser)
+	protected.HandleFunc("POST /api/v1/users/{id}/mfa/reset", s.authResetFactors)
 	protected.HandleFunc("GET /api/v1/teams", s.authTeams)
 	protected.HandleFunc("POST /api/v1/teams", s.authCreateTeam)
 	protected.HandleFunc("DELETE /api/v1/teams/{id}", s.authDeleteTeam)
@@ -248,7 +260,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(p.TOTPSecret) > 0 {
 		if in.Code == "" {
-			authFailure(w, store.ErrMFARequired)
+			authFailure(w, fmt.Errorf("%w; if you never set up an authenticator, ask an administrator to reset your sign-in methods", store.ErrMFARequired))
 			return
 		}
 		if err = s.verifyMFA(r.Context(), p.ID, p.TOTPSecret, p.TOTPStep, in.Code); err != nil {
@@ -317,6 +329,17 @@ func (s *Server) authUpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, 200, map[string]bool{"updated": true})
+}
+func (s *Server) authResetFactors(w http.ResponseWriter, r *http.Request) {
+	var in struct{}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.Store.ResetFactors(r.Context(), who(r), r.PathValue("id")); err != nil {
+		authFailure(w, err)
+		return
+	}
+	write(w, 200, map[string]bool{"reset": true})
 }
 func (s *Server) authTeams(w http.ResponseWriter, r *http.Request) {
 	v, err := s.Store.Teams(r.Context(), who(r))
@@ -419,9 +442,17 @@ func (s *Server) authCreateInvite(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	inviteURL := strings.TrimSuffix(s.Auth.PublicURL, "/") + "/login/invite?token=" + url.QueryEscape(token)
+	inviteBase := strings.TrimSuffix(s.Auth.PublicURL, "/") + "/login/invite?token="
+	inviteURL := inviteBase + url.QueryEscape(token)
 	if in.Deliver {
-		if err = s.sendAuthMail(r.Context(), v.Email, "Your Hakopod invitation", "You were invited to Hakopod. Accept before "+v.ExpiresAt.Format(time.RFC3339)+":\n\n"+inviteURL); err != nil {
+		// The message carries its own link. The one in this response is visible to
+		// the person inviting, so using it does not prove the address.
+		mailed, err := s.Store.MailInviteToken(r.Context(), v.ID)
+		if err != nil {
+			authFailure(w, err)
+			return
+		}
+		if err = s.sendAuthMail(r.Context(), v.Email, "Your Hakopod invitation", "You were invited to Hakopod. Accept before "+v.ExpiresAt.Format(time.RFC3339)+":\n\n"+inviteBase+url.QueryEscape(mailed)); err != nil {
 			problem(w, 503, "email_failed", "invitation created but delivery failed; use the invitation list to issue a new link")
 			return
 		}
@@ -456,7 +487,7 @@ func (s *Server) authAcceptInvite(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	session, err := s.Store.NewSession(r.Context(), id, "browser", "", "", nil)
+	session, err := s.Store.NewVerifiedSession(r.Context(), id, "browser", "", "", nil, p != nil && p.MFAVerified)
 	if err != nil {
 		authFailure(w, err)
 		return

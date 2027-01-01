@@ -100,6 +100,10 @@ prefix plus `hakopod/<job-id>.age`.
   authentication encryption key, installer configuration, Kubernetes state or
   Secrets, application databases, persistent-volume contents, images or external
   object data. It is not a complete host image or cluster-disaster recovery kit.
+  An administrator with a second factor needs a
+  [verified session](accounts.md#second-factors) to make or restore such a backup,
+  and to change a schedule or destination that holds one. Existing schedules keep
+  running.
 
 The logical dump adapters support official `postgres`, `mysql`, and
 `mysql/mysql-server` images and the database declared by their usual

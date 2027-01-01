@@ -1,7 +1,7 @@
 {
-  "contract_sha256": "11925f47172bf6525eb046fd1d808d21f67dddfe36f0695b01fd9da6643e4beb",
-  "contract_operation_count": 454,
-  "literal_dashboard_call_count": 491,
+  "contract_sha256": "2584e7a2177983958ecc82961ae4951e0a292b176fbf01e371f5e2f1316d942d",
+  "contract_operation_count": 459,
+  "literal_dashboard_call_count": 496,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -148,7 +148,7 @@
       "method": "POST",
       "path": "/settings/git-access/repositories",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:197"
+        "web/src/components/git-access.tsx:200"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -273,7 +273,7 @@
       "method": "POST",
       "path": "/auth/device/approve",
       "dashboard_calls": [
-        "web/src/routes/login.device.tsx:51",
+        "web/src/routes/login.device.tsx:53",
         "web/src/routes/login.authorize.tsx:95"
       ],
       "current_interface": "human or protocol prerequisite",
@@ -350,7 +350,7 @@
       "method": "POST",
       "path": "/applications/{id}/domains",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:565"
+        "web/src/routes/applications.$applicationId.domains.tsx:580"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -376,7 +376,7 @@
       "method": "POST",
       "path": "/auth/passkeys/login/start",
       "dashboard_calls": [
-        "web/src/components/auth-screen.tsx:214"
+        "web/src/components/auth-screen.tsx:221"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -400,7 +400,31 @@
       "method": "POST",
       "path": "/auth/passkeys/register/start",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:425"
+        "web/src/components/account-settings.tsx:658"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "identity",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [],
+        "prerequisite": "Complete the dedicated identity or protocol flow.",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "beginPasskeyVerification",
+      "method": "POST",
+      "path": "/auth/passkeys/verify/start",
+      "dashboard_calls": [
+        "web/src/components/account-settings.tsx:521"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -424,7 +448,7 @@
       "method": "POST",
       "path": "/auth/mfa/totp/start",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:398"
+        "web/src/components/account-settings.tsx:631"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -985,7 +1009,31 @@
       "method": "POST",
       "path": "/auth/mfa/totp/confirm",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:402"
+        "web/src/components/account-settings.tsx:635"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "identity",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [],
+        "prerequisite": "Complete the dedicated identity or protocol flow.",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "connectLoginProvider",
+      "method": "POST",
+      "path": "/auth/oauth/{provider}/connect",
+      "dashboard_calls": [
+        "web/src/components/account-settings.tsx:681"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -1094,7 +1142,7 @@
       "method": "POST",
       "path": "/nodes/{name}/cordon",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:174"
+        "web/src/components/node-controls.tsx:176"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1147,7 +1195,7 @@
       "method": "POST",
       "path": "/applications/{id}/domains/dns-records",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:111"
+        "web/src/routes/applications.$applicationId.domains.tsx:123"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1230,7 +1278,7 @@
       "method": "POST",
       "path": "/backup-destinations",
       "dashboard_calls": [
-        "web/src/components/backup-destination-form.tsx:116"
+        "web/src/components/backup-destination-form.tsx:118"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1259,7 +1307,7 @@
       "method": "POST",
       "path": "/backup-schedules",
       "dashboard_calls": [
-        "web/src/components/backup-schedule-form.tsx:109"
+        "web/src/components/backup-schedule-form.tsx:111"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1355,7 +1403,7 @@
         "web/src/components/deploy-dialog.tsx:446",
         "web/src/components/virtual-network-connect.tsx:181",
         "web/src/components/managed-actions-form.tsx:549",
-        "web/src/routes/applications.$applicationId.domains.tsx:651"
+        "web/src/routes/applications.$applicationId.domains.tsx:666"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -1525,7 +1573,7 @@
       "method": "POST",
       "path": "/keys",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:611"
+        "web/src/routes/settings.tsx:614"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1611,7 +1659,7 @@
       "method": "POST",
       "path": "/nodes/enrollments",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:374"
+        "web/src/components/node-controls.tsx:378"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1729,7 +1777,7 @@
       "method": "POST",
       "path": "/projects/{project}/invites",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:847"
+        "web/src/components/team-settings.tsx:852"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1918,7 +1966,7 @@
       "method": "POST",
       "path": "/teams",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:583"
+        "web/src/components/team-settings.tsx:586"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -1953,7 +2001,7 @@
       "method": "POST",
       "path": "/teams/{id}/invites",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:841"
+        "web/src/components/team-settings.tsx:846"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -2517,7 +2565,7 @@
       "method": "DELETE",
       "path": "/auth/passkeys/{id}",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:416"
+        "web/src/components/account-settings.tsx:649"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -2769,7 +2817,7 @@
       "method": "DELETE",
       "path": "/teams/{id}",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:543"
+        "web/src/components/team-settings.tsx:546"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3159,7 +3207,7 @@
       "method": "POST",
       "path": "/auth/mfa/totp/disable",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:411"
+        "web/src/components/account-settings.tsx:644"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -3183,7 +3231,7 @@
       "method": "DELETE",
       "path": "/settings/git-access/repositories/{id}",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:273"
+        "web/src/components/git-access.tsx:277"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3234,7 +3282,7 @@
       "method": "DELETE",
       "path": "/applications/{id}/domains/{hostname}",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:516"
+        "web/src/routes/applications.$applicationId.domains.tsx:531"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3322,7 +3370,7 @@
       "method": "POST",
       "path": "/nodes/{name}/drain",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:168"
+        "web/src/components/node-controls.tsx:170"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3419,7 +3467,7 @@
       "method": "POST",
       "path": "/auth/passkeys/login/finish",
       "dashboard_calls": [
-        "web/src/components/auth-screen.tsx:217"
+        "web/src/components/auth-screen.tsx:224"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -3443,7 +3491,31 @@
       "method": "POST",
       "path": "/auth/passkeys/register/finish",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:431"
+        "web/src/components/account-settings.tsx:664"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "identity",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [],
+        "prerequisite": "Complete the dedicated identity or protocol flow.",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
+      "operation": "finishPasskeyVerification",
+      "method": "POST",
+      "path": "/auth/passkeys/verify/finish",
+      "dashboard_calls": [
+        "web/src/components/account-settings.tsx:524"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -3511,7 +3583,7 @@
       "method": "GET",
       "path": "/auth/security",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:38"
+        "web/src/components/account-settings.tsx:64"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -3752,8 +3824,8 @@
         "web/src/routes/applications.$applicationId.tsx:188",
         "web/src/routes/builds.new.tsx:23",
         "web/src/routes/applications.$applicationId.notifications.tsx:57",
-        "web/src/routes/applications.$applicationId.domains.tsx:40",
-        "web/src/routes/applications.$applicationId.domains.tsx:135",
+        "web/src/routes/applications.$applicationId.domains.tsx:41",
+        "web/src/routes/applications.$applicationId.domains.tsx:147",
         "web/src/routes/applications.$applicationId.environment.tsx:22",
         "web/src/routes/databases.$databaseId.migration-lock-recovery.tsx:55",
         "web/src/routes/applications.$applicationId.certificates.tsx:21"
@@ -3874,8 +3946,8 @@
       "method": "GET",
       "path": "/auth/status",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:811",
-        "web/src/components/auth-screen.tsx:88",
+        "web/src/components/team-settings.tsx:816",
+        "web/src/components/auth-screen.tsx:89",
         "web/src/lib/installation-settings.ts:22"
       ],
       "current_interface": "human or protocol prerequisite",
@@ -3924,7 +3996,7 @@
       "path": "/backup-artifacts/{id}",
       "dashboard_calls": [
         "web/src/routes/databases.import.tsx:62",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:40"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:41"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4315,7 +4387,7 @@
       "method": "GET",
       "path": "/auth/device",
       "dashboard_calls": [
-        "web/src/routes/login.device.tsx:27",
+        "web/src/routes/login.device.tsx:29",
         "web/src/routes/login.authorize.tsx:75"
       ],
       "current_interface": "human or protocol prerequisite",
@@ -4491,7 +4563,7 @@
       "method": "GET",
       "path": "/host-access",
       "dashboard_calls": [
-        "web/src/routes/settings.host-access.tsx:26",
+        "web/src/routes/settings.host-access.tsx:28",
         "web/src/routes/infrastructure.nodes.$node.terminal.tsx:14"
       ],
       "current_interface": "separate installation invocation",
@@ -5782,7 +5854,7 @@
       "method": "PUT",
       "path": "/host-access/{user}",
       "dashboard_calls": [
-        "web/src/routes/settings.host-access.tsx:78"
+        "web/src/routes/settings.host-access.tsx:80"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5832,7 +5904,7 @@
       "method": "POST",
       "path": "/auth/invites/inspect",
       "dashboard_calls": [
-        "web/src/components/auth-screen.tsx:108"
+        "web/src/components/auth-screen.tsx:109"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -6026,7 +6098,7 @@
       "method": "GET",
       "path": "/applications/{id}/domains/dns-providers",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:58"
+        "web/src/routes/applications.$applicationId.domains.tsx:59"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6051,7 +6123,7 @@
       "path": "/applications/{id}/domains",
       "dashboard_calls": [
         "web/src/routes/applications.$applicationId.tsx:198",
-        "web/src/routes/applications.$applicationId.domains.tsx:47"
+        "web/src/routes/applications.$applicationId.domains.tsx:48"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6179,7 +6251,7 @@
       "method": "GET",
       "path": "/audit",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:848"
+        "web/src/routes/settings.tsx:851"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6231,7 +6303,7 @@
         "web/src/components/database-backups.tsx:13",
         "web/src/routes/backups.tsx:173",
         "web/src/routes/databases.$databaseId.recover.tsx:29",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:46"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:47"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6674,7 +6746,7 @@
       "method": "GET",
       "path": "/auth/sessions",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:44"
+        "web/src/components/account-settings.tsx:70"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -6746,7 +6818,7 @@
       "path": "/keys",
       "dashboard_calls": [
         "web/src/components/agent-policy-editor.tsx:70",
-        "web/src/routes/settings.tsx:298"
+        "web/src/routes/settings.tsx:300"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -6995,7 +7067,7 @@
       "method": "GET",
       "path": "/nodes/enrollments",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:213"
+        "web/src/components/node-controls.tsx:216"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7020,7 +7092,7 @@
       "method": "GET",
       "path": "/nodes",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:140",
+        "web/src/components/node-controls.tsx:142",
         "web/src/routes/infrastructure.tsx:224"
       ],
       "current_interface": "separate installation invocation",
@@ -7154,7 +7226,7 @@
       "method": "GET",
       "path": "/projects/{project}/members",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:99"
+        "web/src/components/team-settings.tsx:102"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7187,7 +7259,7 @@
       "method": "GET",
       "path": "/projects",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:82",
+        "web/src/components/team-settings.tsx:85",
         "web/src/lib/projects.ts:8"
       ],
       "current_interface": "separate installation invocation",
@@ -7573,7 +7645,7 @@
       "method": "GET",
       "path": "/teams/{id}/members",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:91"
+        "web/src/components/team-settings.tsx:94"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7607,7 +7679,7 @@
       "path": "/teams",
       "dashboard_calls": [
         "web/src/components/agent-policy-editor.tsx:65",
-        "web/src/components/team-settings.tsx:61"
+        "web/src/components/team-settings.tsx:64"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7692,9 +7764,9 @@
       "dashboard_calls": [
         "web/src/components/agent-policy-editor.tsx:75",
         "web/src/components/audit-history.tsx:24",
-        "web/src/components/team-settings.tsx:959",
-        "web/src/routes/settings.tsx:854",
-        "web/src/routes/settings.host-access.tsx:31"
+        "web/src/components/team-settings.tsx:965",
+        "web/src/routes/settings.tsx:857",
+        "web/src/routes/settings.host-access.tsx:33"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7991,7 +8063,7 @@
       "method": "POST",
       "path": "/backup-artifacts/{id}/restore-plan",
       "dashboard_calls": [
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:360"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:362"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8055,7 +8127,7 @@
         "web/src/components/deploy-dialog.tsx:380",
         "web/src/components/virtual-network-connect.tsx:151",
         "web/src/components/managed-actions-form.tsx:513",
-        "web/src/routes/applications.$applicationId.domains.tsx:142"
+        "web/src/routes/applications.$applicationId.domains.tsx:154"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -9423,6 +9495,30 @@
       ]
     },
     {
+      "operation": "replaceRecoveryCodes",
+      "method": "POST",
+      "path": "/auth/mfa/recovery-codes",
+      "dashboard_calls": [
+        "web/src/components/account-settings.tsx:673"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "identity",
+        "category": "human",
+        "exposure": "prerequisite",
+        "permissions": [],
+        "prerequisite": "Complete the dedicated identity or protocol flow.",
+        "review": "none",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "requestPasswordReset",
       "method": "POST",
       "path": "/auth/password/forgot",
@@ -9491,6 +9587,33 @@
       ]
     },
     {
+      "operation": "resetUserFactors",
+      "method": "POST",
+      "path": "/users/{id}/mfa/reset",
+      "dashboard_calls": [
+        "web/src/components/team-settings.tsx:1157"
+      ],
+      "current_interface": "human or protocol prerequisite",
+      "policy": {
+        "boundary": "installation",
+        "category": "admin",
+        "exposure": "prerequisite",
+        "permissions": [
+          "admin",
+          "agent:admin"
+        ],
+        "prerequisite": "An installation administrator resets sign-in methods from a browser session in Settings.",
+        "review": "canonical",
+        "sensitive_fields": []
+      },
+      "request_media": [
+        "application/json"
+      ],
+      "response_media": [
+        "application/json"
+      ]
+    },
+    {
       "operation": "resizeManagedDatabase",
       "method": "POST",
       "path": "/databases/{id}/resize",
@@ -9549,7 +9672,7 @@
       "path": "/backup-artifacts/{id}/restore",
       "dashboard_calls": [
         "web/src/routes/databases.$databaseId.recover.tsx:118",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:338"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:340"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -9973,7 +10096,7 @@
       "path": "/databases/{id}/restore-plan",
       "dashboard_calls": [
         "web/src/routes/databases.$databaseId.recover.tsx:105",
-        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:347"
+        "web/src/routes/backups.artifacts.$artifactId.restore.tsx:349"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -10154,7 +10277,7 @@
       "method": "DELETE",
       "path": "/host-access/{user}/{node}",
       "dashboard_calls": [
-        "web/src/routes/settings.host-access.tsx:239"
+        "web/src/routes/settings.host-access.tsx:241"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10180,7 +10303,7 @@
       "method": "DELETE",
       "path": "/auth/sessions/{id}",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:314"
+        "web/src/components/account-settings.tsx:430"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -10227,7 +10350,7 @@
       "method": "DELETE",
       "path": "/keys/{id}",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:464"
+        "web/src/routes/settings.tsx:466"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10252,7 +10375,7 @@
       "method": "DELETE",
       "path": "/nodes/enrollments/{id}",
       "dashboard_calls": [
-        "web/src/components/node-controls.tsx:325"
+        "web/src/components/node-controls.tsx:328"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10329,7 +10452,7 @@
       "method": "POST",
       "path": "/keys/{id}/rotate",
       "dashboard_calls": [
-        "web/src/routes/settings.tsx:605"
+        "web/src/routes/settings.tsx:608"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10523,8 +10646,8 @@
       "method": "PUT",
       "path": "/projects/{project}/members",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:338",
-        "web/src/components/team-settings.tsx:374"
+        "web/src/components/team-settings.tsx:341",
+        "web/src/components/team-settings.tsx:377"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10677,7 +10800,7 @@
       "method": "PUT",
       "path": "/teams/{id}/members/{user}",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:261"
+        "web/src/components/team-settings.tsx:264"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10712,7 +10835,7 @@
       "method": "PUT",
       "path": "/teams/{id}/members/{user}/username",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:454"
+        "web/src/components/team-settings.tsx:457"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -11366,7 +11489,7 @@
       "method": "PUT",
       "path": "/backup-destinations/{id}",
       "dashboard_calls": [
-        "web/src/components/backup-destination-form.tsx:111"
+        "web/src/components/backup-destination-form.tsx:113"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11395,7 +11518,7 @@
       "method": "PUT",
       "path": "/backup-schedules/{id}",
       "dashboard_calls": [
-        "web/src/components/backup-schedule-form.tsx:107"
+        "web/src/components/backup-schedule-form.tsx:109"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11690,7 +11813,7 @@
       "method": "PATCH",
       "path": "/users/{id}",
       "dashboard_calls": [
-        "web/src/components/team-settings.tsx:1108"
+        "web/src/components/team-settings.tsx:1159"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -11828,7 +11951,7 @@
       "method": "POST",
       "path": "/applications/{id}/domains/{hostname}/verify",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.domains.tsx:481"
+        "web/src/routes/applications.$applicationId.domains.tsx:496"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11876,7 +11999,7 @@
       "method": "POST",
       "path": "/auth/mfa/verify",
       "dashboard_calls": [
-        "web/src/components/account-settings.tsx:104"
+        "web/src/components/account-settings.tsx:511"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {

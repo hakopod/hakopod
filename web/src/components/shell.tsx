@@ -301,6 +301,15 @@ function Workspace({
   const accountTrigger = useRef<HTMLButtonElement>(null)
   const environmentTrigger = useRef<HTMLButtonElement>(null)
   const [sessionError, setSessionError] = useState('')
+  // Setting up a second factor verifies the session. Stay until the dialog with
+  // the recovery codes was closed, then move the keyboard focus to the new page.
+  const [mfaSetupOpen, setMFASetupOpen] = useState(false)
+  const mfaPending = identity.mfa_required || mfaSetupOpen
+  const wasMFAPending = useRef(mfaPending)
+  useEffect(() => {
+    if (wasMFAPending.current && !mfaPending) document.getElementById('main-content')?.focus()
+    wasMFAPending.current = mfaPending
+  }, [mfaPending])
   const license = useLicense()
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -333,44 +342,57 @@ function Workspace({
   try {
     routeProject = projectPath ? decodeURIComponent(projectPath[1]) : ''
   } catch {}
-  const scopedListPage = /^\/(?:databases(?:\/(?:new|import))?|platforms(?:\/new(?:\/[^/]+)?)?|models(?:\/(?:new|catalog))?|checks(?:\/(?:new|status-pages\/new))?)$/.test(location.pathname)
-  const routeScope = (scopedListPage || location.pathname === '/settings/keys/new')
-    ? resolveProjectRouteScope(
-        projects.data?.items,
-        typeof location.search.project === 'string' ? location.search.project : '',
-        location.search.environment,
-      )
-    : projectPath
-      ? resolveProjectRouteScope(projects.data?.items, routeProject, location.search.environment)
-      : undefined
-  const resourcePage = Boolean(applicationId || deploymentId || buildId || databasePath || platformPath || modelPath || checkPath || statusPagePath)
+  const scopedListPage =
+    /^\/(?:databases(?:\/(?:new|import))?|platforms(?:\/new(?:\/[^/]+)?)?|models(?:\/(?:new|catalog))?|checks(?:\/(?:new|status-pages\/new))?)$/.test(
+      location.pathname,
+    )
+  const routeScope =
+    scopedListPage || location.pathname === '/settings/keys/new'
+      ? resolveProjectRouteScope(
+          projects.data?.items,
+          typeof location.search.project === 'string' ? location.search.project : '',
+          location.search.environment,
+        )
+      : projectPath
+        ? resolveProjectRouteScope(projects.data?.items, routeProject, location.search.environment)
+        : undefined
+  const resourcePage = Boolean(
+    applicationId ||
+    deploymentId ||
+    buildId ||
+    databasePath ||
+    platformPath ||
+    modelPath ||
+    checkPath ||
+    statusPagePath,
+  )
   const resourceData = checkPath
     ? check.isError
       ? undefined
       : check.data?.check
     : statusPagePath
-    ? statusPage.isError
-      ? undefined
-      : statusPage.data
-    : modelPath
-    ? model.isError
-      ? undefined
-      : model.data
-    : platformPath
-    ? platform.isError
-      ? undefined
-      : platform.data
-    : databasePath
-    ? database.isError
-      ? undefined
-      : database.data
-    : buildId
-      ? build.isError
+      ? statusPage.isError
         ? undefined
-        : build.data
-      : resource.isError
-        ? undefined
-        : resource.data
+        : statusPage.data
+      : modelPath
+        ? model.isError
+          ? undefined
+          : model.data
+        : platformPath
+          ? platform.isError
+            ? undefined
+            : platform.data
+          : databasePath
+            ? database.isError
+              ? undefined
+              : database.data
+            : buildId
+              ? build.isError
+                ? undefined
+                : build.data
+              : resource.isError
+                ? undefined
+                : resource.data
   const resourceScope = resourcePage
     ? resolveProjectRouteScope(
         projects.data?.items,
@@ -423,8 +445,9 @@ function Workspace({
     to === '/' || to.startsWith('/projects/')
       ? location.pathname === '/' ||
         /^\/(projects|applications|deployments)(\/|$)/.test(location.pathname)
-      : location.pathname === to || location.pathname.startsWith(to + '/') ||
-        to === '/databases' && /^\/platforms(?:\/|$)/.test(location.pathname)
+      : location.pathname === to ||
+        location.pathname.startsWith(to + '/') ||
+        (to === '/databases' && /^\/platforms(?:\/|$)/.test(location.pathname))
   const accountRole = dashboardEdition.cloud
     ? 'Cloud account'
     : identity.owner
@@ -482,17 +505,30 @@ function Workspace({
         {dashboardEdition.cloud && (
           <aside className="hako-cloud-sidebar" aria-label="Workspace navigation">
             <div className="hako-cloud-sidebar-brand">
-              <Button variant="ghost" size="icon" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sidebarCollapsed} aria-controls="cloud-sidebar-navigation" onClick={toggleSidebar}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls="cloud-sidebar-navigation"
+                onClick={toggleSidebar}
+              >
                 {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
               </Button>
               <Link to={dashboardEdition.home} aria-label="Hakopod workspaces">
                 {sidebarCollapsed ? <Logo size={24} /> : <Brand />}
               </Link>
             </div>
-            <nav id="cloud-sidebar-navigation" aria-label="Cloud main navigation">{links()}</nav>
+            <nav id="cloud-sidebar-navigation" aria-label="Cloud main navigation">
+              {links()}
+            </nav>
             <div className="hako-cloud-sidebar-bottom">
-              <Button variant="ghost" onClick={toggleTheme}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</Button>
-              <Button variant="ghost" onClick={() => setPreferencesOpen(true)}>Appearance</Button>
+              <Button variant="ghost" onClick={toggleTheme}>
+                {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              </Button>
+              <Button variant="ghost" onClick={() => setPreferencesOpen(true)}>
+                Appearance
+              </Button>
             </div>
           </aside>
         )}
@@ -715,13 +751,13 @@ function Workspace({
             )}
           {!identity.mfa_required && <SecurityBanner />}
           <EditionGate>
-            {identity.mfa_required ? (
-              <>
+            {mfaPending ? (
+              <div className="grid min-w-0 content-start gap-(--section-gap)">
                 <Note>
                   Your organization requires a verified MFA session before you can access workloads.
                 </Note>
-                <AccountSettings />
-              </>
+                <AccountSettings onDialogChange={setMFASetupOpen} />
+              </div>
             ) : dashboardEdition.cloud ||
               overview ||
               projectPath ||
@@ -998,7 +1034,10 @@ function Preferences({
 function PendingApprovals() {
   const pending = useAgentApprovals('pending').data?.pending || 0
   return pending > 0 ? (
-    <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums" aria-label={`${pending} pending`}>
+    <span
+      className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums"
+      aria-label={`${pending} pending`}
+    >
       {pending}
     </span>
   ) : null

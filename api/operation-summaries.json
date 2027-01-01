@@ -387,5 +387,10 @@
   "deleteModelKey": "Revoke a model access key.",
   "getModelGateway": "Read the model gateway.",
   "planModelGateway": "Review model gateway settings.",
-  "deployModelGateway": "Deploy reviewed model gateway settings."
+  "deployModelGateway": "Deploy reviewed model gateway settings.",
+  "beginPasskeyVerification": "Start verifying the current session with a passkey.",
+  "finishPasskeyVerification": "Finish verifying the current session with a passkey.",
+  "replaceRecoveryCodes": "Replace the recovery codes of the current account.",
+  "connectLoginProvider": "Connect a sign-in provider to the current account.",
+  "resetUserFactors": "Remove the authenticator, passkeys and recovery codes of a user."
 }

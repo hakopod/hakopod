@@ -6,6 +6,8 @@ Self-hosted administrators can configure Google, GitHub and GitLab login with `o
 
 Provider login checks the current license at initiation and callback. An expired license hides the provider from login and blocks new provider sessions, but does not revoke existing sessions or disable password login, password recovery, passkeys or administrator recovery. Administrators can inspect and disable providers without a paid entitlement. Keep a password or passkey on the recovery administrator account.
 
+A provider joins an existing account by itself only when the address of that account is [confirmed](accounts.md#confirmed-addresses). Otherwise the person signs in with their password and connects the provider under Account security. This applies to the first owner as well.
+
 OpenID Connect checks the signed ID token, issuer, audience, expiry, nonce and verified email. Authorization uses state, a browser-bound cookie and PKCE. Configuration changes invalidate an in-progress login. New accounts still need an invitation on self-hosted installations. This implements OpenID Connect SSO, not SAML, SCIM provisioning or enforced organization-wide SSO.
 
 Operator TOML can configure the same provider before any dashboard override:

@@ -107,6 +107,10 @@ saved policy:
 - If the timer cannot read the policy, it keeps the current rules.
 - After a reboot the first tick applies the table again.
 
+An administrator with a second factor needs a
+[verified session](accounts.md#second-factors) to change the access policy or to
+add a VPN device. Confirming a pending policy and removing a device need none.
+
 ## WireGuard connector
 
 The same module can join this server to your WireGuard network as a client,
