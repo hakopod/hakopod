@@ -46,7 +46,8 @@ html[data-edition='cloud'] .dialog-content:is(.focused-dialog, .review-dialog) .
     @apply p-4;
   }
   .dialog-content:is(.focused-dialog, .review-dialog) .dialog-footer > .button {
-    @apply flex-1 whitespace-normal;
+    /* A label that names a person or a resource may need more than one line. */
+    @apply h-auto min-h-11 flex-1 whitespace-normal py-2;
   }
 }
 

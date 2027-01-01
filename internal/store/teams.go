@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"strings"
 	"time"
 )
@@ -161,12 +162,32 @@ func (s *Store) TeamMembers(ctx context.Context, p Principal, id string) ([]Team
 	}
 	return out, rows.Err()
 }
+
+// requireAppointmentProof asks for a proven factor when a role makes somebody an
+// administrator of a project or a team. A member has the roles of the team, so
+// any place in a team that administers a project counts too. Somebody appointed
+// keeps the role after the password reset of whoever appointed them.
+func (s *Store) requireAppointmentProof(ctx context.Context, p Principal, team, role string) error {
+	gives := role == "admin"
+	if !gives && role != "" && team != "" {
+		if err := s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM project_teams WHERE team_id=$1 AND role='admin')", team).Scan(&gives); err != nil {
+			return err
+		}
+	}
+	if !gives {
+		return nil
+	}
+	return s.RequireProvenSession(ctx, s.Pool, p)
+}
 func (s *Store) SetTeamMember(ctx context.Context, p Principal, team, id, role string) error {
 	if !s.CanManageTeam(ctx, p, team) {
 		return ErrForbidden
 	}
 	if role != "" && !contains([]string{"admin", "member"}, role) {
 		return ErrInput
+	}
+	if err := s.requireAppointmentProof(ctx, p, team, role); err != nil {
+		return err
 	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -198,13 +219,17 @@ func (s *Store) SetTeamMember(ctx context.Context, p Principal, team, id, role s
 	if current == "owner" {
 		return fmt.Errorf("%w: team owner cannot be removed or demoted", ErrInput)
 	}
+	var changed pgconn.CommandTag
 	if role == "" {
-		_, err = tx.Exec(ctx, "DELETE FROM team_members WHERE team_id=$1 AND identity_id=$2", team, id)
+		changed, err = tx.Exec(ctx, "DELETE FROM team_members WHERE team_id=$1 AND identity_id=$2", team, id)
 	} else {
-		_, err = tx.Exec(ctx, "INSERT INTO team_members(team_id,identity_id,role) SELECT $1,id,$3 FROM identities WHERE id=$2 AND email IS NOT NULL ON CONFLICT(team_id,identity_id) DO UPDATE SET role=EXCLUDED.role", team, id, role)
+		changed, err = tx.Exec(ctx, "INSERT INTO team_members(team_id,identity_id,role) SELECT t.id,i.id,$3 FROM teams t,identities i WHERE t.id=$1 AND i.id=$2 AND i.email IS NOT NULL ON CONFLICT(team_id,identity_id) DO UPDATE SET role=EXCLUDED.role", team, id, role)
 	}
 	if err != nil {
 		return err
+	}
+	if changed.RowsAffected() != 1 {
+		return pgx.ErrNoRows
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO audit_events(identity_id,key_id,action,resource,metadata) VALUES($1,$2,'team.member',$3,$4)", p.ID, p.KeyID, team, JSON(map[string]string{"identity_id": id, "role": role})); err != nil {
 		return err
@@ -217,6 +242,9 @@ func (s *Store) SetProjectMember(ctx context.Context, p Principal, project, id, 
 	}
 	if (id == "") == (team == "") {
 		return ErrInput
+	}
+	if err := s.requireAppointmentProof(ctx, p, "", role); err != nil {
+		return err
 	}
 	if role != "" && !contains([]string{"admin", "developer", "viewer"}, role) && !strings.HasPrefix(role, "custom:") {
 		return ErrInput
@@ -248,20 +276,38 @@ func (s *Store) SetProjectMember(ctx context.Context, p Principal, project, id, 
 			return err
 		}
 	}
-	if id != "" {
-		if role == "" {
-			_, err = tx.Exec(ctx, "DELETE FROM project_members WHERE project=$1 AND identity_id=$2", project, id)
-		} else {
-			_, err = tx.Exec(ctx, "INSERT INTO project_members(project,identity_id,role) SELECT $1,id,$3 FROM identities WHERE id=$2 AND email IS NOT NULL ON CONFLICT(project,identity_id) DO UPDATE SET role=EXCLUDED.role", project, id, role)
-		}
-	} else {
-		if role == "" {
-			_, err = tx.Exec(ctx, "DELETE FROM project_teams WHERE project=$1 AND team_id=$2", project, team)
-		} else {
-			_, err = tx.Exec(ctx, "INSERT INTO project_teams(project,team_id,role) VALUES($1,$2,$3) ON CONFLICT(project,team_id) DO UPDATE SET role=EXCLUDED.role", project, team, role)
-		}
+	// A project administrator without installation rights may grant access only to
+	// people and teams they already share a team or this project with. Everyone
+	// else joins by accepting an invitation. The answer does not say whether an
+	// identifier outside that circle exists.
+	var changed pgconn.CommandTag
+	switch {
+	case id != "" && role == "":
+		changed, err = tx.Exec(ctx, "DELETE FROM project_members WHERE project=$1 AND identity_id=$2", project, id)
+	case id != "":
+		changed, err = tx.Exec(ctx, `INSERT INTO project_members(project,identity_id,role) SELECT p.name,i.id,$3 FROM projects p,identities i WHERE p.name=$1 AND i.id=$2 AND i.email IS NOT NULL AND NOT i.disabled
+ AND ($4 OR EXISTS(SELECT 1 FROM project_members m WHERE m.project=$1 AND m.identity_id=i.id)
+ OR EXISTS(SELECT 1 FROM team_members a JOIN team_members b ON b.team_id=a.team_id WHERE a.identity_id=$5 AND b.identity_id=i.id)
+ OR EXISTS(SELECT 1 FROM project_teams g JOIN team_members b ON b.team_id=g.team_id WHERE g.project=$1 AND b.identity_id=i.id))
+ ON CONFLICT(project,identity_id) DO UPDATE SET role=EXCLUDED.role`, project, id, role, p.IsAdmin(), p.ID)
+	case role == "":
+		changed, err = tx.Exec(ctx, "DELETE FROM project_teams WHERE project=$1 AND team_id=$2", project, team)
+	default:
+		changed, err = tx.Exec(ctx, `INSERT INTO project_teams(project,team_id,role) SELECT p.name,t.id,$3 FROM projects p,teams t WHERE p.name=$1 AND t.id=$2
+ AND ($4 OR EXISTS(SELECT 1 FROM project_teams g WHERE g.project=$1 AND g.team_id=t.id) OR EXISTS(SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.identity_id=$5))
+ ON CONFLICT(project,team_id) DO UPDATE SET role=EXCLUDED.role`, project, team, role, p.IsAdmin(), p.ID)
 	}
 	if err != nil {
+		return err
+	}
+	if changed.RowsAffected() != 1 {
+		return pgx.ErrNoRows
+	}
+	subject := map[string]string{"identity_id": id, "role": role}
+	if team != "" {
+		subject = map[string]string{"team_id": team, "role": role}
+	}
+	if err = auditIdentityTx(ctx, tx, p, "project.member", project, subject); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -332,6 +378,9 @@ func (s *Store) CreateInvite(ctx context.Context, p Principal, email, team, proj
 	if !contains(validRoles, role) && !(project != "" && strings.HasPrefix(role, "custom:")) {
 		return Invite{}, "", ErrInput
 	}
+	if err = s.requireAppointmentProof(ctx, p, team, role); err != nil {
+		return Invite{}, "", err
+	}
 	token := NewID() + NewID()
 	digest := sha256.Sum256([]byte(token))
 	v := Invite{NewID(), email, team, project, role, time.Now().UTC().Add(7 * 24 * time.Hour)}
@@ -383,6 +432,29 @@ func (s *Store) CreateInvite(ctx context.Context, p Principal, email, team, proj
 	}
 	return v, v.ID + "." + token, tx.Commit(ctx)
 }
+
+// MailInviteToken adds a second token to an invitation, for the message only.
+// The person inviting never sees it, so accepting with it proves the address.
+func (s *Store) MailInviteToken(ctx context.Context, id string) (string, error) {
+	token := NewID() + NewID()
+	digest := sha256.Sum256([]byte(token))
+	tag, err := s.Pool.Exec(ctx, "UPDATE invites SET mail_digest=$2 WHERE id=$1 AND accepted_at IS NULL", id, digest[:])
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() != 1 {
+		return "", ErrConflict
+	}
+	return id + "." + token, nil
+}
+
+// inviteTokenMatch reports whether a token opens an invitation, and whether it
+// is the one that was mailed.
+func inviteTokenMatch(secret string, link, mail []byte) (valid, mailed bool) {
+	digest := sha256.Sum256([]byte(secret))
+	mailed = subtle.ConstantTimeCompare(digest[:], mail) == 1
+	return mailed || subtle.ConstantTimeCompare(digest[:], link) == 1, mailed
+}
 func (s *Store) AcceptInvite(ctx context.Context, token, name, password string, p *Principal) (string, error) {
 	return s.AcceptInviteChoice(ctx, token, name, password, p, false)
 }
@@ -394,7 +466,6 @@ func (s *Store) AcceptInviteChoice(ctx context.Context, token, name, password st
 	if len(parts) != 2 || len(parts[0]) != 32 || len(parts[1]) != 64 {
 		return "", ErrUnauthorized
 	}
-	digest := sha256.Sum256([]byte(parts[1]))
 	var hash []byte
 	var err error
 	if p == nil {
@@ -417,15 +488,16 @@ func (s *Store) AcceptInviteChoice(ctx context.Context, token, name, password st
 		return "", err
 	}
 	var email, team, project, role string
-	var want []byte
-	err = tx.QueryRow(ctx, "SELECT email,COALESCE(team_id,''),COALESCE(project,''),role,digest FROM invites WHERE id=$1 AND accepted_at IS NULL AND expires_at>now() FOR UPDATE", parts[0]).Scan(&email, &team, &project, &role, &want)
+	var link, mail []byte
+	err = tx.QueryRow(ctx, "SELECT email,COALESCE(team_id,''),COALESCE(project,''),role,digest,mail_digest FROM invites WHERE id=$1 AND accepted_at IS NULL AND expires_at>now() FOR UPDATE", parts[0]).Scan(&email, &team, &project, &role, &link, &mail)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
 	if err != nil {
 		return "", err
 	}
-	if subtle.ConstantTimeCompare(digest[:], want) != 1 {
+	valid, mailed := inviteTokenMatch(parts[1], link, mail)
+	if !valid {
 		return "", ErrUnauthorized
 	}
 	features := []string{"invitations"}
@@ -468,7 +540,7 @@ func (s *Store) AcceptInviteChoice(ctx context.Context, token, name, password st
 			return "", ErrBusy
 		}
 		id = NewID()
-		if _, err = tx.Exec(ctx, "INSERT INTO identities(id,name,email,email_verified,password_hash) VALUES($1,$2,$3,true,$4)", id, strings.TrimSpace(name), email, hash); err != nil {
+		if _, err = tx.Exec(ctx, "INSERT INTO identities(id,name,email,password_hash) VALUES($1,$2,$3,$4)", id, strings.TrimSpace(name), email, hash); err != nil {
 			return "", err
 		}
 	}
@@ -494,7 +566,9 @@ func (s *Store) AcceptInviteChoice(ctx context.Context, token, name, password st
 	if _, err = tx.Exec(ctx, "UPDATE invites SET accepted_at=now() WHERE id=$1", parts[0]); err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE identities SET onboarding_required=false,email_verified=true WHERE id=$1", id); err != nil {
+	// Only the mailed link proves the address. A copied one was seen by whoever
+	// created it, so the account works but the address stays unconfirmed.
+	if _, err = tx.Exec(ctx, "UPDATE identities SET onboarding_required=false,email_verified=email_verified OR $2,email_proof_unknown=email_proof_unknown AND NOT $2 WHERE id=$1", id, mailed); err != nil {
 		return "", err
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO audit_events(identity_id,action,resource) VALUES($1,'invite.accept',$2)", id, parts[0]); err != nil {

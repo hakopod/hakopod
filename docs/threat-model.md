@@ -30,6 +30,42 @@ bcrypt with bounded concurrency. GitHub/Google logins require verified provider
 identity and bound state; TOTP/recovery or verified WebAuthn ceremonies protect
 enrolled accounts. TOTP keys use separate authenticated encryption, recovery
 codes are consumed once, and provider MFA challenges have short lifetimes.
+
+Once an account has a second factor, a session must prove one before a factor is
+added, replaced or removed, before recovery codes are issued and before a provider
+is connected. An administrator can remove another person's factors, and someone
+with root on the server can remove anybody's; both are audited. A session must
+therefore also prove a factor before it makes an administrator, issues an
+installation-wide key or CLI session, gives host access, opens a host terminal or
+changes sign-in providers or mail delivery. A stolen password alone cannot enroll
+a factor on such an account, directly or through a second account.
+
+The same proof is needed for what would outlive a password reset or give away the
+server: node join tokens, copies of the management database, network access and
+VPN devices, trusted proxies, upgrades, Git connections, secret providers, private
+destinations, CI cloud accounts, and keys or people that administer a project.
+`internal/api/proven_routes.go` lists the guarded routes. A test reads every
+changing route from the source and fails until a new one is classified. The MFA
+requirement of the organization can be dropped only by an administrator in a
+browser session that meets the same rule, never by a CLI session, API key or agent.
+
+It still opens an unverified session on an account whose only factor is a
+passkey, unless the organization requires MFA. That session keeps the other
+rights of the account. For an administrator these include deployments, project
+secrets, automatic deployments and project keys without `admin`, and the last
+two stay after a password reset. Require MFA where administrators sign in with a
+password, and check both after a stolen password. Machine keys are bearer
+credentials and are not checked for a factor, also not those issued before this
+rule. Administrators without a factor are protected by their password only.
+
+An email address is trusted only after its owner proved it. A person who creates an
+invitation can use its copied link and choose the password, so that link does not
+confirm the address, and a provider sign-in does not join such an account. Accounts
+from earlier releases cannot always be told apart; see
+[confirmed addresses](accounts.md#confirmed-addresses). An API key survives a
+password reset, except for the first reset on an unconfirmed address. That reset
+also stops automatic deployments the account set up.
+
 Teams grant project roles; disabled users, role reductions and revoked sessions
 are rechecked on requests and before subsequent deployment effects.
 
@@ -281,6 +317,15 @@ installation and cannot also be an application domain. Uniqueness applies
 from the moment a hostname is attached, before it verifies, so an application
 can hold a name it cannot prove, blocking others from attaching it, until it
 removes the hostname.
+
+## DNS records
+
+A saved DNS provider can often change every record in its zones, so the right to
+deploy an application is not enough to change them. A deployer can create records
+for a hostname at which nothing exists and can replace only the records that
+application wrote. Everything else needs permission to manage the provider; see
+[who can write records](dns-providers.md#who-can-write-records). A free hostname
+inside the provider's zones can still be taken by the first application that asks.
 
 ## Container daemon access
 

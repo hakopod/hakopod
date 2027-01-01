@@ -120,8 +120,14 @@ func identityRoute(r *http.Request) bool {
 		"GET /api/v1/auth/security", "GET /api/v1/auth/sessions",
 		"POST /api/v1/auth/mfa/totp/start", "POST /api/v1/auth/mfa/totp/confirm", "POST /api/v1/auth/mfa/totp/disable",
 		"POST /api/v1/auth/passkeys/login/start", "POST /api/v1/auth/passkeys/login/finish",
+		"POST /api/v1/auth/passkeys/verify/start", "POST /api/v1/auth/passkeys/verify/finish", "POST /api/v1/auth/mfa/recovery-codes",
 		"POST /api/v1/auth/passkeys/register/start", "POST /api/v1/auth/passkeys/register/finish":
 		return true
+	}
+	for _, p := range []string{"github", "gitlab", "google", "oidc"} {
+		if r.Method == "POST" && path == "/api/v1/auth/oauth/"+p+"/connect" {
+			return true
+		}
 	}
 	if r.Method == "GET" {
 		for _, p := range []string{"github", "gitlab", "google", "oidc"} {

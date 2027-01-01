@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import {
   accessQueryKey,
   agentState,
@@ -112,7 +112,7 @@ function AgentMissing({ current, stale }: { current: Access; stale: boolean }) {
 function PendingConfirmation({ current }: { current: Access }) {
   const cache = useQueryClient()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   if (!current.pending_until) return null
   const until = new Date(current.pending_until).toLocaleTimeString()
   return (
@@ -130,7 +130,7 @@ function PendingConfirmation({ current }: { current: Access }) {
             try {
               cache.setQueryData(accessQueryKey, await confirmPolicy(current))
             } catch (cause) {
-              setError(message(cause))
+              setError(requestFailure(cause))
             } finally {
               setBusy(false)
             }
@@ -207,7 +207,7 @@ function DevicesSection({ current }: { current: Access }) {
     retry: false,
   })
   const [confirming, setConfirming] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const peers = query.data?.items || []
   const connected = peers.filter(
     (peer) =>
@@ -227,7 +227,7 @@ function DevicesSection({ current }: { current: Access }) {
       setConfirming('')
       void cache.invalidateQueries({ queryKey: ['installation-vpn-peers'] })
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
     }
   }
   return (
@@ -434,7 +434,7 @@ function TaskForm({
   const cache = useQueryClient()
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   return (
     <FormPage title={title} breadcrumbs={[]}>
       <form
@@ -457,7 +457,7 @@ function TaskForm({
             cache.setQueryData(accessQueryKey, await save())
             await navigate(toVPN)
           } catch (cause) {
-            setError(message(cause))
+            setError(requestFailure(cause))
             if (cause instanceof APIError && cause.status === 409)
               void cache.invalidateQueries({ queryKey: accessQueryKey })
           } finally {
@@ -1005,7 +1005,7 @@ function DeviceForm({ current }: { current: Access }) {
   const cache = useQueryClient()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [profile, setProfile] = useState<{ name: string; text: string } | null>(null)
   const server = current.policy.vpn_server
   const host = typeof location === 'undefined' ? 'this dashboard' : location.hostname
@@ -1098,7 +1098,7 @@ function DeviceForm({ current }: { current: Access }) {
             setError(
               cause instanceof DOMException
                 ? 'This browser cannot generate WireGuard keys. Use a current Chrome, Edge, Firefox or Safari.'
-                : message(cause),
+                : requestFailure(cause),
             )
           } finally {
             setBusy(false)

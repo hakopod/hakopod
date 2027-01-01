@@ -215,3 +215,49 @@ func dnsProviderAudit(ctx context.Context, tx pgx.Tx, p Principal, action, id st
 	_, err := tx.Exec(ctx, "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,$3,$4)", p.ID, p.KeyID, action, id)
 	return err
 }
+
+// DNSRecordWrites returns the values this application wrote through a provider,
+// by record type and name.
+func (s *Store) DNSRecordWrites(ctx context.Context, app, provider string) (map[string]string, error) {
+	rows, err := s.Pool.Query(ctx, "SELECT type||' '||name,value FROM dns_record_writes WHERE application_id=$1 AND provider_id=$2 LIMIT 1000", app, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err = rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		result[key] = value
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) NoteDNSRecordWrite(ctx context.Context, app, provider string, record dnsprovider.Record) error {
+	_, err := s.Pool.Exec(ctx, "INSERT INTO dns_record_writes(application_id,provider_id,type,name,value) VALUES($1,$2,$3,$4,$5) ON CONFLICT(application_id,provider_id,type,name) DO UPDATE SET value=EXCLUDED.value,written_at=now()", app, provider, record.Type, record.Name, record.Value)
+	return err
+}
+
+// HostnamesUsedElsewhere reports which of these hostnames another application
+// routes, holds as a custom hostname or has verified. A custom hostname never
+// belongs to the plain domain flow, so it counts whoever added it.
+func (s *Store) HostnamesUsedElsewhere(ctx context.Context, app string, hostnames []string) (map[string]bool, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT hostname FROM application_domains WHERE hostname=ANY($2) AND application_id<>$1
+ UNION SELECT hostname FROM custom_hostnames WHERE hostname=ANY($2)
+ UNION SELECT hostname FROM domain_verifications WHERE hostname=ANY($2) AND application_id<>$1 AND verified_at>now()-interval '1 hour'`, app, hostnames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]bool{}
+	for rows.Next() {
+		var hostname string
+		if err = rows.Scan(&hostname); err != nil {
+			return nil, err
+		}
+		result[hostname] = true
+	}
+	return result, rows.Err()
+}

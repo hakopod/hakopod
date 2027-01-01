@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import type { components } from '../lib/api.generated'
 import type { Node } from '../lib/types'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { HeadingHelp, Copy, ErrorState, Loading, Note, Status, RequestError } from './shared'
@@ -23,7 +24,8 @@ export function NodeAction({
   const [snapshot, setSnapshot] = useState(node)
   const [result, setResult] = useState<components['schemas']['NodeDrain'] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const title =
     action === 'drain'
       ? `Drain ${node.name}`
@@ -144,7 +146,7 @@ export function NodeAction({
                   setResult(null)
                   onChanged()
                 } catch (err) {
-                  setError(message(err))
+                  setError(requestFailure(err))
                 } finally {
                   setBusy(false)
                 }
@@ -182,7 +184,7 @@ export function NodeAction({
                 setResult(next)
                 onChanged()
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
@@ -207,7 +209,8 @@ export default function NodeEnrollments() {
   const [revoke, setRevoke] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const list = useQuery({
     queryKey: ['node-enrollments'],
     queryFn: ({ signal }) => unwrap(client.GET('/nodes/enrollments', { signal })),
@@ -327,7 +330,7 @@ export default function NodeEnrollments() {
                 setRevoke('')
                 void list.refetch()
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
@@ -345,7 +348,8 @@ function EnrollmentForm({ onClose, onCreated }: { onClose: () => void; onCreated
   const [ttl, setTTL] = useState(30)
   const [created, setCreated] = useState<components['schemas']['Enrollment'] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'"
   const command = created?.server
     ? `sudo k3s agent --server ${shellQuote(created.server)} --token-file /etc/rancher/k3s/hakopod-token`
@@ -375,7 +379,7 @@ function EnrollmentForm({ onClose, onCreated }: { onClose: () => void; onCreated
             )
             onCreated()
           } catch (err) {
-            setError(message(err))
+            setError(requestFailure(err))
           } finally {
             setBusy(false)
           }

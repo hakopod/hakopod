@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { FormPage, FormSection, FormHint } from '../components/form-page'
 import { Button } from '../components/ui/button'
 import { Dialog } from '../components/ui/dialog'
@@ -19,7 +20,8 @@ function HostAccess() {
   const [node, setNode] = useState('')
   const [hours, setHours] = useState(1)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const [revoke, setRevoke] = useState<components['schemas']['HostGrant'] | null>(null)
   const access = useQuery({
     queryKey: ['host-access'],
@@ -87,7 +89,7 @@ function HostAccess() {
                 setUser('')
                 refresh()
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
@@ -243,7 +245,7 @@ function HostAccess() {
                 setRevoke(null)
                 refresh()
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }

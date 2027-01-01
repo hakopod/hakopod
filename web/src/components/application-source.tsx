@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Application } from '../lib/types'
 import type { components } from '../lib/api.generated'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
 import { useScope } from '../lib/scope'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
@@ -28,7 +28,7 @@ export default function ApplicationSource({ application }: { application: Applic
   const [plan, setPlan] = useState<components['schemas']['SourcePlan'] | null>(null)
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const source = useQuery({
     queryKey: ['application-source', application.id],
     queryFn: ({ signal }) =>
@@ -137,7 +137,7 @@ export default function ApplicationSource({ application }: { application: Applic
                   )
                   setKey(crypto.randomUUID())
                 } catch (err) {
-                  setError(message(err))
+                  setError(requestFailure(err))
                 } finally {
                   setBusy(false)
                 }
@@ -245,7 +245,7 @@ export default function ApplicationSource({ application }: { application: Applic
                   params: { deploymentId: result.id },
                 })
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
@@ -277,7 +277,7 @@ export function SourceForm({
   const [path, setPath] = useState(source?.path || 'hakopod.toml')
   const [automatic, setAutomatic] = useState(source?.auto_deploy || false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   return (
     <FormPage
       breadcrumbs={[
@@ -318,7 +318,7 @@ export function SourceForm({
             )
             onSaved()
           } catch (err) {
-            setError(message(err))
+            setError(requestFailure(err))
           } finally {
             setBusy(false)
           }
@@ -483,7 +483,7 @@ export function GitConnectionSettings({ provider }: { provider: 'github' | 'gitl
   const [webhook, setWebhook] = useState('')
   const [created, setCreated] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [saved, setSaved] = useState(false)
   const connection = useQuery({
     queryKey: ['git-settings', provider],
@@ -552,7 +552,7 @@ export function GitConnectionSettings({ provider }: { provider: 'github' | 'gitl
                 setSaved(true)
                 void connection.refetch()
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }

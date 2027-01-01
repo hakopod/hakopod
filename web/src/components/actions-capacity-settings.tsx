@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import type { components } from '../lib/api.generated'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -142,7 +142,7 @@ export default function ActionsCapacitySettings() {
   const [testing, setTesting] = useState<{ name: string; launch: boolean } | null>(null)
   const [result, setResult] = useState<Test | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [conflict, setConflict] = useState(false)
   const refresh = () => void cache.invalidateQueries({ queryKey: ['actions-capacity'] })
 
@@ -176,7 +176,7 @@ export default function ActionsCapacitySettings() {
       if (cause instanceof APIError && cause.status === 409) {
         setConflict(true)
         refresh()
-      } else setError(message(cause))
+      } else setError(requestFailure(cause))
     } finally {
       setBusy(false)
     }
@@ -187,7 +187,7 @@ export default function ActionsCapacitySettings() {
     try {
       await action()
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
     } finally {
       setBusy(false)
     }
@@ -856,7 +856,7 @@ function CapacitySheet({
   draft: Draft
   settings: Settings
   busy: boolean
-  error: string
+  error: RequestFailure
   conflict: boolean
   onChange: (draft: Draft) => void
   onClose: () => void

@@ -1107,6 +1107,8 @@ a.resource-note:focus-visible {
   align-items: start;
 }
 .service-definition-list dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 12px;
 }
@@ -2737,6 +2739,11 @@ a.resource-note:focus-visible {
 }
 .domain-record .service-definition-list dd {
   overflow-wrap: anywhere;
+}
+/* Record names are longer than the label column, so each one gets its own line. */
+.domain-record .service-definition-list > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
 }
 
 .service-brand-icon.official-project-icon {

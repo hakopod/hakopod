@@ -19,6 +19,9 @@ viewer. Role reductions, disabled accounts and revoked sessions affect current
 API requests and queued deployments. Browser sessions, CLI sessions and CI keys
 have separate lifecycles. `hakopod login --project PROJECT --environment ENV`
 opens browser consent for the requested scope; CI uses expiring scoped API keys.
+A project administrator can add people and teams they already share a team or the
+project with; anybody else joins by accepting an invitation. An installation
+administrator can add any enabled account or team.
 
 Email/password, GitHub OAuth, GitLab OAuth, Google OAuth, discoverable passkeys, TOTP, recovery
 codes and session revocation are implemented. OAuth providers appear when their
@@ -33,7 +36,8 @@ allowing first-owner setup and explicit invitations. Email registration verifies
 the address before creating an account. New accounts can accept an
 invitation or create one private personal workspace, which cannot be shared. The
 forgot-password flow sends a single-use email link and keeps two-factor
-authentication enabled. See [account setup and recovery](accounts.md).
+authentication enabled. See [account setup and recovery](accounts.md), also for a
+lost passkey and for connecting a provider to an existing account.
 
 Configure `HAKOPOD_WEB_ORIGIN` with the dashboard origin. The Go process accepts
 `HAKOPOD_SETUP_SECRET_FILE` and `HAKOPOD_AUTH_ENCRYPTION_KEY_FILE`, pointing at

@@ -96,9 +96,12 @@ func (s *Server) authForgotPassword(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
+	if errors.Is(err, store.ErrResetNeedsAdministrator) {
+		s.startAuthMail(r.Context(), in.Email, "Reset your Hakopod password", "This account signs in with a passkey, and its email address was never confirmed, so the password cannot be reset by email.\n\nSign in with the passkey, or ask an administrator to reset the sign-in methods of this account and then request a reset again. If you did not request this, ignore this message.", "", "password-reset")
+	}
 	if token != "" {
 		address := strings.TrimSuffix(s.Auth.PublicURL, "/") + "/login/reset#token=" + url.QueryEscape(token)
-		s.startAuthMail(r.Context(), in.Email, "Reset your Hakopod password", "Choose a new password within 15 minutes:\n\n"+address+"\n\nYour two-factor authentication stays enabled. If you did not request this, ignore this message.", token, "password-reset")
+		s.startAuthMail(r.Context(), in.Email, "Reset your Hakopod password", "Choose a new password within 15 minutes:\n\n"+address+"\n\nYour two-factor authentication stays enabled. If you are asked for a code and never set up an authenticator, ask an administrator to reset the sign-in methods of your account.\n\nEvery browser and CLI session ends. If your email address was not confirmed before, API keys and automatic deployments from Git that this account set up stop too; otherwise they keep working, so revoke any you do not trust. If you did not request this, ignore this message.", token, "password-reset")
 	}
 	authMailResponseFloor(started)
 	write(w, 202, map[string]bool{"accepted": true})
@@ -151,7 +154,7 @@ func (s *Server) authCompleteOnboarding(w http.ResponseWriter, r *http.Request) 
 		authFailure(w, err)
 		return
 	}
-	session, err := s.Store.NewSession(r.Context(), who(r).ID, "browser", "", "", nil)
+	session, err := s.Store.NewVerifiedSession(r.Context(), who(r).ID, "browser", "", "", nil, who(r).MFAVerified)
 	if err != nil {
 		authFailure(w, err)
 		return

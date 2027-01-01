@@ -77,6 +77,21 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "beginPasskeyVerification",
+    "method": "POST",
+    "path": "/auth/passkeys/verify/start",
+    "policy": {
+      "boundary": "identity",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [],
+      "prerequisite": "Complete the dedicated identity or protocol flow.",
+      "review": "none",
+      "sensitive_fields": []
+    },
+    "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
     "operation": "beginTOTP",
     "method": "POST",
     "path": "/auth/mfa/totp/start",
@@ -305,6 +320,21 @@
     "operation": "confirmTOTP",
     "method": "POST",
     "path": "/auth/mfa/totp/confirm",
+    "policy": {
+      "boundary": "identity",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [],
+      "prerequisite": "Complete the dedicated identity or protocol flow.",
+      "review": "none",
+      "sensitive_fields": []
+    },
+    "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "connectLoginProvider",
+    "method": "POST",
+    "path": "/auth/oauth/{provider}/connect",
     "policy": {
       "boundary": "identity",
       "category": "human",
@@ -732,6 +762,21 @@
     "operation": "finishPasskeyRegistration",
     "method": "POST",
     "path": "/auth/passkeys/register/finish",
+    "policy": {
+      "boundary": "identity",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [],
+      "prerequisite": "Complete the dedicated identity or protocol flow.",
+      "review": "none",
+      "sensitive_fields": []
+    },
+    "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "finishPasskeyVerification",
+    "method": "POST",
+    "path": "/auth/passkeys/verify/finish",
     "policy": {
       "boundary": "identity",
       "category": "human",
@@ -1462,6 +1507,21 @@
     "reason": "Complete the dedicated identity or protocol flow."
   },
   {
+    "operation": "replaceRecoveryCodes",
+    "method": "POST",
+    "path": "/auth/mfa/recovery-codes",
+    "policy": {
+      "boundary": "identity",
+      "category": "human",
+      "exposure": "prerequisite",
+      "permissions": [],
+      "prerequisite": "Complete the dedicated identity or protocol flow.",
+      "review": "none",
+      "sensitive_fields": []
+    },
+    "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
     "operation": "requestPasswordReset",
     "method": "POST",
     "path": "/auth/password/forgot",
@@ -1490,6 +1550,24 @@
       "sensitive_fields": []
     },
     "reason": "Complete the dedicated identity or protocol flow."
+  },
+  {
+    "operation": "resetUserFactors",
+    "method": "POST",
+    "path": "/users/{id}/mfa/reset",
+    "policy": {
+      "boundary": "installation",
+      "category": "admin",
+      "exposure": "prerequisite",
+      "permissions": [
+        "admin",
+        "agent:admin"
+      ],
+      "prerequisite": "An installation administrator resets sign-in methods from a browser session in Settings.",
+      "review": "canonical",
+      "sensitive_fields": []
+    },
+    "reason": "An installation administrator resets sign-in methods from a browser session in Settings."
   },
   {
     "operation": "resumeGitHubAppSetup",

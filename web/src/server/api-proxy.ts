@@ -1,7 +1,7 @@
 import { forwardAutomationAPI } from './automation-api.ts'
 import { forwardMCP } from './mcp.ts'
 import { editionHeaders, editionRequestError, editionResponseHeaders } from './dashboard-edition.ts'
-import { authenticatedResponse, oauth } from './auth.ts'
+import { authenticatedResponse, connectProvider, oauth } from './auth.ts'
 import { forwardNamedGitWebhook } from './git-webhook.ts'
 import { forwardGitHubWebhook } from './github-webhook.ts'
 import { forwardGitLabWebhook } from './gitlab-webhook.ts'
@@ -40,7 +40,8 @@ export const allowed = [
   /^storage\/retained(?:\/[a-f0-9]{32})?$/,
   /^roles(?:\/[A-Za-z0-9_:-]+)?$/,
   /^organization\/security$/,
-  /^auth\/mfa\/verify$/,
+  /^auth\/mfa\/(?:verify|recovery-codes)$/,
+  /^auth\/oauth\/(?:github|google|gitlab|oidc)\/connect$/,
   /^applications\/[A-Za-z0-9_-]+\/volume-resizes(?:\/plan|\/[A-Za-z0-9_-]+\/(?:retry|cancel|retain|delete-original))?$/,
   /^deployments\/[A-Za-z0-9_-]+\/volume-cleanup$/,
   /^placement\/nodes$/,
@@ -107,9 +108,9 @@ export const allowed = [
   /^applications\/[A-Za-z0-9_-]+\/services\/[A-Za-z0-9_-]+\/terminal(?:\/[A-Za-z0-9_-]+(?:\/(?:output|input|poll))?)?$/,
   /^(me|projects(?:\/[A-Za-z0-9_-]+)?|applications(?:\/[A-Za-z0-9_-]+(?:\/(?:logs|rollback)|\/services\/[A-Za-z0-9_-]+\/(?:runtime|restart|stop|resume|scale|tls|delivery|certificates|exec))?)?|plan|deployments(?:\/[A-Za-z0-9_-]+(?:\/(?:cancel|resume))?)?|nodes|keys(?:\/[A-Za-z0-9_-]+(?:\/rotate)?)?|audit|settings\/appearance)$/,
   /^oauth\/authorize$/,
-  /^auth\/(?:status|onboarding|invites\/inspect|security|sessions(?:\/[A-Za-z0-9_-]+)?|device(?:\/approve)?|mfa\/totp\/(?:start|confirm|disable)|passkeys\/(?:(?:register|login)\/(?:start|finish)|[A-Za-z0-9_-]+))$/,
+  /^auth\/(?:status|onboarding|invites\/inspect|security|sessions(?:\/[A-Za-z0-9_-]+)?|device(?:\/approve)?|mfa\/totp\/(?:start|confirm|disable)|passkeys\/(?:(?:register|login|verify)\/(?:start|finish)|[A-Za-z0-9_-]+))$/,
   /^teams(?:\/[A-Za-z0-9_-]+\/(?:members(?:\/[A-Za-z0-9_-]+)?|invites))?$/,
-  /^users(?:\/[A-Za-z0-9_-]+)?$/,
+  /^users(?:\/[A-Za-z0-9_-]+(?:\/mfa\/reset)?)?$/,
   /^projects\/[A-Za-z0-9_-]+\/(?:members|invites|environments)$/,
   /^projects\/[A-Za-z0-9_-]+\/environments\/[A-Za-z0-9_-]+$/,
   /^registries(?:\/[A-Za-z0-9_-]+(?:\/sync)?)?$/,
@@ -218,6 +219,8 @@ export async function proxy({
       )
     const editionError = editionRequestError(request, path)
     if (editionError) return editionError
+    if (token && path.startsWith('auth/oauth/') && request.method === 'POST')
+      return connectProvider(request, path, token)
     const headers = new Headers({ Accept: 'application/json', ...editionHeaders(request) })
     if (token) headers.set('Authorization', `Bearer ${token}`)
     const idempotency = request.headers.get('idempotency-key')

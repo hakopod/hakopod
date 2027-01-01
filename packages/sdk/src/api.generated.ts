@@ -1192,6 +1192,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oauth/{provider}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a sign-in provider to the current account. */
+        post: operations["connectLoginProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/passkeys/register/start": {
         parameters: {
             query?: never;
@@ -1260,6 +1277,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passkeys/verify/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start verifying the current session with a passkey. */
+        post: operations["beginPasskeyVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/verify/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish verifying the current session with a passkey. */
+        post: operations["finishPasskeyVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the recovery codes of the current account. */
+        post: operations["replaceRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/passkeys/{id}": {
         parameters: {
             query?: never;
@@ -1309,6 +1377,23 @@ export interface paths {
         head?: never;
         /** Update the user. */
         patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/users/{id}/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the authenticator, passkeys and recovery codes of a user. */
+        post: operations["resetUserFactors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/teams": {
@@ -7906,6 +7991,10 @@ export interface components {
             password_enabled: boolean;
             recovery_codes_remaining: number;
             passkeys: components["schemas"]["Passkey"][];
+            /** @description Whether the email address was proven by a mailed link or a provider sign-in. An invitation link that was copied by hand does not prove it. */
+            address_confirmed?: boolean;
+            /** @description Sign-in providers connected to this account. */
+            providers?: string[];
             mfa_verified?: boolean;
             mfa_required?: boolean;
             organization_mfa_required?: boolean;
@@ -8811,18 +8900,20 @@ export interface components {
         DNSRecordResult: {
             hostname: string;
             /**
-             * @description created: written now. exists: identical records were already there. conflict: a different value occupies the name and replace_existing was false. failed: the provider refused or did not answer. skipped: not attempted, for a hostname this application is not awaiting verification for, or one left when the request ran out of time.
+             * @description created: written now. exists: identical records were already there. conflict: something else occupies the name and was left alone; the message says why and can_replace whether replace_existing would help. failed: the provider refused or did not answer. skipped: not attempted, for a hostname this application is not awaiting verification for, or one left when the request ran out of time.
              * @enum {string}
              */
             status: "created" | "exists" | "conflict" | "failed" | "skipped";
             message: string;
+            /** @description Whether repeating the request with replace_existing may overwrite what is there. Without the permission to manage the DNS provider only records this application created can be replaced. */
+            can_replace?: boolean;
             records: components["schemas"]["DNSRecord"][];
         };
         DNSRecordsInput: {
             provider_id: string;
             /** @description Hostnames this application is already awaiting or holding verification for. */
             hostnames: string[];
-            /** @description Overwrite a different value already at the record name. Without it such a name is reported as a conflict and left alone. */
+            /** @description Overwrite a different value already at the record name. Without it such a name is reported as a conflict and left alone. Replacing a record this application did not create takes the permission to manage the DNS provider. */
             replace_existing?: boolean;
         };
         Domain: {
@@ -15228,6 +15319,49 @@ export interface operations {
                     "application/json": components["schemas"]["HumanSessionCreated"] | {
                         mfa_required: boolean;
                         challenge: string;
+                    } | {
+                        connected: boolean;
+                        provider: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    connectLoginProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "github" | "google" | "gitlab" | "oidc";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorization_url: string;
                     };
                 };
             };
@@ -15306,6 +15440,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         name: string;
+                        /** @description New recovery codes, present when the account had none left. They are shown once. */
+                        recovery_codes?: string[];
                     };
                 };
             };
@@ -15378,6 +15514,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HumanSessionCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    beginPasskeyVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyChallenge"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    finishPasskeyVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge: string;
+                    credential: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        verified: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recovery_codes: string[];
+                    };
                 };
             };
             /** @description Error */
@@ -15488,6 +15735,43 @@ export interface operations {
                 content: {
                     "application/json": {
                         updated: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resetUserFactors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reset: boolean;
                     };
                 };
             };

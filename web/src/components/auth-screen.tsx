@@ -7,6 +7,7 @@ import '../styles/account-access.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { APIError, message } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { client, unwrap } from '../lib/client'
 import { passkeyCredential } from '../lib/webauthn'
 import { AuthCard } from '@hakopod/hatch-ui/blocks/auth-card'
@@ -14,7 +15,7 @@ import { Field } from './ui/field'
 import { PasswordField } from './ui/password-field'
 import { Icon } from './icons'
 import { Button } from './ui/button'
-import { ErrorState, Loading, RequestError } from './shared'
+import { ErrorState, Loading, Note, RequestError } from './shared'
 
 function authLocation() {
   if (typeof window === 'undefined') return { mode: 'login', token: '' }
@@ -119,7 +120,9 @@ export function AuthScreen({
   const [mfa, setMFA] = useState(false)
   const [providerMFA, setProviderMFA] = useState(false)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState('')
+  const [unconfirmed, setUnconfirmed] = useState(false)
   const setup = status.data?.setup_required && !inviteToken && !forgot && !reset && !verify
   const newPassword = setup || register || reset || Boolean(inviteToken && !signedIn)
   useEffect(() => {
@@ -156,6 +159,9 @@ export function AuthScreen({
   }, [])
   useEffect(() => {
     rememberReturn()
+    if (window.location.hash !== '#notice=address_unconfirmed') return
+    setUnconfirmed(true)
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
   }, [])
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -201,8 +207,9 @@ export function AuthScreen({
       else if (result.onboarding_required) window.location.assign('/login/onboarding')
       else onSuccess()
     } catch (err) {
-      if (err instanceof APIError && err.code === 'mfa_required') setMFA(true)
-      setError(message(err))
+      // The first request for a code is the next step, not a mistake.
+      if (err instanceof APIError && err.code === 'mfa_required' && !mfa) setMFA(true)
+      else setError(message(err))
     } finally {
       setBusy(false)
     }
@@ -318,6 +325,13 @@ export function AuthScreen({
                     ? 'Use one of the configured providers below, or contact your administrator.'
                     : 'Contact your administrator for account recovery.'}
                 </p>
+              )}
+              {unconfirmed && mode === 'login' && (
+                <Note>
+                  The email address of this account was never confirmed, so a provider cannot sign
+                  in to it yet. Sign in with your password, then connect the provider under Account
+                  security.
+                </Note>
               )}
               {inviteToken && (
                 <fieldset className="hako-auth-workspace-choice">
@@ -491,15 +505,21 @@ export function AuthScreen({
                   </>
                 )}
                 {mfa && (
-                  <Field
-                    label="Authenticator or recovery code"
-                    value={code}
-                    onChange={(event) => setCode(event.target.value)}
-                    autoComplete="one-time-code"
-                    maxLength={128}
-                    required
-                    autoFocus
-                  />
+                  <>
+                    <Field
+                      label="Authenticator or recovery code"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                      autoComplete="one-time-code"
+                      maxLength={128}
+                      required
+                      autoFocus
+                    />
+                    <p className="field-help">
+                      Never set up an authenticator, or lost it together with your recovery codes?
+                      Ask an administrator to reset your sign-in methods.
+                    </p>
+                  </>
                 )}
                 {error && <RequestError error={error} />}
                 <Button

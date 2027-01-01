@@ -6,7 +6,8 @@ import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react'
 import { FormPage, FormSection } from '../components/form-page'
 import { CatchBoundary, createFileRoute, Outlet, useLocation, Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { message, relative, timestamp } from '../lib/api'
+import { relative, timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { client, unwrap } from '../lib/client'
 import { executionGrants, toggleGrant } from '../lib/agent-grants'
 import { keyLifetimeInput, keyLifetimeOptions } from '../lib/key-lifetime'
@@ -291,8 +292,9 @@ function Keys() {
   const [createOpen, setCreateOpen] = useState(false)
   const [rotation, setRotation] = useState<APIKey | null>(null)
   const [revoke, setRevoke] = useState<APIKey | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const keys = useQuery({
     queryKey: ['keys', scope.project, scope.environment],
     queryFn: ({ signal }) => unwrap(client.GET('/keys', { signal })),
@@ -468,7 +470,7 @@ function Keys() {
                 setRevoke(null)
                 void queryClient.invalidateQueries({ queryKey: ['keys'] })
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
@@ -530,8 +532,9 @@ export function CreateKey({
         : ['deployments:read', 'deployments:write', 'logs:read']
   const permissions = [...new Set([...basePermissions, ...extraGrants])]
   const [created, setCreated] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [discarding, setDiscarding] = useState(false)
   const close = (value: boolean) => {
     if (!busy) {
@@ -622,7 +625,7 @@ export function CreateKey({
             setCreated(result.key)
             void queryClient.invalidateQueries({ queryKey: ['keys'] })
           } catch (err) {
-            setError(message(err))
+            setError(requestFailure(err))
           } finally {
             setBusy(false)
           }

@@ -38,6 +38,9 @@ type Record struct {
 type Client interface {
 	Zone(ctx context.Context, hostname string) (Zone, error)
 	Records(ctx context.Context, z Zone, name, kind string) ([]Record, error)
+	// Existing returns what the zone answers for a hostname today: records of any
+	// type at that name, or else those of the closest wildcard above it.
+	Existing(ctx context.Context, z Zone, hostname string) ([]Record, error)
 	Create(ctx context.Context, z Zone, r Record) error
 	Replace(ctx context.Context, z Zone, existing, r Record) error
 }
@@ -186,8 +189,11 @@ func (c *cloudflare) list(ctx context.Context, z Zone, name, kind string) ([]wir
 	if !c.provider.AllowsHostname(name) || !c.provider.AllowsHostname(z.Name) {
 		return nil, fmt.Errorf("%w: %s", ErrInput, "the hostname is outside this provider's permitted zones")
 	}
+	return c.read(ctx, z, url.Values{"name": {name}, "type": {kind}, "per_page": {fmt.Sprint(maxRecordPage)}})
+}
+
+func (c *cloudflare) read(ctx context.Context, z Zone, query url.Values) ([]wireRecord, error) {
 	var records []wireRecord
-	query := url.Values{"name": {name}, "type": {kind}, "per_page": {fmt.Sprint(maxRecordPage)}}
 	if err := c.call(ctx, http.MethodGet, "/client/v4/zones/"+url.PathEscape(z.ID)+"/dns_records", query, nil, &records); err != nil {
 		return nil, err
 	}
@@ -202,11 +208,33 @@ func (c *cloudflare) Records(ctx context.Context, z Zone, name, kind string) ([]
 	if err != nil {
 		return nil, err
 	}
+	return publicRecords(records), nil
+}
+
+func publicRecords(records []wireRecord) []Record {
 	result := make([]Record, 0, len(records))
 	for _, item := range records {
 		result = append(result, Record{Type: item.Type, Name: item.Name, Value: item.Content, TTL: item.TTL, Proxied: item.Proxied})
 	}
-	return result, nil
+	return result
+}
+
+func (c *cloudflare) Existing(ctx context.Context, z Zone, hostname string) ([]Record, error) {
+	if !validZone(z) || !validDNSName(hostname) || (hostname != z.Name && !strings.HasSuffix(hostname, "."+z.Name)) {
+		return nil, fmt.Errorf("%w: %s", ErrInput, "read a hostname inside its own zone")
+	}
+	if !c.provider.AllowsHostname(hostname) || !c.provider.AllowsHostname(z.Name) {
+		return nil, fmt.Errorf("%w: %s", ErrInput, "the hostname is outside this provider's permitted zones")
+	}
+	name := hostname
+	for {
+		records, err := c.read(ctx, z, url.Values{"name": {name}, "per_page": {fmt.Sprint(maxRecordPage)}})
+		if err != nil || len(records) > 0 || name == "*."+z.Name || hostname == z.Name {
+			return publicRecords(records), err
+		}
+		_, parent, _ := strings.Cut(strings.TrimPrefix(name, "*."), ".")
+		name = "*." + parent
+	}
 }
 
 func (c *cloudflare) Create(ctx context.Context, z Zone, r Record) error {

@@ -277,6 +277,12 @@ type BoundKeyInput struct {
 	NeverExpires bool       `json:"never_expires"`
 }
 
+// administers reports whether a key covers the installation or administers a
+// project. Such a key outlives a password reset of whoever issued it.
+func (in KeyInput) administers() bool {
+	return in.Project == "" || contains(in.Permissions, "admin")
+}
+
 func validKeyInput(in KeyInput, allowNeverExpires bool) error {
 	if in.NeverExpires {
 		if !allowNeverExpires {
@@ -479,6 +485,11 @@ func (s *Store) CreateKey(ctx context.Context, p Principal, in KeyInput) (Key, s
 		return k, "", err
 	}
 	defer tx.Rollback(ctx)
+	if in.administers() {
+		if err = s.RequireProvenSession(ctx, tx, p); err != nil {
+			return Key{}, "", err
+		}
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO api_keys(id,identity_id,name,digest,prefix,project,environment,application,permissions,expires_at,never_expires,admin_never_expires) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)", id, p.ID, in.Name, digest, k.Prefix, in.Project, in.Environment, in.Application, in.Permissions, expires, in.NeverExpires)
 	if err != nil {
 		return k, "", err

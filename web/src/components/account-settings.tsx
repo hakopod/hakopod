@@ -1,9 +1,11 @@
 import { Input } from './ui/input'
 import { Link } from '@tanstack/react-router'
 import { Avatar } from './avatar'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { client, unwrap } from '../lib/client'
+import { useAuthStatus } from '../lib/installation-settings'
 import { message, timestamp } from '../lib/api'
 import { passkeyCredential } from '../lib/webauthn'
 import { useScope } from '../lib/scope'
@@ -22,17 +24,41 @@ import {
 import type { components } from '../lib/api.generated'
 
 type Session = components['schemas']['HumanSession']
+type Provider = 'github' | 'google' | 'gitlab' | 'oidc'
 
-export default function AccountSettings() {
+const providerNames: Record<Provider, string> = {
+  github: 'GitHub',
+  google: 'Google',
+  gitlab: 'GitLab',
+  oidc: 'Company SSO',
+}
+const providerErrors: Record<string, string> = {
+  provider_address_mismatch:
+    'That provider account uses a different email address. Choose the one with the address of this account.',
+  provider_in_use: 'That provider account already signs in to another Hakopod account.',
+  mfa_verification_required: 'Verify this session first, then connect the provider again.',
+  conflict: 'Another account at this provider is already connected.',
+}
+
+// onDialogChange tells the caller when a sign-in method is being set up, so it
+// keeps this page until the recovery codes were seen.
+export default function AccountSettings({
+  onDialogChange,
+}: {
+  onDialogChange?: (open: boolean) => void
+} = {}) {
   const { identity } = useScope()
   const cache = useQueryClient()
-  const [action, setAction] = useState<'totp' | 'disable' | 'passkey' | null>(null)
+  const [action, setAction] = useState<'totp' | 'disable' | 'passkey' | 'codes' | null>(null)
+  const [connect, setConnect] = useState<Provider | null>(null)
+  const [outcome, setOutcome] = useState<{ connected?: string; error?: string }>({})
   const [remove, setRemove] = useState<{ id: string; name: string } | null>(null)
   const [revoke, setRevoke] = useState<Session | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [verifyCode, setVerifyCode] = useState('')
-  const [verifyError, setVerifyError] = useState('')
+  const [verified, setVerified] = useState(false)
+  const addPasskeyButton = useRef<HTMLButtonElement>(null)
+  const passkeysChanged = useRef(false)
   const security = useQuery({
     queryKey: ['account-security'],
     queryFn: ({ signal }) => unwrap(client.GET('/auth/security', { signal })),
@@ -45,6 +71,16 @@ export default function AccountSettings() {
     staleTime: 30000,
     gcTime: 0,
   })
+  const signIn = useAuthStatus()
+  // A provider returns here with its outcome in the address.
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.hash.slice(1))
+    const connected = providerNames[result.get('provider') as Provider]
+    const failed = providerErrors[result.get('provider_error') || '']
+    if (!connected && !failed) return
+    setOutcome({ connected, error: failed })
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  }, [])
   const refresh = () => {
     void cache.invalidateQueries({ queryKey: ['me'] })
     void cache.invalidateQueries({ queryKey: ['cloud-session'] })
@@ -53,6 +89,30 @@ export default function AccountSettings() {
   }
   const role = identity.owner ? 'Super admin' : identity.admin ? 'Administrator' : 'Member'
   const data = security.data
+  const factor = Boolean(data && (data.totp_enabled || data.passkeys.length))
+  // The API refuses these changes until this session proved a factor.
+  const unverified = Boolean(data && factor && !data.mfa_verified)
+  const passkeyCount = data?.passkeys.length
+  // "Add passkey" moves when the first passkey arrives or the last one goes, and
+  // a removed row takes its button along. Keep the keyboard focus here.
+  useEffect(() => {
+    if (passkeysChanged.current && document.activeElement === document.body)
+      addPasskeyButton.current?.focus()
+  }, [passkeyCount])
+  const passkeyDone = () => {
+    passkeysChanged.current = true
+    refresh()
+  }
+  const passkeyDialogClosed = (event: Event) => {
+    if (!passkeysChanged.current) return
+    event.preventDefault()
+    addPasskeyButton.current?.focus()
+  }
+  const settingUp = Boolean(action)
+  useEffect(() => onDialogChange?.(settingUp), [onDialogChange, settingUp])
+  const providers = (Object.keys(providerNames) as Provider[]).filter(
+    (name) => signIn.data?.providers.includes(name) || data?.providers?.includes(name),
+  )
   const sessionCount = sessions.data?.items.length
   const summary = [
     data && (data.totp_enabled ? 'Two-factor on' : 'Two-factor off'),
@@ -62,7 +122,14 @@ export default function AccountSettings() {
     .filter(Boolean)
     .join(' · ')
   const addPasskey = (
-    <Button disabled={!data?.password_enabled} onClick={() => setAction('passkey')}>
+    <Button
+      ref={addPasskeyButton}
+      disabled={!data?.password_enabled || unverified}
+      onClick={() => {
+        passkeysChanged.current = false
+        setAction('passkey')
+      }}
+    >
       Add passkey
     </Button>
   )
@@ -78,7 +145,11 @@ export default function AccountSettings() {
             className="settings-row-member"
             mark={<Avatar name={identity.name || 'Member'} url={identity.avatar_url} />}
             name={identity.name || 'Member'}
-            detail={identity.email}
+            detail={
+              data?.address_confirmed === false
+                ? `${identity.email} · Address not confirmed`
+                : identity.email
+            }
             status={<span className="label-chip">{role}</span>}
             actions={
               <Button asChild size="sm">
@@ -87,52 +158,16 @@ export default function AccountSettings() {
             }
           />
         </SettingsRows>
-        {data?.organization_mfa_required && (
+        {data?.organization_mfa_required && !unverified && (
           <Note>
             MFA is required by your organization. Keep at least one authenticator or passkey.
           </Note>
         )}
-        {data && !data.mfa_verified && data.totp_enabled && (
-          <form
-            className="settings-inline-controls"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setBusy(true)
-              if (busy) return
-              setVerifyError('')
-              try {
-                await unwrap(client.POST('/auth/mfa/verify', { body: { code: verifyCode } }))
-                setVerifyCode('')
-                refresh()
-              } catch (e) {
-                setVerifyError(message(e))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <label className="grid gap-1.5">
-              Verify this session
-              <Input
-                autoComplete="one-time-code"
-                required
-                value={verifyCode}
-                onChange={(e) => setVerifyCode(e.target.value)}
-                placeholder="Authenticator or recovery code"
-              />
-            </label>
-            <Button type="submit" variant="primary" disabled={busy}>
-              Verify MFA
-            </Button>
-            {verifyError && <RequestError error={verifyError} />}
-          </form>
+        {data?.organization_mfa_required && !factor && (
+          <Note>Add an authenticator or passkey below to continue.</Note>
         )}
-        {data && !data.mfa_verified && !data.totp_enabled && (
-          <Note>
-            Set up an authenticator below, or sign out and sign in with an existing passkey, to
-            verify this session.
-          </Note>
-        )}
+        {outcome.connected && <Note>{outcome.connected} now signs in to this account.</Note>}
+        {outcome.error && <RequestError error={outcome.error} />}
         {data && !data.password_enabled && (
           <Note>
             Set a password before adding an authenticator or passkey.{' '}
@@ -148,19 +183,28 @@ export default function AccountSettings() {
       ) : (
         data && (
           <>
+            {unverified && (
+              <VerifySession
+                passkey={data.passkeys.length > 0}
+                authenticator={data.totp_enabled}
+                required={Boolean(data.organization_mfa_required)}
+                onSuccess={() => {
+                  setVerified(true)
+                  refresh()
+                }}
+              />
+            )}
+            {verified && !unverified && <VerifiedNotice />}
             <SettingsSection
               level={3}
               title="Two-factor authentication"
               help="Protect sign-in with an authenticator app."
-              state={
-                data.totp_enabled
-                  ? `On · ${plural(data.recovery_codes_remaining, 'recovery code')} left`
-                  : 'Off'
-              }
+              state={data.totp_enabled ? 'On' : 'Off'}
               actions={
                 <Button
                   disabled={
                     !data.password_enabled ||
+                    unverified ||
                     Boolean(
                       data.organization_mfa_required && data.totp_enabled && !data.passkeys.length,
                     )
@@ -193,9 +237,12 @@ export default function AccountSettings() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          disabled={!data.password_enabled}
+                          disabled={!data.password_enabled || unverified}
                           aria-label={`Remove passkey ${key.name}`}
-                          onClick={() => setRemove(key)}
+                          onClick={() => {
+                            passkeysChanged.current = false
+                            setRemove(key)
+                          }}
                         >
                           Remove
                         </Button>
@@ -209,13 +256,81 @@ export default function AccountSettings() {
                 </SettingsEmpty>
               )}
             </SettingsSection>
+            {factor && (
+              <SettingsSection
+                level={3}
+                title="Recovery codes"
+                help="Each code signs you in once when your passkey or authenticator is lost. Without a code, an administrator can reset your sign-in methods under People."
+                state={
+                  data.recovery_codes_remaining
+                    ? `${plural(data.recovery_codes_remaining, 'code')} left`
+                    : 'None left. Create new codes before you need them.'
+                }
+                actions={
+                  <Button
+                    disabled={!data.password_enabled || unverified}
+                    onClick={() => setAction('codes')}
+                  >
+                    New recovery codes
+                  </Button>
+                }
+              />
+            )}
+            {providers.length > 0 && (
+              <SettingsSection
+                level={3}
+                title="Sign-in providers"
+                help="The provider account must use the same email address as this account. Connecting it confirms the address."
+              >
+                <SettingsRows label="Sign-in providers">
+                  {providers.map((name) => {
+                    const connected = data.providers?.includes(name)
+                    return (
+                      <SettingsRow
+                        key={name}
+                        mark={<Icon name="shield" size={16} />}
+                        name={providerNames[name]}
+                        status={
+                          <SettingsState tone={connected ? 'ok' : 'muted'}>
+                            {connected ? 'Connected' : 'Not connected'}
+                          </SettingsState>
+                        }
+                        actions={
+                          !connected && (
+                            <Button
+                              size="sm"
+                              disabled={!data.password_enabled || unverified}
+                              aria-label={`Connect ${providerNames[name]}`}
+                              onClick={() => setConnect(name)}
+                            >
+                              Connect
+                            </Button>
+                          )
+                        }
+                      />
+                    )
+                  })}
+                </SettingsRows>
+              </SettingsSection>
+            )}
+            {connect && (
+              <SecurityAction
+                action="connect"
+                provider={connect}
+                accountLabel={identity.email || identity.name || identity.id}
+                mfa={data.totp_enabled}
+                onClose={() => setConnect(null)}
+                onSuccess={refresh}
+              />
+            )}
             {action && (
               <SecurityAction
                 action={action}
                 accountLabel={identity.email || identity.name || identity.id}
                 mfa={data.totp_enabled}
                 onClose={() => setAction(null)}
-                onSuccess={refresh}
+                onSuccess={action === 'passkey' ? passkeyDone : refresh}
+                onCloseAutoFocus={action === 'passkey' ? passkeyDialogClosed : undefined}
               />
             )}
             {remove && (
@@ -225,7 +340,8 @@ export default function AccountSettings() {
                 passkey={remove}
                 mfa={data.totp_enabled}
                 onClose={() => setRemove(null)}
-                onSuccess={refresh}
+                onSuccess={passkeyDone}
+                onCloseAutoFocus={passkeyDialogClosed}
               />
             )}
           </>
@@ -335,20 +451,123 @@ export default function AccountSettings() {
   )
 }
 
+// The form it replaces is gone, so this takes the keyboard focus.
+function VerifiedNotice() {
+  const notice = useRef<HTMLDivElement>(null)
+  useEffect(() => notice.current?.focus(), [])
+  return (
+    <div ref={notice} role="status" tabIndex={-1}>
+      <Note>This session is verified. You can change how you sign in.</Note>
+    </div>
+  )
+}
+
+// The second step of a password sign-in. A passkey, an authenticator code and a
+// recovery code all prove the account to this session.
+function VerifySession({
+  passkey,
+  authenticator,
+  required,
+  onSuccess,
+}: {
+  passkey: boolean
+  authenticator: boolean
+  required: boolean
+  onSuccess: () => void
+}) {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
+  const [error, setError] = useState('')
+  async function verify(proof: () => Promise<unknown>) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await proof()
+      setCode('')
+      onSuccess()
+    } catch (err) {
+      setError(message(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <SettingsSection
+      level={3}
+      title="Verify this session"
+      state={
+        required
+          ? 'Confirm a second factor to continue.'
+          : 'Confirm a second factor to change how you sign in or who controls the server.'
+      }
+      help="If your passkey or authenticator is lost, enter one of your recovery codes. If you have none left, an administrator can reset your sign-in methods under People. The installation owner resets them on the server."
+    >
+      <form
+        className="settings-inline-controls mt-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void verify(() => unwrap(client.POST('/auth/mfa/verify', { body: { code } })))
+        }}
+      >
+        {passkey && (
+          <Button
+            type="button"
+            variant="primary"
+            disabled={busy}
+            onClick={() =>
+              void verify(async () => {
+                const start = await unwrap(client.POST('/auth/passkeys/verify/start', { body: {} }))
+                const credential = await passkeyCredential(start.options.publicKey)
+                await unwrap(
+                  client.POST('/auth/passkeys/verify/finish', {
+                    body: { challenge: start.challenge, credential },
+                  }),
+                )
+              })
+            }
+          >
+            Verify with passkey
+          </Button>
+        )}
+        <label className="grid gap-1.5">
+          {authenticator ? 'Authenticator or recovery code' : 'Recovery code'}
+          <Input
+            autoComplete="one-time-code"
+            required
+            maxLength={128}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+        </label>
+        <Button type="submit" variant={passkey ? undefined : 'primary'} disabled={busy}>
+          Verify code
+        </Button>
+      </form>
+      {error && <RequestError error={error} />}
+    </SettingsSection>
+  )
+}
+
 function SecurityAction({
   action,
   accountLabel,
   passkey,
+  provider,
   mfa,
   onClose,
   onSuccess,
+  onCloseAutoFocus,
 }: {
-  action: 'totp' | 'disable' | 'passkey' | 'remove'
+  action: 'totp' | 'disable' | 'passkey' | 'remove' | 'codes' | 'connect'
   accountLabel: string
+  provider?: Provider
   passkey?: { id: string; name: string }
   mfa: boolean
   onClose: () => void
   onSuccess: () => void
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -367,12 +586,23 @@ function SecurityAction({
   } | null>(null)
   const [recovery, setRecovery] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState('')
   const titles = {
     totp: 'Set up an authenticator',
     disable: 'Disable authenticator',
     passkey: 'Add a passkey',
     remove: `Remove ${passkey?.name || 'passkey'}`,
+    codes: 'Create new recovery codes',
+    connect: `Connect ${provider ? providerNames[provider] : 'provider'}`,
+  }
+  const submitLabels = {
+    totp: 'Start setup',
+    disable: 'Disable authenticator',
+    passkey: 'Register passkey',
+    remove: 'Remove passkey',
+    codes: 'Replace recovery codes',
+    connect: `Continue to ${provider ? providerNames[provider] : 'provider'}`,
   }
   return (
     <Dialog
@@ -380,11 +610,14 @@ function SecurityAction({
       onOpenChange={(open) => {
         if (!busy && !open) onClose()
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={titles[action]}
       description={
         recovery.length
           ? 'Save these recovery codes now. Each works once.'
-          : 'Confirm this account change securely.'
+          : action === 'codes'
+            ? 'Codes you saved earlier stop working.'
+            : 'Confirm this account change securely.'
       }
     >
       <form
@@ -427,13 +660,31 @@ function SecurityAction({
               setPassword('')
               setCode('')
               const credential = await passkeyCredential(start.options.publicKey, true)
-              await unwrap(
+              const result = await unwrap(
                 client.POST('/auth/passkeys/register/finish', {
                   body: { challenge: start.challenge, credential },
                 }),
               )
               onSuccess()
-              onClose()
+              if (result.recovery_codes?.length) setRecovery(result.recovery_codes)
+              else onClose()
+            } else if (action === 'codes') {
+              const result = await unwrap(
+                client.POST('/auth/mfa/recovery-codes', { body: { password, code } }),
+              )
+              setPassword('')
+              setCode('')
+              setRecovery(result.recovery_codes)
+              onSuccess()
+            } else if (action === 'connect' && provider) {
+              const result = await unwrap(
+                client.POST('/auth/oauth/{provider}/connect', {
+                  params: { path: { provider } },
+                  body: { password, code },
+                }),
+              )
+              window.location.assign(result.authorization_url)
+              return
             }
           } catch (err) {
             setError(message(err))
@@ -542,17 +793,7 @@ function SecurityAction({
               variant={action === 'disable' || action === 'remove' ? 'danger' : 'primary'}
               disabled={busy || Boolean(confirmationTarget && confirmation !== confirmationTarget)}
             >
-              {busy
-                ? 'Working…'
-                : setup
-                  ? 'Verify authenticator'
-                  : action === 'remove'
-                    ? 'Remove passkey'
-                    : action === 'disable'
-                      ? 'Disable authenticator'
-                      : action === 'passkey'
-                        ? 'Register passkey'
-                        : 'Start setup'}
+              {busy ? 'Working…' : setup ? 'Verify authenticator' : submitLabels[action]}
             </Button>
           )}
         </div>

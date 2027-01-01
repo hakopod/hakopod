@@ -92,12 +92,17 @@ schemas['DNSRecordResult'] = obj({
     'hostname': S,
     'status': {'type': 'string', 'enum': ['created', 'exists', 'conflict', 'failed', 'skipped'],
                'description': 'created: written now. exists: identical records were already '
-                              'there. conflict: a different value occupies the name and '
-                              'replace_existing was false. failed: the provider refused or did '
+                              'there. conflict: something else occupies the name and was '
+                              'left alone; the message says why and can_replace whether '
+                              'replace_existing would help. failed: the provider refused or did '
                               'not answer. skipped: not attempted, for a hostname this '
                               'application is not awaiting verification for, or one left when '
                               'the request ran out of time.'},
     'message': S,
+    'can_replace': {**B, 'description': 'Whether repeating the request with replace_existing may '
+                                        'overwrite what is there. Without the permission to manage '
+                                        'the DNS provider only records this application created '
+                                        'can be replaced.'},
     'records': array(ref('DNSRecord')),
 }, ['hostname', 'status', 'message', 'records'])
 schemas['DNSRecordResult']['description'] = ('One hostname\'s outcome. Records reaching a '
@@ -111,5 +116,7 @@ schemas['DNSRecordsInput'] = obj({
                                  'verification for.'},
     'replace_existing': {**B, 'description': 'Overwrite a different value already at the record '
                                              'name. Without it such a name is reported as a '
-                                             'conflict and left alone.'},
+                                             'conflict and left alone. Replacing a record this '
+                                             'application did not create takes the permission to '
+                                             'manage the DNS provider.'},
 }, ['provider_id', 'hostnames'])

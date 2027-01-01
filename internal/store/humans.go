@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -22,6 +23,15 @@ var passwordSlots = make(chan struct{}, 2)
 var dummyPasswordHash = []byte("$2a$12$9hswx82lzTYpeHnyKuAfIebk3xaOlIRXNvLQqetXYptumZJNyZhCy")
 
 func NormalizeEmail(value string) (string, error) {
+	// Two characters outside ASCII become ASCII letters in lower case, such as the
+	// Kelvin sign. Mail to such an address goes to another mailbox than mail to the
+	// address it would turn into, so it must not stand for that account. Stored
+	// addresses are in lower case already and never contain them.
+	for _, r := range value {
+		if r > unicode.MaxASCII && unicode.ToLower(r) <= unicode.MaxASCII {
+			return "", fmt.Errorf("%w: provide a valid email address", ErrInput)
+		}
+	}
 	value = strings.ToLower(strings.TrimSpace(value))
 	parsed, err := mail.ParseAddress(value)
 	if err != nil || parsed.Address != value || len(value) > 254 || !strings.Contains(value, "@") {
@@ -164,7 +174,7 @@ type User struct {
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT id,name,email,admin,owner,disabled,email_verified,totp_secret IS NOT NULL,created_at FROM identities WHERE email IS NOT NULL ORDER BY created_at,id LIMIT 200`)
+	rows, err := s.Pool.Query(ctx, `SELECT id,name,email,admin,owner,disabled,email_verified AND NOT email_proof_unknown,totp_secret IS NOT NULL,created_at FROM identities WHERE email IS NOT NULL ORDER BY created_at,id LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}
@@ -419,6 +429,13 @@ var errAgentAdministrator = fmt.Errorf("%w: making an administrator needs the ag
 func (s *Store) UpdateUser(ctx context.Context, p Principal, id string, disabled, admin bool) error {
 	if (p.CredentialType != "browser" && !p.CanUseInstallationAgentAdministration()) || !p.IsAdmin() {
 		return ErrForbidden
+	}
+	// Any change that leaves an enabled administrator needs the proof. Taking
+	// access away does not, so a compromised account can always be stopped.
+	if admin && !disabled {
+		if err := s.RequireProvenSession(ctx, s.Pool, p); err != nil {
+			return err
+		}
 	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {

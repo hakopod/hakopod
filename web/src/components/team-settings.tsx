@@ -5,16 +5,18 @@ import { useAuthStatus } from '../lib/installation-settings'
 import { SelectField } from './ui/select'
 import { Avatar } from './avatar'
 import { useLicense } from '../lib/license'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Menu, MenuItem } from '@hakopod/hatch-ui/components/dropdown-menu'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { message, timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { useScope } from '../lib/scope'
 import type { components } from '../lib/api.generated'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
+import { Toast } from './ui/toast'
 import { focusedDialog, plural, ReviewFacts, ReviewNotice } from './operation-review'
 import { Copy, ErrorState, Loading, Note, RequestError } from './shared'
 import {
@@ -54,8 +56,9 @@ export default function TeamSettings() {
   const [grant, setGrant] = useState('')
   const [grantRole, setGrantRole] = useState('viewer')
   const [grantReview, setGrantReview] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const teams = useQuery({
     queryKey: ['teams'],
     queryFn: ({ signal }) => unwrap(client.GET('/teams', { signal })),
@@ -380,7 +383,7 @@ export default function TeamSettings() {
                       setGrantReview(false)
                       refresh()
                     } catch (err) {
-                      setError(message(err))
+                      setError(requestFailure(err))
                     } finally {
                       setBusy(false)
                     }
@@ -546,7 +549,7 @@ export default function TeamSettings() {
                 setSelected('')
                 refresh()
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
@@ -586,7 +589,7 @@ export default function TeamSettings() {
               setAdding(false)
               refresh()
             } catch (err) {
-              setError(message(err))
+              setError(requestFailure(err))
             } finally {
               setBusy(false)
             }
@@ -637,7 +640,8 @@ function RoleEditor({
   const [customReview, setCustomReview] = useState(false)
   const [next, setNext] = useState(role)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const save = async (value: string) => {
     if (busy) return
@@ -648,7 +652,7 @@ function RoleEditor({
       setConfirmOpen(false)
       setCustomReview(false)
     } catch (err) {
-      setError(message(err))
+      setError(requestFailure(err))
     } finally {
       setBusy(false)
     }
@@ -805,7 +809,8 @@ function InviteDialog({
   const [deliver, setDeliver] = useState(false)
   const [result, setResult] = useState<components['schemas']['InviteCreated'] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const status = useQuery({
     queryKey: ['auth-status'],
     queryFn: ({ signal }) => unwrap(client.GET('/auth/status', { signal })),
@@ -851,7 +856,7 @@ function InviteDialog({
                   ),
             )
           } catch (err) {
-            setError(message(err))
+            setError(requestFailure(err))
           } finally {
             setBusy(false)
           }
@@ -862,7 +867,7 @@ function InviteDialog({
             <>
               <Note>
                 {result.delivered
-                  ? 'The invitation email was sent.'
+                  ? 'The invitation email was sent. The link in it also confirms the address. This copy signs the person in without confirming it.'
                   : 'Share this invitation link directly with the intended person.'}
               </Note>
               <div className="secret-once">
@@ -953,6 +958,7 @@ function InviteDialog({
 }
 
 export function InstallationUsers() {
+  const { identity } = useScope()
   const cache = useQueryClient()
   const users = useQuery({
     queryKey: ['installation-users'],
@@ -961,11 +967,19 @@ export function InstallationUsers() {
   })
   const [change, setChange] = useState<components['schemas']['User'] | null>(null)
   const [changeAction, setChangeAction] = useState<
-    'grant-admin' | 'remove-admin' | 'enable' | 'disable'
+    'grant-admin' | 'remove-admin' | 'enable' | 'disable' | 'reset-factors'
   >('enable')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [busy, setBusy] = useState(false)
-  const removingAccess = changeAction === 'remove-admin' || changeAction === 'disable'
+  useReturnedFocus(busy)
+  const [toast, setToast] = useState('')
+  const rowActions = useRef(new Map<string, HTMLButtonElement | null>())
+  const changing = useRef('')
+  useEffect(() => {
+    if (change) changing.current = change.id
+  }, [change])
+  const resetting = changeAction === 'reset-factors'
+  const removingAccess = changeAction === 'remove-admin' || changeAction === 'disable' || resetting
   const subject = change?.name || change?.email || change?.id || ''
   const items = users.data?.items || []
   const admins = items.filter((user) => user.admin && !user.disabled).length
@@ -998,7 +1012,7 @@ export function InstallationUsers() {
               muted={user.disabled}
               mark={<Icon name="user" size={16} />}
               name={user.name}
-              detail={user.email}
+              detail={user.email_verified ? user.email : `${user.email} · Address not confirmed`}
               status={
                 <SettingsState tone={user.disabled ? 'muted' : 'ok'}>
                   {user.disabled
@@ -1015,6 +1029,9 @@ export function InstallationUsers() {
                   <Menu
                     trigger={
                       <Button
+                        ref={(button) => {
+                          rowActions.current.set(user.id, button)
+                        }}
                         variant="ghost"
                         size="icon"
                         disabled={busy}
@@ -1046,6 +1063,19 @@ export function InstallationUsers() {
                     >
                       {user.disabled ? 'Enable' : 'Disable'}
                     </MenuItem>
+                    {user.id !== identity.id && (
+                      <MenuItem
+                        destructive
+                        disabled={busy}
+                        onSelect={() => {
+                          setError('')
+                          setChangeAction('reset-factors')
+                          setChange(user)
+                        }}
+                      >
+                        Reset sign-in methods
+                      </MenuItem>
+                    )}
                   </Menu>
                 )
               }
@@ -1059,11 +1089,17 @@ export function InstallationUsers() {
           if (!busy && !open) setChange(null)
         }}
         className={focusedDialog}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          rowActions.current.get(changing.current)?.focus()
+        }}
         title={`${userAction(changeAction, subject)}?`}
         description={
-          removingAccess
-            ? 'Takes effect on their next request. You can reverse it later.'
-            : 'Takes effect on their next request.'
+          resetting
+            ? 'For someone who lost their passkey or authenticator and has no recovery code left.'
+            : removingAccess
+              ? 'Takes effect on their next request. You can reverse it later.'
+              : 'Takes effect on their next request.'
         }
       >
         <div className="dialog-body">
@@ -1075,15 +1111,27 @@ export function InstallationUsers() {
                   ? `${subject}${change.email && change.email !== subject ? ` · ${change.email}` : ''}`
                   : '',
               ],
-              ['Sign-in', change?.disabled ? 'Blocked' : 'Allowed'],
-              [
-                'Access',
-                change?.admin
-                  ? 'Installation administrator across every project'
-                  : 'Member; project and team roles still apply',
-              ],
+              ...((resetting
+                ? [
+                    ['Removed', 'Authenticator, passkeys and recovery codes'],
+                    ['Sessions', 'Every browser and CLI session ends; API keys stay'],
+                  ]
+                : [
+                    ['Sign-in', change?.disabled ? 'Blocked' : 'Allowed'],
+                    [
+                      'Access',
+                      change?.admin
+                        ? 'Installation administrator across every project'
+                        : 'Member; project and team roles still apply',
+                    ],
+                  ]) as [string, string][]),
             ]}
           />
+          {resetting && (
+            <ReviewNotice tone="warn" title="Check who is asking">
+              Afterwards the password alone signs in, until they add a new passkey or authenticator.
+            </ReviewNotice>
+          )}
           {changeAction === 'disable' && (
             <ReviewNotice tone="warn" title="This account can no longer sign in">
               Re-enable it here to restore access.
@@ -1104,30 +1152,53 @@ export function InstallationUsers() {
               setBusy(true)
               setError('')
               try {
-                await unwrap(
-                  client.PATCH('/users/{id}', {
-                    params: { path: { id: change.id } },
-                    body: { disabled: change.disabled, admin: change.admin },
-                  }),
-                )
+                const params = { path: { id: change.id } }
+                await (resetting
+                  ? unwrap(client.POST('/users/{id}/mfa/reset', { params, body: {} }))
+                  : unwrap(
+                      client.PATCH('/users/{id}', {
+                        params,
+                        body: { disabled: change.disabled, admin: change.admin },
+                      }),
+                    ))
+                if (resetting)
+                  setToast(
+                    `Sign-in methods of ${subject} were reset. They sign in with their password and can then add new ones.`,
+                  )
                 setChange(null)
                 void cache.invalidateQueries({ queryKey: ['installation-users'] })
               } catch (err) {
-                setError(message(err))
+                setError(requestFailure(err))
               } finally {
                 setBusy(false)
               }
             }}
           >
-            {busy ? 'Updating…' : userAction(changeAction, subject)}
+            {busy
+              ? 'Updating…'
+              : resetting
+                ? 'Reset sign-in methods'
+                : userAction(changeAction, subject)}
           </Button>
         </div>
       </Dialog>
+      {toast && (
+        <Toast
+          open
+          duration={8000}
+          onOpenChange={(open) => !open && setToast('')}
+          message={toast}
+        />
+      )}
     </SettingsSection>
   )
 }
 
-function userAction(action: 'grant-admin' | 'remove-admin' | 'enable' | 'disable', name: string) {
+function userAction(
+  action: 'grant-admin' | 'remove-admin' | 'enable' | 'disable' | 'reset-factors',
+  name: string,
+) {
+  if (action === 'reset-factors') return `Reset sign-in methods of ${name}`
   if (action === 'disable') return `Disable ${name}`
   if (action === 'enable') return `Enable ${name}`
   if (action === 'remove-admin') return `Remove administrator access from ${name}`

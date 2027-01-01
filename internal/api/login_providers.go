@@ -168,6 +168,11 @@ func (s *Server) putLoginProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Whoever controls a provider can sign in as everybody with a proven address.
+	if err = s.Store.RequireProvenSession(r.Context(), tx, who(r)); err != nil {
+		authFailure(w, err)
+		return
+	}
 	// Serialize first insert and updates with license changes checked under a share lock.
 	if _, err = tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(793044232)"); err != nil {
 		authFailure(w, err)

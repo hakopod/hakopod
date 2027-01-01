@@ -155,6 +155,11 @@ func (s *Store) ApproveDevice(ctx context.Context, p Principal, code string, app
 		return err
 	}
 	if approve {
+		if contains(v.Permissions, "agent:admin") || contains(v.Permissions, "nodes:terminal") {
+			if err = s.RequireProvenSession(ctx, s.Pool, p); err != nil {
+				return err
+			}
+		}
 		if contains(v.Permissions, "agent:admin") && (len(selected) != 1 || selected[0].ID != "installation" || selected[0].Project != "" || selected[0].Environment != "" || !p.IsAdmin()) {
 			return ErrForbidden
 		}

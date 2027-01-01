@@ -1,5 +1,7 @@
 package store
 
+import "github.com/hakopod/hakopod/internal/dnsprovider"
+
 // Scoped management never grants installation administration. Delegated keys
 // must be explicitly issued for one entire project/environment.
 func (p Principal) CanManageGit() bool {
@@ -29,6 +31,13 @@ func (p Principal) CanManageDNSProviders() bool {
 		return false
 	}
 	return (p.CanManageProject(p.Project) || p.canManageCLIWorkload(p.Project)) && p.Allows("deployments:write", p.Project, p.Environment, "")
+}
+
+// ManagesDNSProvider reports whether a principal may change any record this
+// provider reaches. A delegated owner manages only providers of that exact
+// scope: an installation-wide one also reaches other projects' names.
+func (p Principal) ManagesDNSProvider(provider dnsprovider.Provider) bool {
+	return p.IsAdmin() || (p.CanManageDNSProviders() && provider.Project == p.Project && provider.Environment == p.Environment)
 }
 
 func (p Principal) CanManageApplication(project, environment, name string) bool {

@@ -347,3 +347,44 @@ func TestProxiedRecordsAreRefused(t *testing.T) {
 		t.Fatalf("a proxied record must be refused without a request: %v, %d requests", err, requests.Load())
 	}
 }
+
+// Existing asks for every record type at the name and then for the wildcards
+// above it, stops at the zone, and refuses a name outside the zone.
+func TestExistingReadsAnyTypeAndWildcards(t *testing.T) {
+	zone := Zone{ID: "zone-root", Name: "example.com"}
+	var asked []string
+	answers := map[string][]wireRecord{}
+	c, requests := fixtureClient(t, fixtureProvider(), func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("type") {
+			t.Error("the read is limited to one record type")
+		}
+		name := r.URL.Query().Get("name")
+		asked = append(asked, name)
+		ok(t, w, append([]wireRecord{}, answers[name]...))
+	})
+	found, err := c.Existing(context.Background(), zone, "api.staging.example.com")
+	if err != nil || len(found) != 0 || strings.Join(asked, ",") != "api.staging.example.com,*.staging.example.com,*.example.com" {
+		t.Fatal(found, err, asked)
+	}
+	answers["*.example.com"] = []wireRecord{{ID: "w", Type: "A", Name: "*.example.com", Content: "192.0.2.10", TTL: 300}}
+	if found, err = c.Existing(context.Background(), zone, "api.example.com"); err != nil || len(found) != 1 || found[0].Type != "A" {
+		t.Fatal(found, err)
+	}
+	answers["api.example.com"] = []wireRecord{{ID: "m", Type: "MX", Name: "api.example.com", Content: "mail.example.net", TTL: 300}}
+	if found, err = c.Existing(context.Background(), zone, "api.example.com"); err != nil || len(found) != 1 || found[0].Type != "MX" {
+		t.Fatal(found, err)
+	}
+	asked = nil
+	if found, err = c.Existing(context.Background(), zone, "example.com"); err != nil || len(found) != 0 || strings.Join(asked, ",") != "example.com" {
+		t.Fatal(found, err, asked)
+	}
+	before := requests.Load()
+	for _, name := range []string{"api.other.test", "notexample.com", "*.example.com"} {
+		if _, err = c.Existing(context.Background(), zone, name); !errors.Is(err, ErrInput) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if requests.Load() != before {
+		t.Fatal("a refused name reached the provider")
+	}
+}

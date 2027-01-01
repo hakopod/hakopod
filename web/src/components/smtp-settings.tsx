@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { APIError, message } from '../lib/api'
+import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import {
   CredentialError,
   prepareSMTP,
@@ -46,7 +46,7 @@ function SMTPOverview() {
   const query = useSMTP()
   const [busy, setBusy] = useState(false),
     [sent, setSent] = useState(''),
-    [error, setError] = useState('')
+    [error, setError] = useState<RequestFailure>('')
   const help =
     'Send invitations, password recovery messages and alarm notifications through your SMTP server. The test email uses saved settings and goes to your administrator email address.'
   if (query.isPending || query.error || !query.data)
@@ -100,7 +100,7 @@ function SMTPOverview() {
                   )
                   setSent(`Test email sent to ${result.recipient}.`)
                 } catch (cause) {
-                  setError(message(cause))
+                  setError(requestFailure(cause))
                   if (cause instanceof APIError && cause.status === 409) void query.refetch()
                 } finally {
                   setBusy(false)
@@ -179,7 +179,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   // Shown at the credential instead of in a message over the form.
   const [problem, setProblem] = useState<CredentialError | null>(null)
   const navigate = useNavigate(),
@@ -201,7 +201,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
       await cache.invalidateQueries({ queryKey: ['auth-status'] })
       await navigate({ to: '/settings', search: { tab: 'smtp' } })
     } catch (cause) {
-      setError(message(cause))
+      setError(requestFailure(cause))
       if (cause instanceof APIError && cause.status === 409) {
         setConflict(true)
         void cache.invalidateQueries({ queryKey: ['installation-smtp'] })
@@ -236,7 +236,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
           } catch (cause) {
             const credential = cause instanceof CredentialError
             setProblem(credential ? cause : null)
-            setError(credential ? '' : message(cause))
+            setError(credential ? '' : requestFailure(cause))
           }
         }}
       >

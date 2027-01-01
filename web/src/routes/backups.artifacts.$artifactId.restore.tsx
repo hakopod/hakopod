@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import {
   byteSize,
   engineLabel,
@@ -52,7 +53,8 @@ function Restore({ artifactId }: { artifactId: string }) {
   const [confirmation, setConfirmation] = useState('')
   const [requestKey, setRequestKey] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   if (artifact.isPending || artifacts.isPending || targets.isPending) return <Loading />
   if (artifact.error || artifacts.error || targets.error || !artifact.data)
     return <ErrorState error={artifact.error || artifacts.error || targets.error} />
@@ -371,7 +373,7 @@ function Restore({ artifactId }: { artifactId: string }) {
                 setConfirmation('')
               }
             } catch (err) {
-              setError(message(err))
+              setError(requestFailure(err))
               void artifact.refetch()
             } finally {
               setBusy(false)

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { components } from '../lib/api.generated'
 import { client, unwrap } from '../lib/client'
-import { message } from '../lib/api'
+import { requestFailure, type RequestFailure } from '../lib/api'
 import { dashboardEdition } from '../lib/dashboard-edition'
 import { useScope } from '../lib/scope'
 import { useGitProviderSetup } from '../lib/git-connections'
@@ -87,7 +87,7 @@ export function GitHubAppSetup({ id, footerActions }: { id?: string; footerActio
   const [organization, setOrganization] = useState('')
   const [builds, setBuilds] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const [savedID, setSavedID] = useState(id)
   return (
     <form
@@ -113,7 +113,7 @@ export function GitHubAppSetup({ id, footerActions }: { id?: string; footerActio
           void cache.invalidateQueries({ queryKey: ['git-connections'] })
           openGitAppSetup(setup)
         } catch (cause) {
-          setError(message(cause))
+          setError(requestFailure(cause))
           setBusy(false)
         }
       }}
@@ -209,7 +209,7 @@ export function GitHubAppCallback({ installed = false }: { installed?: boolean }
   const started = useRef(false)
   const [result, setResult] = useState<components['schemas']['GitConnection'] | null>(null)
   const [setup, setSetup] = useState<Setup | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   useEffect(() => {
     if (!(scope.identity.admin || scope.identity.can_manage_git) || started.current) return
     started.current = true
@@ -239,7 +239,7 @@ export function GitHubAppCallback({ installed = false }: { installed?: boolean }
           void cache.invalidateQueries({ queryKey: ['git-connections'] })
           void cache.invalidateQueries({ queryKey: ['git-connection', c.id] })
         })
-        .catch((cause) => setError(message(cause)))
+        .catch((cause) => setError(requestFailure(cause)))
     } else {
       void unwrap(client.POST('/git/github/complete', { body: { state, code } }))
         .then((next) => {
@@ -247,7 +247,7 @@ export function GitHubAppCallback({ installed = false }: { installed?: boolean }
           setSetup(next)
           void cache.invalidateQueries({ queryKey: ['git-connections'] })
         })
-        .catch((cause) => setError(message(cause)))
+        .catch((cause) => setError(requestFailure(cause)))
     }
   }, [scope.identity.admin || scope.identity.can_manage_git, cache, installed])
   return (
@@ -295,7 +295,7 @@ export function GitHubAppCallback({ installed = false }: { installed?: boolean }
                 try {
                   openGitAppSetup(setup)
                 } catch (cause) {
-                  setError(message(cause))
+                  setError(requestFailure(cause))
                 }
               }}
             >

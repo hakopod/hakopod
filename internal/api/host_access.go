@@ -91,6 +91,10 @@ func (s *Server) createHostTerminal(w http.ResponseWriter, r *http.Request) {
 		problem(w, 403, "host_access_required", "Host terminal access requires an explicit grant from the super-admin")
 		return
 	}
+	if err := s.Store.RequireProvenSession(r.Context(), s.Store.Pool, p); err != nil {
+		failure(w, err)
+		return
+	}
 	var in struct {
 		Cols uint16 `json:"cols"`
 		Rows uint16 `json:"rows"`

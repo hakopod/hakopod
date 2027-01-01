@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { SelectField } from '../components/ui/select'
 import { dashboardEdition } from '../lib/dashboard-edition'
 import { Button } from '../components/ui/button'
@@ -19,8 +20,9 @@ function DeviceConsent() {
   const { user_code } = Route.useSearch()
   const [selection, setSelection] = useState('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [done, setDone] = useState<boolean | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<RequestFailure>('')
   const request = useQuery({
     queryKey: ['device-consent', user_code],
     queryFn: ({ signal }) =>
@@ -64,7 +66,7 @@ function DeviceConsent() {
       )
       setDone(approve)
     } catch (err) {
-      setError(message(err))
+      setError(requestFailure(err))
     } finally {
       setBusy(false)
     }
