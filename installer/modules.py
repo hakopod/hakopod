@@ -8,9 +8,11 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 
 from database_controllers import ENGINES
 import locks
+import stops
 
 KUBE = ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig', '--request-timeout=15s']
 
@@ -26,7 +28,8 @@ def read(*args):
     return json.loads(raw) if raw.strip() else {}
 
 def run(*args):
-    subprocess.run(args,check=True,timeout=240)
+    # In its own session, a Ctrl-C in the terminal does not end Helm halfway.
+    subprocess.run(args,check=True,timeout=240,start_new_session=args[:1]==(HELM[0],))
 
 AGENT=Path('/opt/hakopod/vpn/hakopod-vpn')
 UNITS=Path('/etc/systemd/system')
@@ -87,24 +90,73 @@ API_ENV=Path('/etc/hakopod/api.env')
 HELM=['/opt/hakopod/tools/helm','--kubeconfig=/etc/hakopod/admin-kubeconfig']
 
 INGRESS='hakopod-ingress-kubernetes-ingress'
+# The HAProxy settings from before a change that has not finished.
+INGRESS_COPY=Path('/var/lib/hakopod/maintenance/haproxy-settings.json')
+
+def release_status(name, namespace, output):
+    """The status of an installed Helm release, or '' without one. Plain `helm list` hides interrupted ones."""
+    found=json.loads(output([*HELM,'-n',namespace,'list','--all','--filter','^'+name+'$','-o','json'],timeout=60,text=True) or '[]')
+    return found[0]['status'] if found else ''
+
+def settle_release(label, name, namespace, run_command, output):
+    """Return a release to its last working version if a change of it was cut off. Helm refuses others until then."""
+    status=release_status(name,namespace,output)
+    if not status:raise ValueError(label+' is not installed by Hakopod on this server')
+    if status=='deployed':return
+    history=json.loads(output([*HELM,'-n',namespace,'history',name,'-o','json'],timeout=60,text=True) or '[]')
+    revisions=[item['revision'] for wanted in ('superseded','deployed') for item in history if item['status']==wanted]
+    if not revisions:raise ValueError(label+' was never installed completely (Helm status: '+status+'). Finish the installation first')
+    command=[*HELM,'-n',namespace,'rollback',name,str(revisions[-1])]
+    print('An earlier change of '+label+' did not finish (Helm status: '+status+'). Returning to the last working version first.',flush=True)
+    try:run_command(*command,'--wait','--timeout','3m')
+    except (ValueError,subprocess.SubprocessError) as error:
+        reason=str(error) if isinstance(error,ValueError) else 'Helm failed'
+        raise ValueError(label+' could not return to its last working version: '+reason+'. Retry with: sudo '+' '.join(command)) from None
+
+def ingress_config(read_json):
+    return read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {}
+
+def ingress_changed(read_json):
+    """Whether somebody other than Helm wrote the settings after the copy was made."""
+    meta=read_json('-n','haproxy-controller','get','configmap',INGRESS,'--show-managed-fields').get('metadata') or {}
+    copied=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(INGRESS_COPY.stat().st_mtime))
+    return any(item.get('manager')!='helm' and item.get('time','')>copied for item in meta.get('managedFields',[]))
+
+def settle_ingress(read_json, run_command, output):
+    """Finish what an interrupted HAProxy change left behind: its settings and its Helm release."""
+    if INGRESS_COPY.exists():
+        saved=json.loads(INGRESS_COPY.read_text())
+        if ingress_config(read_json)!=saved and ingress_changed(read_json):
+            kept=INGRESS_COPY.with_suffix('.old')
+            INGRESS_COPY.replace(kept)
+            print('HAProxy settings were changed after an interrupted update, so they stay as they are. The settings from before that update are in '+str(kept)+'.',flush=True)
+        else:keep_ingress_config(saved,read_json,run_command)
+    settle=lambda:settle_release('HAProxy','hakopod-ingress','haproxy-controller',run_command,output)
+    if release_status('hakopod-ingress','haproxy-controller',output) in ('','deployed'):return settle()
+    live=ingress_values(read_json,output)[1]
+    try:settle()
+    finally:keep_ingress_config(live,read_json,run_command)
 
 def ingress_values(read_json, output):
     """The values of the installed HAProxy release and its live settings, which
-    Hakopod and administrators change without Helm."""
+    Hakopod and administrators change without Helm. Call it right before Helm."""
+    import host
     values=json.loads(output([*HELM,'-n','haproxy-controller','get','values','hakopod-ingress','-o','json'],timeout=30,text=True)) or {}
-    live=read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {}
     controller=values.setdefault('kubernetes-ingress',{}).setdefault('controller',{})
-    controller['config']=live
     controller['replicaCount']=read_json('-n','haproxy-controller','get','deployment',INGRESS)['spec']['replicas']
+    controller['config']=live=ingress_config(read_json)
+    host.write(INGRESS_COPY,json.dumps(live))
     return values,live
 
-def keep_ingress_config(live, read_json, run_command):
+def keep_ingress_config(live, read_json, run_command, succeeded=False):
     """Put the settings back after Helm ran. Helm adds missing defaults, and a
-    rollback removes everything it did not install, traffic rules included."""
-    if (read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {})==live:return
-    with tempfile.TemporaryDirectory(prefix='hakopod-ingress-') as tmp:
-        patch=Path(tmp)/'patch.json';patch.write_text(json.dumps([{'op':'add','path':'/data','value':live}]))
-        run_command(*KUBE,'-n','haproxy-controller','patch','configmap',INGRESS,'--type=json','--patch-file',str(patch))
+    rollback removes everything it did not install, traffic rules included.
+    After a success, settings saved in the dashboard while Helm waited stay."""
+    if ingress_config(read_json)!=live and not (succeeded and ingress_changed(read_json)):
+        with tempfile.TemporaryDirectory(prefix='hakopod-ingress-') as tmp:
+            patch=Path(tmp)/'patch.json';patch.write_text(json.dumps([{'op':'add','path':'/data','value':live}]))
+            run_command(*KUBE,'-n','haproxy-controller','patch','configmap',INGRESS,'--type=json','--patch-file',str(patch))
+    INGRESS_COPY.unlink(missing_ok=True)
 
 def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=None, run_command=None, read_json=None, port_free=None, output=None):
     """Change the public TCP allowlist of a completed installation: HAProxy host
@@ -124,7 +176,13 @@ def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=N
     blocked=sorted((current-set(ports))&claimed)
     if blocked:
         raise ValueError('Ports still claimed by an application: '+', '.join(map(str,blocked))+'. Remove their public_tcp listeners and retire the claim first; see docs/public-tcp.md.')
-    busy=[port for port in sorted(set(ports)-current) if not port_free(port)]
+    # From here on everything finishes, also after a Ctrl-C.
+    stops.install()
+    settle_ingress(read_json,run_command,output)
+    # An interrupted change may have opened a port that config.json does not list yet.
+    pod=read_json('-n','haproxy-controller','get','deployment',INGRESS)['spec'].get('template',{}).get('spec',{})
+    opened={port.get('hostPort') for container in pod.get('containers',[]) for port in container.get('ports',[])}
+    busy=[port for port in sorted(set(ports)-current-opened) if not port_free(port)]
     if busy:
         raise ValueError('Ports already in use on this host: '+', '.join(map(str,busy)))
     if ports==sorted(current):
@@ -136,8 +194,11 @@ def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=N
     values['kubernetes-ingress']['controller'].setdefault('service',{})['tcpPorts']=[{'name':'tcp-'+str(port),'port':port,'targetPort':port} for port in ports]
     with tempfile.TemporaryDirectory(prefix='hakopod-tcp-') as tmp:
         path=Path(tmp)/'haproxy.json';path.write_text(json.dumps(values))
-        try:run_command(*HELM,'upgrade','hakopod-ingress',str(chart),'--namespace','haproxy-controller','--values',str(path),'--wait','--timeout','3m')
-        finally:keep_ingress_config(live,read_json,run_command)
+        succeeded=False
+        try:
+            run_command(*HELM,'upgrade','hakopod-ingress',str(chart),'--namespace','haproxy-controller','--values',str(path),'--wait','--timeout','3m')
+            succeeded=True
+        finally:keep_ingress_config(live,read_json,run_command,succeeded)
     listed=','.join(map(str,ports))
     lines=[line for line in api_env.read_text().splitlines() if not line.startswith('HAKOPOD_PUBLIC_TCP_PORTS=')]
     host.write(api_env,'\n'.join(lines+['HAKOPOD_PUBLIC_TCP_PORTS='+json.dumps(listed)])+'\n')
@@ -256,4 +317,7 @@ def cli(argv=None):
          **({'adopt_node': args.adopt_node} if args.adopt_node else {}),
          **({'ports': ports} if ports is not None else {}))
 
-if __name__=='__main__':cli()
+if __name__=='__main__':
+    try:cli()
+    except BlockingIOError:raise SystemExit('Another Hakopod installer, module or upgrade is running; retry when it finishes') from None
+    except ValueError as error:raise SystemExit('Hakopod module: '+str(error)) from None

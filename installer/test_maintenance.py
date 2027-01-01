@@ -122,7 +122,7 @@ class MaintenanceTests(unittest.TestCase):
 
 
 class UpgradeLifecycleTests(unittest.TestCase):
-    def run_upgrade(self, failure=None):
+    def run_upgrade(self, failure=None, stop_at=None):
         import contextlib
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
@@ -133,6 +133,7 @@ class UpgradeLifecycleTests(unittest.TestCase):
             marker=root/'installation.json';marker.write_text(json.dumps({'completed': True, 'id': 'a'*32}))
             for key,value in {'STATE':root/'state','CONFIG':config,'MARKER':marker,'CURRENT':current,'RELEASE_DIR':releases,'INSTALL_LOCK':root/'lock'}.items():stack.enter_context(patch.object(m,key,value))
             m.STATE.mkdir(); events=[]
+            stack.enter_context(patch.object(m.stops,'requested',''));stack.enter_context(patch.object(m.stops,'say'))
             target='0.1.0-alpha.5'
             manifest={'schema_version':1,'version':target,'from_versions':[old.name],'runtime_pins_sha256':m.host.digest(Path(m.__file__).with_name('pins.json'))}
             release={'tag_name':'v'+target,'assets':[{'name':'SHA256SUMS','browser_download_url':'https://github.com/hakopod/hakopod/releases/download/v'+target+'/SHA256SUMS'}]}
@@ -153,10 +154,12 @@ class UpgradeLifecycleTests(unittest.TestCase):
             def command(args,**kwargs):
                 events.append(args)
                 if failure=='stop' and args[1]=='stop':raise RuntimeError('partial stop')
+                if stop_at=='start' and args[1]=='start':m.stops.note(m.stops.signal.SIGINT)
             stack.enter_context(patch.object(m,'command',side_effect=command))
             def backup(c,d):
                 events.append(['backup'])
                 if failure=='backup':raise RuntimeError('backup failed')
+                if stop_at=='backup':m.stops.note(m.stops.signal.SIGINT)
             stack.enter_context(patch.object(m,'backup',side_effect=backup))
             stack.enter_context(patch.object(m,'enable'))
             stack.enter_context(patch.object(m.host,'upgrade_historic_logs'))
@@ -187,6 +190,20 @@ class UpgradeLifecycleTests(unittest.TestCase):
             state,current,events=self.run_upgrade(failure)
             self.assertEqual(state['status'],'failed');self.assertEqual(current,'0.1.0-alpha.4')
             self.assertIn(['systemctl','start','hakopod-api','hakopod-dashboard'],events)
+
+    def test_ctrl_c_stops_an_upgrade_only_where_the_old_release_can_start_again(self):
+        state,current,events=self.run_upgrade('interrupted',stop_at='backup')
+        self.assertEqual((state['status'],state['message'],current),('failed','Interrupted by SIGINT','0.1.0-alpha.4'))
+        self.assertEqual(events[-1],['systemctl','start','hakopod-api','hakopod-dashboard'])
+        state,current,_=self.run_upgrade(stop_at='start')
+        self.assertEqual((state['status'],current),('succeeded','0.1.0-alpha.5'))
+
+    def test_helper_digest_covers_code_and_pins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('a.py','pins.json'):(Path(tmp)/name).write_text(name)
+            digests={m.helper_digest(tmp)}
+            for name in ('a.py','pins.json','b.py'):(Path(tmp)/name).write_text('changed');digests.add(m.helper_digest(tmp))
+            self.assertEqual(len(digests),4)
 
     def test_failure_after_switch_does_not_restore_older_binary(self):
         state,current,events=self.run_upgrade('health')

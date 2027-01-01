@@ -111,6 +111,10 @@ hakopod_bootstrap() {
   bootstrap_status=0
   hakopod_prerequisites "$@" || bootstrap_status=$?
   case "$bootstrap_status" in 0) ;; 2) return 0;; *) return "$bootstrap_status";; esac
+  if [ -n "$bootstrap_update" ] || "$bootstrap_upgrade"; then
+    # Ctrl-C reaches every process of the terminal. Wait for the one that puts the old version back.
+    trap : INT TERM HUP
+  fi
   # -I ignores PYTHON* variables and never imports from the current directory.
   python3 -I - "$@" <<'HAKOPOD_BOOTSTRAP_PY'
 import argparse
@@ -320,6 +324,18 @@ def open_terminal():
             terminal.close()
         raise ValueError('Interactive installation needs /dev/tty; use --config with --dry-run or --yes without a terminal') from None
 
+def run_change(command, stdin):
+    """Run a change of this server to its end: the helper itself stops safely on Ctrl-C and undoes the change."""
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda *_: None)
+    status = subprocess.run(command, stdin=stdin, check=False).returncode
+    if status < 0:
+        print('The change was cut off by signal ' + str(-status) + '. '
+              + ('Run the same command again: it finishes or undoes the change.' if '--update' in command
+                 else 'Check the installed release and the API before you retry; see "Upgrades" in docs/installation-maintenance.md.'), file=sys.stderr)
+        return 128 - status
+    return status
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Download and verify a prebuilt Hakopod release, then review its installation plan.')
     parser.add_argument('--version', help='Exact release without v; otherwise use the config version or newest complete stable GitHub release (prerelease if no stable release is listed)')
@@ -406,7 +422,7 @@ def main(argv=None):
                     raise ValueError('Hakopod ' + selected + ' cannot update parts of the server; nothing was changed. Upgrade first: sudo sh installer.sh --upgrade')
                 command = ['python3', '-E', '-s', str(helper), '--update', args.update]
                 command += [flag for flag, given in (('--yes', args.yes), ('--dry-run', args.dry_run)) if given]
-                return subprocess.run(command, stdin=terminal or subprocess.DEVNULL, check=False).returncode
+                return run_change(command, terminal or subprocess.DEVNULL)
             if args.upgrade:
                 helper = directory / 'kit' / kit / 'installer/maintenance.py'
                 if not helper.is_file():
@@ -430,7 +446,7 @@ def main(argv=None):
                     print('Upgrade to ' + selected + ': stop API/dashboard, back up PostgreSQL/configuration, then restart. Then update Node, Helm and the maintenance helper, which restarts the dashboard once more. Applications keep running. Type upgrade ' + selected + ' to continue:', flush=True)
                     if terminal.readline().strip() != 'upgrade ' + selected:
                         raise ValueError('Upgrade cancelled')
-                return subprocess.run(['python3', '-E', '-s', str(helper), '--upgrade', selected], check=False).returncode
+                return run_change(['python3', '-E', '-s', str(helper), '--upgrade', selected], None)
             # Upgrade helpers fetch and verify these themselves after preflight.
             # Fresh installs still receive the complete verified artifact set.
             for name in ('hakopod_' + selected + '_linux_' + arch + '.tar.gz',

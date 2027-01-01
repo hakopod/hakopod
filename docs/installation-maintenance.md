@@ -153,13 +153,13 @@ sudo sh installer.sh --update runtime
 ```
 
 The other parts are separate because each interrupts something. The upgrade and the
-runtime update list the ones that have a newer version:
+runtime update list the ones that have a newer version or an unfinished update:
 
 | Command | What it interrupts |
 | --- | --- |
 | `sudo sh installer.sh --update runtime` | The dashboard restarts. The API, K3s and applications keep running. |
 | `sudo sh installer.sh --update k3s` | Kubernetes stops answering for about a minute. Running applications keep serving, but nothing new starts. On a slow or busy server public traffic can stop until K3s is back, and Kubernetes can restart applications that do not answer it in time. Choose a quiet moment; an overloaded server is refused. The cluster's DNS pod is replaced too. |
-| `sudo sh installer.sh --update ingress` | Public HTTP, HTTPS and TCP traffic stops for up to about a minute while HAProxy is replaced. Open connections close. |
+| `sudo sh installer.sh --update ingress` | Public HTTP, HTTPS and TCP traffic stops while HAProxy is replaced, and open connections close. This took 25 seconds in a normal test and 107 seconds on an overloaded server. |
 | `sudo sh installer.sh --update cert-manager` | New certificates wait. Certificates in use stay valid. |
 | `sudo sh installer.sh --update database` | The API and dashboard stop for up to a minute. Only for the PostgreSQL pod that Hakopod manages; application databases are not touched. |
 
@@ -170,8 +170,23 @@ Run `runtime` first; the others need its helper. Each command:
 - says what it interrupts and asks you to type `update` and the name. `--yes` accepts
   that; `--dry-run` changes nothing and lists the parts with a newer version.
 - downloads and checks first, then makes the change and checks the result. If a check
-  fails or you stop the command, it puts the previous version back and says so.
+  fails, it puts the previous version back and says so.
 - does not restart applications itself.
+
+**Ctrl-C and a closed terminal** do not leave the server half changed. The command says
+that it stops, puts the previous version back and then ends, which can take a few
+minutes. Pressing Ctrl-C again does not shorten that. Two exceptions finish the change
+instead: HAProxy and cert-manager once Helm has started, because Helm refuses every later
+change when it is cut off, and `--upgrade` once the new release starts.
+
+**After a kill, a power cut or a crash**, run the same command again. It looks at what
+really runs, not only at the files: it starts K3s, the API, the dashboard or the helper
+if they are stopped or still run the old version, returns an unfinished Helm change to
+its last working version, and then completes the update. If the new version does not
+start, it returns to the previous one. "Another Hakopod installer, module or upgrade is
+running" means that a command of the killed update is still finishing; retry after a few
+minutes. A kill can leave folders named `hakopod-*` in `/tmp`, which you can delete when
+no Hakopod command runs.
 
 After a runtime update the previous Node, Helm and helper stay next to the new ones
 in `/opt/hakopod`, with names ending in `.previous`. After a K3s update so does the
@@ -181,7 +196,10 @@ datastore from before it. A database update keeps a backup in
 Files edited by hand in `/opt/hakopod/maintenance` or `hakopod-maintenance.service`
 are replaced; use systemd drop-ins for your own settings.
 
-HAProxy settings saved in the dashboard are kept. The new controller reads some
+HAProxy settings saved in the dashboard are kept, also when you save them while HAProxy
+is being updated. Only if that update fails and is undone, settings saved during it are
+lost; save them again. After a kill, the next run puts back the settings from before the
+update, unless they were changed since. The new controller reads some
 application annotations more strictly; see [HAProxy](haproxy.md#stricter-annotations).
 K3s updates cover this server only. Update workers that you joined yourself with the
 same K3s version afterwards.

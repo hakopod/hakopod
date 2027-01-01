@@ -456,6 +456,24 @@ class IsolationTest(unittest.TestCase):
                     self.assertEqual(planted, '')
                     self.assertIn(expected, result.stderr)
 
+    def test_shell_startup_files_do_not_reach_child_shells(self):
+        config = ROOT / 'installer/example.json'
+        for command in (('sh', str(ROOT / self.SCRIPTS[0]), '--yes'),
+                        ('bash', str(ROOT / self.SCRIPTS[1]), '--artifact-dir', '.', '--config', str(config), '--dry-run', '--version', 'other'),
+                        ('bash', str(ROOT / self.SCRIPTS[2]), '--engines', 'redis')):
+            with self.subTest(command=command[1]), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary); ran, reached = directory / 'ran', directory / 'reached'
+                # Trusted programs that are themselves bash scripts, so that every root script starts a child shell.
+                (directory / 'bin').mkdir()
+                for name in ('python3', 'id'):
+                    (directory / 'bin' / name).write_text(f'#!/bin/bash\ntouch "{reached}"\nexit 1\n'); (directory / 'bin' / name).chmod(0o755)
+                (directory / 'startup').write_text(f'echo "$0" >> "{ran}"\n')
+                env = dict(os.environ, PATH=str(directory / 'bin') + ':' + os.environ['PATH'], BASH_ENV=str(directory / 'startup'), ENV=str(directory / 'startup'))
+                result = subprocess.run(command, cwd=directory, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True, timeout=30)
+                self.assertTrue(reached.exists(), result.stderr)
+                # Bash reads it for the script itself before any line of it runs; sudo removes the variable.
+                self.assertEqual(ran.read_text().split() if ran.exists() else [], [command[1]] if command[0] == 'bash' else [])
+
     def test_the_planted_files_would_run_without_isolation(self):
         self.assertIn('json', self.run_planted(sys.executable, '-c', 'import json')[1])
         self.assertIn('uname', self.run_planted('sh', '-c', 'uname', path_prefix=':')[1])

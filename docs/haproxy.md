@@ -234,10 +234,16 @@ Controller 3.2.20 and later check `haproxy.org/` annotations more strictly than 
 3.2.15 of earlier releases. This only matters for annotations that you add with a
 [Kubernetes patch](kubernetes-patches.md); the ones Hakopod writes are unaffected:
 
-- An invalid or oversized value is ignored, so the default applies.
+- An invalid or oversized value is ignored, so the default applies. That includes a value
+  that ends in a line break, for example from a YAML block written with `|`. Use `|-` or
+  a plain value.
 - An allow or deny list with an invalid entry denies access.
 - A value with `#`, a regular expression that does not compile, or an expression that
   reads the controller's environment is refused.
+
+Two values are harmful in both controller versions, so Kubernetes patches refuse them: a
+`request-redirect-code` other than 301, 302, 303, 307 or 308, and `rate-limit-requests`
+without `rate-limit-period`.
 
 Look for warnings in the controller log after [updating
 HAProxy](installation-maintenance.md#update-the-runtime).
