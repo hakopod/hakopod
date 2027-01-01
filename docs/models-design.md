@@ -207,12 +207,26 @@ because Ollama downloads those.
 
 **Reading the header.** The fit needs the architecture, parameter count, context length
 and memory per token. Hakopod reads them from the start of the GGUF file with a ranged
-request, at most 64 MiB. The parser treats the file as hostile: every count, length and
-size is bounded before it is used, sums are checked for overflow, and the tensor sizes
-must add up to the real file size. A fuzz test covers it. Architectures come from a
-list for the llama.cpp version inside the pinned Ollama. **Whoever updates the Ollama
-image must also review `internal/models/gguf_types.go`.** Embedding models are
-recognised by their architecture or by the pooling type in the header.
+request, at most 64 MiB for the first part of a model and 8 MiB for each other part. The
+parser treats the file as hostile: every count, length and size is bounded before it is
+used, sums are checked for overflow, and the tensor sizes must add up to the real file
+size. A fuzz test covers it. Architectures come from a list for the llama.cpp version
+inside the pinned Ollama. **Whoever updates the Ollama image must also review
+`internal/models/gguf_types.go`.** Embedding models are recognised by their architecture
+or by the pooling type in the header.
+
+**Memory.** Anyone who may deploy can name a repository, and its files can be made to cost
+memory: one crafted repository held 1.3 GB in a server meant to stay under 192 MiB. So
+Hakopod keeps at most 256 KiB per header and refuses a file that needs more; real models
+need under 10 KiB. All remembered headers together stay under 4 MiB. The first part of a
+split model is read before the others, and the rest is skipped when it cannot run here.
+Three lookups run at once. Others wait 15 seconds and then get `hugging_face_busy`.
+
+**The suggested version.** Every version goes through the fit check. The suggestion is the
+first of the usual ones, Q4_K_M and its neighbours, that fits, otherwise the largest version
+that fits. If servers could be read and nothing is known to fit, there is no suggestion and
+the interfaces say so. A version named in the link stays selected and is not called
+suggested.
 
 **Pinning.** The selection keeps the repository, the branch, the commit, and the path, size and
 SHA-256 of each file, all shown in the plan and part of its digest. One file's SHA-256
@@ -229,7 +243,9 @@ their token as an application secret, which did not fit: the token is needed bef
 application exists, and must not be readable by it. Whoever may deploy to the
 environment may save, replace, remove and use it. It is tried only after an anonymous
 request was refused, so a public model never depends on it. It is not part of the plan,
-only the fact that it was used is.
+only the fact that it was used is. Saving asks Hugging Face about it first. A refused token
+is not saved. When Hugging Face gives no clear answer, the token is saved and the answer
+says `confirmed: false`, so that an outage does not stop the work.
 
 **Interfaces.** `GET /models/hugging-face` returns the same entry shape as the catalog, so the
 dashboard and CLI reuse their code. A `catalog_id` with a slash means Hugging Face;
@@ -237,7 +253,7 @@ catalog IDs cannot contain one. Hugging Face's own refusals are reported as 404,
 503 and never as 401 or 403, which would look like a problem with the Hakopod session.
 
 **Not supported:** safetensors, a second engine, `mmproj` (so vision models answer text only), LoRA
-and draft models, other hosts and mirrors, and a proxy per project.
+and draft models, other hosts and mirrors, and an HTTP proxy. The server connects directly, because it checks the address it connects to.
 
 ## Requests at once
 
