@@ -437,13 +437,13 @@ func (s *Server) createBuild(w http.ResponseWriter, r *http.Request) {
 var errBuildExists = errors.New("a build already exists for this application and service")
 
 // buildApprover returns who approves that a build uses its repository, or "" when
-// the principal may only use what someone else approved.
+// the principal only uses what someone else approved.
 func (s *Server) buildApprover(ctx context.Context, tx pgx.Tx, p store.Principal, c buildConfig) (string, error) {
 	access, err := s.Store.GitAccess(ctx, tx, &p, c.gitUse())
 	if err != nil || !access.Approve {
 		return "", err
 	}
-	return p.ID, s.Store.RequireApprovalProof(ctx, tx, p, c.gitUse())
+	return s.Store.RepositoryApprover(ctx, tx, p, c.gitUse())
 }
 
 // insertBuild saves a new, reviewed build configuration with its source grant.
@@ -671,9 +671,11 @@ func decodeWorkflow(c githubContents) (string, error) {
 }
 
 // recordInstall marks the configuration c as the one that runs in the repository.
-// It reports whether c is still the current one.
+// It reports whether c is still the current one. Without an approver the earlier
+// approval stays.
 func (s *Server) recordInstall(ctx context.Context, c *buildConfig, commit, approver string) (bool, error) {
-	result, err := s.Store.Pool.Exec(ctx, `UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,
+	result, err := s.Store.Pool.Exec(ctx, `UPDATE build_configs SET installed_revision=$2,installed_commit=$3,
+		repository_approved_by=CASE WHEN $4<>'' THEN $4 ELSE repository_approved_by END,
 		approval_ended_at=NULL,ignored_push_at=NULL,ignored_push_commit='',updated_at=now() WHERE id=$1 AND revision=$2`, c.ID, c.Revision, commit, approver)
 	if err != nil || result.RowsAffected() != 1 {
 		return false, err
@@ -698,7 +700,8 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The installation records this person as the one who approves the repository.
-	if err := s.Store.RequireApprovalProof(r.Context(), s.Store.Pool, who(r), c.gitUse()); err != nil {
+	approver, err := s.Store.RepositoryApprover(r.Context(), s.Store.Pool, who(r), c.gitUse())
+	if err != nil {
 		authFailure(w, err)
 		return
 	}
@@ -717,7 +720,7 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.Provider == "gitlab" {
-		s.installGitLabBuild(w, r, c)
+		s.installGitLabBuild(w, r, c, approver)
 		return
 	}
 	var repo struct {
@@ -766,7 +769,7 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "install_unknown", "GitHub accepted the write but its commit response was invalid; inspect the repository")
 		return
 	}
-	recorded, err := s.recordInstall(r.Context(), &c, out.Commit.SHA, who(r).ID)
+	recorded, err := s.recordInstall(r.Context(), &c, out.Commit.SHA, approver)
 	if err != nil {
 		authFailure(w, err)
 		return

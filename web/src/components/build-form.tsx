@@ -85,7 +85,7 @@ export default function BuildForm({
   const [step, setStep] = useState(0)
   const [source, setSource] = useState<Source>('build')
   const stepHeading = useRef<HTMLDivElement>(null)
-  const firstStep = useRef(true)
+  const shownStep = useRef(0)
   const formRef = useRef<HTMLFormElement>(null)
   const gitSetup = useGitProviderSetup()
   const gitConnections = useGitConnections()
@@ -251,7 +251,7 @@ export default function BuildForm({
         }
         invalid.focus()
       }
-    } else if (!firstStep.current) {
+    } else if (step !== shownStep.current) {
       // The status line announces the step; focus moves to the visible page heading.
       const heading = formRef.current?.closest('.form-page')?.querySelector<HTMLElement>('h1')
       if (heading) {
@@ -259,7 +259,7 @@ export default function BuildForm({
         heading.focus()
       }
     }
-    firstStep.current = false
+    shownStep.current = step
   }, [step, error])
   const fail = (cause: unknown) => {
     const text = message(cause)

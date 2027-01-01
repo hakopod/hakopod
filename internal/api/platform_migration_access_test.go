@@ -176,6 +176,11 @@ func TestPlatformMigrationNeedsTheSecondFactorForNewRepositories(t *testing.T) {
 			"project": "demo", "environment": "development", "application_name": name}, want)
 	}
 	plan("shop", 403)
+	// The approval of a migration stays, unlike an allowed repository.
+	if _, err := f.db.Pool.Exec(ctx, "INSERT INTO git_allowed_repositories(id,connection_id,repository,project,created_by) VALUES('allowed','github-default','acme/shop','demo',$1)", id); err != nil {
+		t.Fatal(err)
+	}
+	plan("shop", 403)
 	if _, err := f.db.Pool.Exec(ctx, "UPDATE api_keys SET mfa_verified=true WHERE identity_id=$1 AND kind='browser'", id); err != nil {
 		t.Fatal(err)
 	}

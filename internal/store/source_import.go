@@ -63,10 +63,9 @@ func (s *Store) bindInitialSource(ctx context.Context, tx pgx.Tx, p Principal, a
 	}
 	approver := ""
 	if access.Approve {
-		if err = s.RequireApprovalProof(ctx, tx, p, GitUse{Provider: source.Provider, ConnectionID: connectionID, Repository: source.Repository, Project: a.Project}); err != nil {
+		if approver, err = s.RepositoryApprover(ctx, tx, p, GitUse{Provider: source.Provider, ConnectionID: connectionID, Repository: source.Repository, Project: a.Project}); err != nil {
 			return err
 		}
-		approver = p.ID
 	}
 	_, err = tx.Exec(ctx, "INSERT INTO application_sources(application_id,provider,repository,branch,path,auto_deploy,grant_id,last_commit,last_deployment,connection_id,repository_approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''),$11)", a.ID, source.Provider, source.Repository, source.Branch, source.Path, source.AutoDeploy, grant, source.CommitSHA, deployment, source.ConnectionID, approver)
 	if err != nil {

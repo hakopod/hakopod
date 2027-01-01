@@ -23,7 +23,7 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.status, self.changed_at = 'deployed', ''
         for target, name, value in ((modules, 'INGRESS_COPY', root / 'haproxy-settings.json'), (modules.stops, 'install', lambda: None)):
             patcher = patch.object(target, name, value); patcher.start(); self.addCleanup(patcher.stop)
-        self.claims = []
+        self.claims, self.ingresses = [], []
         self.live = {'maxconn': '4096', 'frontend-config-snippet': 'traffic rules'}
         self.after_helm, self.helm_fails, self.patched = None, False, None
         self.values = {'kubernetes-ingress': {'controller': {'service': {'type': 'ClusterIP', 'tcpPorts': []}}}}
@@ -33,6 +33,7 @@ class PublicTCPModuleTest(unittest.TestCase):
 
     def read(self, *args):
         if 'configmaps' in args: return {'items': [{'metadata': {'name': 'hakopod-tcp-port-' + str(p)}} for p in self.claims]}
+        if 'ingresses' in args: return {'items': [{'metadata': {'name': 'web', 'namespace': 'shop', 'annotations': item}} for item in self.ingresses]}
         if 'deployment' in args: return {'spec': {'replicas': 2}}
         return {'data': self.live, 'metadata': {'managedFields': [{'manager': 'helm', 'time': '2999-01-01T00:00:00Z'}, {'manager': 'hakopod-server', 'time': self.changed_at}]}}
 
@@ -89,6 +90,16 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.assertFalse(modules.INGRESS_COPY.exists())
         self.status = ''
         with self.assertRaisesRegex(ValueError, 'HAProxy is not installed by Hakopod'): self.apply([465])
+
+    def test_a_rate_limit_without_a_period_stops_before_any_change(self):
+        for notes in ({'haproxy.org/rate-limit-requests': '7'}, {'haproxy.org/rate-limit-requests': '0', 'haproxy.org/rate-limit-period': ''},
+                      {'haproxy.com/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': 'soon'}):
+            self.ingresses = [None, {'haproxy.org/check': 'true'}, notes]
+            with self.assertRaisesRegex(ValueError, 'Nothing was changed(.|\n)*annotate ingress -n shop web haproxy.org/rate-limit-requests-'): self.apply([465, 587])
+            self.assertEqual(self.commands, [])
+        self.ingresses = [{'haproxy.org/rate-limit-requests': '7', 'haproxy.org/rate-limit-period': '10s'}, {'haproxy.org/rate-limit-requests': ''}]
+        self.apply([465, 587])
+        self.assertTrue(self.commands)
 
     def test_a_failed_return_names_the_command(self):
         self.status = 'pending-upgrade'

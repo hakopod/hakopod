@@ -220,6 +220,13 @@ class ComponentTests(Host):
         self.assertEqual(((self.tools / 'k3s').read_bytes(), self.k3s_running), (b'k3s 1', 'v1+k3s1'))
         self.assertEqual([call for call in self.calls if 'hakopod-k3s' in call], ['systemctl stop hakopod-k3s', 'systemctl reset-failed hakopod-k3s', 'systemctl start hakopod-k3s'] * 2)
 
+    def test_haproxy_is_not_replaced_when_it_could_not_start(self):
+        self.installed_runtime()
+        bad = {'items': [{'metadata': {'name': 'web', 'namespace': 'shop', 'annotations': {'haproxy.org/rate-limit-requests': '7'}}}]}
+        with patch.object(u, 'read', lambda *args: bad if 'ingresses' in args else {}), self.assertRaisesRegex(ValueError, 'every application would lose its public traffic'):
+            self.run_quietly(u.ingress)
+        self.assertEqual(self.calls, [])
+
     def test_database_update_backs_up_and_returns_on_failure(self):
         self.installed_runtime(); self.fail = 'database'
         with self.assertRaisesRegex(ValueError, 'The previous version is back in use'): self.run_quietly(u.database)

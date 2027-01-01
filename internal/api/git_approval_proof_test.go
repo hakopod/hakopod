@@ -80,6 +80,9 @@ func TestPasswordAloneOpensNoRepositoryToAProject(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("an allowed repository as build: %d %s", code, text)
 	}
+	if err = importSource(person, "open-import", "acme/open"); err != nil {
+		t.Errorf("an import of an allowed repository: %v", err)
+	}
 	var buildID string
 	if err = h.db.Pool.QueryRow(ctx, "SELECT id FROM build_configs WHERE name='open'").Scan(&buildID); err != nil {
 		t.Fatal(err)
@@ -93,15 +96,12 @@ func TestPasswordAloneOpensNoRepositoryToAProject(t *testing.T) {
 	if err = importSource(person, "bait", "acme/private"); err != store.ErrFactorUnproven {
 		t.Errorf("an import with the password alone: %v", err)
 	}
-	// An installation approves the repository of a build whose approval ended.
+	// None of these uses approved the repository, so it ends with the allowance.
 	if _, err = h.db.Pool.Exec(ctx, "DELETE FROM git_allowed_repositories"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.db.Pool.Exec(ctx, "UPDATE build_configs SET repository_approved_by=''"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = h.db.Pool.Exec(ctx, "UPDATE application_sources SET repository_approved_by=''"); err != nil {
-		t.Fatal(err)
+	if opened("acme/open") {
+		t.Error("the password alone made a removable approval permanent")
 	}
 	install := map[string]any{"expected_config_revision": 1}
 	refused("an installation", h.answerCode("POST", "/builds/"+buildID+"/install", stolen, install))

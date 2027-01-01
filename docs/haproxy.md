@@ -241,9 +241,11 @@ Controller 3.2.20 and later check `haproxy.org/` annotations more strictly than 
 - A value with `#`, a regular expression that does not compile, or an expression that
   reads the controller's environment is refused.
 
-Two values are harmful in both controller versions, so Kubernetes patches refuse them: a
-`request-redirect-code` other than 301, 302, 303, 307 or 308, and `rate-limit-requests`
-without `rate-limit-period`.
+One mistake is harmful in both controller versions: `rate-limit-requests` without
+`rate-limit-period`. HAProxy then refuses the settings of every application, and a controller
+that starts again never becomes ready. Kubernetes patches refuse it now. Remove it from
+applications deployed earlier [before you update HAProxy or restart the
+server](kubernetes-patches.md#after-an-upgrade).
 
 Look for warnings in the controller log after [updating
 HAProxy](installation-maintenance.md#update-the-runtime).

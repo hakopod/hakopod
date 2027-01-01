@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -113,6 +114,22 @@ def settle_release(label, name, namespace, run_command, output):
         reason=str(error) if isinstance(error,ValueError) else 'Helm failed'
         raise ValueError(label+' could not return to its last working version: '+reason+'. Retry with: sudo '+' '.join(command)) from None
 
+def refuse_harmful_annotations(read_json):
+    """Stop before HAProxy is replaced if the new pod could not start.
+
+    A rate limit without a usable period makes HAProxy refuse the settings of all applications.
+    The running pod keeps its last good settings, but a new one never becomes ready."""
+    found=[]
+    for item in read_json('get','ingresses','--all-namespaces').get('items',[]):
+        notes={key.split('/',1)[1]:value for key,value in (item['metadata'].get('annotations') or {}).items() if key.startswith(('haproxy.org/','haproxy.com/'))}
+        if notes.get('rate-limit-requests','').strip() and not re.fullmatch(r'[0-9]+(us|ms|s|m|h|d)?',notes.get('rate-limit-period','')):
+            found.append('-n '+item['metadata']['namespace']+' '+item['metadata']['name'])
+    if found:
+        raise ValueError('HAProxy could not start again, and every application would lose its public traffic: '
+            'an Ingress has haproxy.org/rate-limit-requests without a valid haproxy.org/rate-limit-period. Nothing was changed. '
+            'Take the annotation out of the Kubernetes patch of the application, then remove it here:\n'
+            +'\n'.join('  sudo '+' '.join(KUBE[:2])+' annotate ingress '+name+' haproxy.org/rate-limit-requests- haproxy.com/rate-limit-requests-' for name in found))
+
 def ingress_config(read_json):
     return read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {}
 
@@ -176,6 +193,7 @@ def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=N
     blocked=sorted((current-set(ports))&claimed)
     if blocked:
         raise ValueError('Ports still claimed by an application: '+', '.join(map(str,blocked))+'. Remove their public_tcp listeners and retire the claim first; see docs/public-tcp.md.')
+    refuse_harmful_annotations(read_json)
     # From here on everything finishes, also after a Ctrl-C.
     stops.install()
     settle_ingress(read_json,run_command,output)

@@ -32,7 +32,9 @@ type haproxyType struct {
 }
 
 var (
-	haproxyBool         = haproxyType{name: "boolean", check: checkHAProxyBool}
+	haproxyBool = haproxyType{name: "boolean", check: checkHAProxyBool}
+	// The controller compares these with the word true and ignores the rest.
+	haproxyTrueFalse    = haproxyType{name: "true or false", check: haproxyOneOf("true", "false")}
 	haproxyTimeout      = haproxyType{name: "duration", check: haproxyDuration(0)}
 	haproxyInterval     = haproxyType{name: "duration above zero", check: haproxyDuration(1)}
 	haproxyPeriod       = haproxyType{name: "duration above zero", check: haproxyDuration(1), required: true}
@@ -59,13 +61,13 @@ var haproxyAnnotations = map[string]haproxyType{
 	"check-interval":                haproxyInterval,
 	"cookie-persistence":            haproxyCookie,
 	"cookie-persistence-no-dynamic": haproxyCookie,
-	"cors-allow-credentials":        haproxyBool,
+	"cors-allow-credentials":        haproxyTrueFalse,
 	"cors-allow-headers":            {name: "header names", check: checkHAProxyHeaderNames},
 	"cors-allow-methods":            {name: "HTTP methods", check: checkHAProxyMethods},
 	"cors-allow-origin":             {name: "regular expression", check: checkHAProxyOrigin},
 	"cors-enable":                   haproxyBool,
 	"cors-max-age":                  {name: "duration or -1s", check: checkHAProxyMaxAge},
-	"cors-respond-to-options":       haproxyBool,
+	"cors-respond-to-options":       haproxyTrueFalse,
 	"deny-list":                     haproxyAccessList,
 	"forwarded-for":                 haproxyBool,
 	"load-balance":                  {name: "balance algorithm", check: checkHAProxyBalance},
@@ -156,12 +158,24 @@ func haproxyAnnotation(name, value string) string {
 	return ""
 }
 
+// haproxyCookieRule refuses both cookie annotations on one object, because the
+// controller then sets neither cookie.
+func haproxyCookieRule(annotations map[string]string) error {
+	set := func(name string) bool {
+		return annotations["haproxy.org/"+name] != "" || annotations["haproxy.com/"+name] != "" || annotations[name] != ""
+	}
+	if set("cookie-persistence") && set("cookie-persistence-no-dynamic") {
+		return fmt.Errorf("metadata.annotations cannot set both cookie-persistence and cookie-persistence-no-dynamic; HAProxy would set no cookie")
+	}
+	return nil
+}
+
 // haproxyIngressRules checks annotations that are only valid together.
 func haproxyIngressRules(annotations map[string]string) error {
 	if annotations["haproxy.org/rate-limit-requests"] != "" && annotations["haproxy.org/rate-limit-period"] == "" {
 		return fmt.Errorf(`metadata.annotations["haproxy.org/rate-limit-requests"] also needs haproxy.org/rate-limit-period`)
 	}
-	return nil
+	return haproxyCookieRule(annotations)
 }
 
 const (

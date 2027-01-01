@@ -136,7 +136,7 @@ func (s *Server) prepareGitLabBuildDispatch(ctx context.Context, c buildConfig, 
 	}
 	return commit, branch, nil
 }
-func (s *Server) installGitLabBuild(w http.ResponseWriter, r *http.Request, c buildConfig) {
+func (s *Server) installGitLabBuild(w http.ResponseWriter, r *http.Request, c buildConfig, approver string) {
 	branch, err := s.gitlabDefaultBranch(r.Context(), c)
 	if err != nil {
 		problem(w, 409, "gitlab_unavailable", err.Error())
@@ -186,7 +186,7 @@ func (s *Server) installGitLabBuild(w http.ResponseWriter, r *http.Request, c bu
 		problem(w, 503, "install_unknown", "GitLab accepted the file write but its committed contents could not be verified; inspect the repository")
 		return
 	}
-	recorded, err := s.recordInstall(r.Context(), &c, file.LastCommit, who(r).ID)
+	recorded, err := s.recordInstall(r.Context(), &c, file.LastCommit, approver)
 	if err != nil {
 		authFailure(w, err)
 		return

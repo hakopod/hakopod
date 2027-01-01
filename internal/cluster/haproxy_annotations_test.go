@@ -76,8 +76,8 @@ var haproxySamples = map[string]haproxySample{
 	"ssl-redirect":  {kind: "boolean", accept: boolAccept, refuse: boolRefuse},
 	"cors-enable":   {kind: "boolean", accept: boolAccept, refuse: boolRefuse},
 
-	"cors-allow-credentials":  {kind: "boolean", accept: boolAccept, refuse: boolRefuse, with: map[string]string{"cors-enable": "true"}},
-	"cors-respond-to-options": {kind: "boolean", accept: boolAccept, refuse: boolRefuse, with: map[string]string{"cors-enable": "true"}},
+	"cors-allow-credentials":  {kind: "true or false", accept: []string{"true", "false"}, refuse: []string{"on", "TRUE", "1", "yes", "true "}, with: map[string]string{"cors-enable": "true"}},
+	"cors-respond-to-options": {kind: "true or false", accept: []string{"true", "false"}, refuse: []string{"on", "TRUE", "1", "yes", "true "}, with: map[string]string{"cors-enable": "true"}},
 	"cors-max-age":            {kind: "duration or -1s", accept: []string{"-1s", "0", "5s", "24d"}, refuse: append([]string{"-2s", "-1m"}, durationRefuse[2:]...), with: map[string]string{"cors-enable": "true"}},
 	"cors-allow-methods":      {kind: "HTTP methods", accept: []string{"*", "GET", "get, Post ,OPTIONS"}, refuse: []string{"BREW", "GET,", "GET;POST", `"GET"`, "GET #"}, with: map[string]string{"cors-enable": "true"}},
 	"cors-allow-headers":      {kind: "header names", accept: []string{"*", "X-A, X-B", "Authorization, *", strings.Repeat("X-A,", 255) + "X-A"}, refuse: []string{`"X-A, X-B"`, `X-A"#`, `"X-A`, `X-A"`, "X-A,", "X-A:", "%[src]", "$HOME", strings.Repeat("X-A,", 256) + "X-A"}, with: map[string]string{"cors-enable": "true"}},
@@ -226,6 +226,17 @@ func TestHAProxyAnnotationErrorsNameTheRefusedPart(t *testing.T) {
 	err := haproxyIngressRules(map[string]string{"haproxy.org/rate-limit-requests": "0"})
 	if err == nil || !strings.Contains(err.Error(), "rate-limit-period") {
 		t.Errorf("a rate limit without a period: %v", err)
+	}
+	// Together, the controller sets neither cookie.
+	for _, prefix := range []string{"haproxy.org/", "haproxy.com/", ""} {
+		both := map[string]string{prefix + "cookie-persistence": "A", "haproxy.org/cookie-persistence-no-dynamic": "B"}
+		target, svc := patchedTarget(t, spec.KubernetesPatches{Service: annotationPatch(t, both)})
+		if _, err := patchService("web", svc, serviceObject(target, "web", svc)); err == nil || !strings.Contains(err.Error(), "cannot set both") {
+			t.Errorf("both cookies on a Service with the prefix %q: %v", prefix, err)
+		}
+	}
+	if err := haproxyIngressRules(map[string]string{"haproxy.org/cookie-persistence": "A", "haproxy.org/cookie-persistence-no-dynamic": "B"}); err == nil {
+		t.Error("both cookies on an Ingress")
 	}
 }
 

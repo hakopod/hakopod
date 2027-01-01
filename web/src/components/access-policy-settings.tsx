@@ -49,7 +49,12 @@ function AccessPolicyLoader() {
 
 function AccessPolicyForm({ current }: { current: Access }) {
   const cache = useQueryClient()
-  const policy = current.policy
+  // Without a saved policy the server sends no lists.
+  const policy = {
+    ...current.policy,
+    allow_cidrs: current.policy.allow_cidrs || [],
+    trusted_proxy_cidrs: current.policy.trusted_proxy_cidrs || [],
+  }
   const vpnAvailable = Boolean(policy.vpn || policy.vpn_server)
   const [enabled, setEnabled] = useState(policy.enabled)
   const [allow, setAllow] = useState(policy.allow_cidrs.join('\n'))

@@ -557,6 +557,31 @@ func TestIgnoredPushIsVisible(t *testing.T) {
 	if count("SELECT count(*) FROM build_runs") != 2 {
 		t.Error("the build did not start again")
 	}
+
+	// Without a proven second factor an administrator can install a build whose
+	// repository the project may use, but approves nothing and ends no approval.
+	approved := "SELECT count(*) FROM build_configs WHERE repository_approved_by<>''"
+	if _, err := f.s.Store.Pool.Exec(ctx, "UPDATE identities SET totp_secret='\\x00' WHERE admin"); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.admin, "POST", "/builds/"+id+"/install", revision, 200)
+	if count(approved) != 1 {
+		t.Error("an unproven installation ended the approval of the repository")
+	}
+	if _, err := f.s.Store.Pool.Exec(ctx, "UPDATE build_configs SET repository_approved_by=''"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Store.Pool.Exec(ctx, "DELETE FROM git_allowed_repositories"); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.admin, "POST", "/builds/"+id+"/install", revision, 403)
+	if _, err := f.s.Store.Pool.Exec(ctx, "INSERT INTO git_allowed_repositories(id,connection_id,repository,project,created_by) SELECT 'allowed',connection_id,'acme/shop',project,created_by FROM build_configs WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.admin, "POST", "/builds/"+id+"/install", revision, 200)
+	if count(approved) != 0 {
+		t.Error("an unproven installation approved the repository")
+	}
 }
 
 func TestGitLabIgnoredPushIsVisible(t *testing.T) {

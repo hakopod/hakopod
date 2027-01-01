@@ -88,7 +88,7 @@ export function PrivateDestinations() {
             named services. Changes apply on the next plan and reconcile without a restart.
           </HeadingHelp>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             onClick={() => {
               setProposals([])

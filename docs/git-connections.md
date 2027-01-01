@@ -156,7 +156,8 @@ things stay:
   To end that, connect the application to another repository, or delete the application,
   which also deletes its builds. Disabling the connection stops everything that uses it.
 - The project keeps the repository when an administrator connected it to an application
-  there, or saved or installed a build with it.
+  there, or saved or installed a build with it, in a session that had
+  [proven its second factor](threat-model.md#credential-boundaries) if the account has one.
 
 **Let project administrators connect repositories and install builds** in the same place
 gives project administrators the right to connect and install, in the browser and in the
