@@ -48,7 +48,8 @@ func lockModels(ctx context.Context, tx pgx.Tx, project string) error {
 	return err
 }
 
-// lockModelGateway follows lockModels when both are needed.
+// lockModelGateway follows lockModels when both are needed, and nothing else may
+// be locked before it by a transaction that creates a model.
 func lockModelGateway(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,117))", modelGatewayLock)
 	return err
@@ -329,6 +330,11 @@ func deployedModel(m models.Model) map[string]any {
 
 func (s *Store) createModel(ctx context.Context, tx pgx.Tx, p Principal, next models.Model, in ModelAcceptance, idem string) (models.Model, error) {
 	taken := fmt.Errorf("%w: a model named %s already exists in this installation; choose another name", ErrConflict, next.Name)
+	// Before every other lock but that of lockModels: names and the gateway are
+	// shared by all projects, so two first models would wait for each other.
+	if err := lockModelGateway(ctx, tx); err != nil {
+		return models.Model{}, err
+	}
 	saved, err := scanModel(tx.QueryRow(ctx, "SELECT "+modelCols+" FROM models WHERE name=$1 AND deleted_at IS NULL", next.Name))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return saved, err
