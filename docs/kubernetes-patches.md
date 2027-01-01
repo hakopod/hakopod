@@ -264,7 +264,7 @@ a type. These values may have worked before and are refused now:
 
 - an annotation that is not in the [table above](#what-a-patch-may-change), on the
   Ingress or on the Service;
-- expressions other than those listed, and short forms such as `%ci` or `%H` (use
+- expressions other than those listed, and short forms such as `%ci` or `%HU` (use
   `%[src]` or `%[capture.req.uri]` and the like);
 - `"`, `\` or `$` inside a header text, and `request-set-header` for `Host`,
   `X-Real-IP` or another header Hakopod Edge reads;
