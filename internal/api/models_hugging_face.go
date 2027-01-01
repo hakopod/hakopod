@@ -32,14 +32,41 @@ func (s *Server) modelHub() modelHub {
 	if s.modelTestHub != nil {
 		return s.modelTestHub
 	}
-	s.hub.once.Do(func() { s.hub.client = models.NewHub() })
-	return s.hub.client
+	return s.hub.ready().client
 }
 
 // sharedHub is made on first use, so its cache serves every request.
 type sharedHub struct {
 	once   sync.Once
 	client *models.Hub
+	slots  chan struct{}
+}
+
+func (h *sharedHub) ready() *sharedHub {
+	h.once.Do(func() { h.client, h.slots = models.NewHub(), make(chan struct{}, modelHubLookups) })
+	return h
+}
+
+const (
+	// modelHubLookups is how many requests read from Hugging Face at once. Each
+	// one may hold a list of files and the headers of 32 parts in memory.
+	modelHubLookups = 3
+	modelHubWait    = 15 * time.Second
+)
+
+// hubLookup waits for a turn to read from Hugging Face. done may be called twice.
+func (s *Server) hubLookup(ctx context.Context) (done func(), err error) {
+	slots := s.hub.ready().slots
+	wait := time.NewTimer(modelHubWait)
+	defer wait.Stop()
+	select {
+	case slots <- struct{}{}:
+		return sync.OnceFunc(func() { <-slots }), nil
+	case <-wait.C:
+		return nil, modelProblem{503, "hugging_face_busy", "Hakopod is already reading other models from Hugging Face. Try again in a minute."}
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // hubProblem gives an answer of Hugging Face its HTTP status. It never becomes
@@ -61,29 +88,45 @@ func hubProblem(err error) error {
 	return modelProblem{status, string(refused.Code), refused.Message}
 }
 
-// huggingFaceSource finds the version a request names. in was checked for
-// access to its environment, whose saved token may be used.
-func (s *Server) huggingFaceSource(ctx context.Context, in models.Request) (models.HuggingFace, models.HubVersion, error) {
+// huggingFaceSource finds the version a request names, or the suggested one, and
+// returns it with every version of the model. in was checked for access to its
+// environment, whose saved token may be used.
+func (s *Server) huggingFaceSource(ctx context.Context, in models.Request, inventory func() ([]models.Node, error)) (source models.HuggingFace, chosen models.HubVersion, versions []models.HubVersion, err error) {
 	ctx, cancel := context.WithTimeout(ctx, modelHubTimeout)
 	defer cancel()
-	var none models.HuggingFace
 	token, err := s.Store.HuggingFaceToken(ctx, in.Project, in.Environment)
 	if err != nil {
-		return none, models.HubVersion{}, err
+		return source, chosen, nil, err
 	}
-	m, version, err := s.readHuggingFace(ctx, in.CatalogID, in.Revision, in.Commit, token)
+	done, err := s.hubLookup(ctx)
 	if err != nil {
-		return none, models.HubVersion{}, err
+		return source, chosen, nil, err
+	}
+	defer done()
+	m, named, err := s.readHuggingFace(ctx, in.CatalogID, in.Revision, in.Commit, token)
+	if err != nil {
+		return source, chosen, nil, err
 	}
 	if in.Quant != "" {
-		version.Version, version.File = in.Quant, ""
+		named.Version, named.File = in.Quant, ""
 	}
-	chosen, err := m.Choose(version.Version, version.File)
+	if chosen, err = m.Choose(named.Version, named.File); err != nil {
+		return source, chosen, nil, err
+	}
+	if source, err = s.modelHub().Source(ctx, m, chosen, token); err != nil || named.Version != "" || named.File != "" {
+		return source, chosen, m.Versions, err
+	}
+	nodes, err := inventory()
 	if err != nil {
-		return none, models.HubVersion{}, err
+		return source, chosen, nil, err
 	}
-	source, err := s.modelHub().Source(ctx, m, chosen, token)
-	return source, chosen, err
+	entry := source.Entry(m.Versions)
+	in.CatalogID = entry.ID
+	if suggested, _ := m.Suggest(models.Default().With(entry), in, nodes); suggested.Name != chosen.Name {
+		chosen = suggested
+		source, err = s.modelHub().Source(ctx, m, chosen, token)
+	}
+	return source, chosen, m.Versions, err
 }
 
 // readHuggingFace lists a repository at a commit, or at a branch when no commit
@@ -123,6 +166,11 @@ func (s *Server) changedHuggingFaceSource(ctx context.Context, m models.Model, d
 	if err != nil {
 		return was, err
 	}
+	done, err := s.hubLookup(ctx)
+	if err != nil {
+		return was, err
+	}
+	defer done()
 	now, listing, err := s.modelHub().Locate(ctx, was, m.Selection.Quant, token)
 	if err != nil && !errors.Is(err, models.ErrUpstreamDigest) {
 		return was, err
@@ -181,6 +229,7 @@ type huggingFaceView struct {
 	Unlisted     int                    `json:"unlisted_files"`
 	Available    bool                   `json:"inventory_available"`
 	Selected     string                 `json:"selected_quant,omitempty"`
+	Suggested    string                 `json:"suggested_quant,omitempty"`
 	Architecture string                 `json:"architecture,omitempty"`
 	ChatTemplate bool                   `json:"chat_template"`
 	Entry        *modelCatalogEntry     `json:"entry,omitempty"`
@@ -224,6 +273,12 @@ func (s *Server) huggingFaceModel(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	done, err := s.hubLookup(ctx)
+	if err != nil {
+		modelFailure(w, err)
+		return
+	}
+	defer done()
 	query := r.URL.Query()
 	m, ref, err := s.readHuggingFace(ctx, query.Get("model"), query.Get("revision"), query.Get("commit"), token)
 	if err != nil {
@@ -263,11 +318,23 @@ func (s *Server) huggingFaceModel(w http.ResponseWriter, r *http.Request) {
 			view.Available = err == nil
 		}
 		entry := source.Entry(m.Versions)
-		entry.DefaultQuant = m.Default().Name
-		item := catalogView(models.Default().With(entry), entry, nodes, view.Available, who(r))
-		view.Entry, view.Selected, view.Architecture, view.ChatTemplate = &item, chosen.Name, source.Architecture, source.ChatTemplate
+		catalog := models.Default().With(entry)
+		suggested, verdict := m.Default(), models.UnknownFit
+		if view.Available {
+			suggested, verdict = m.Suggest(catalog, listedModel(entry.ID, ""), nodes)
+		}
+		if verdict != models.DoesNotFit {
+			view.Suggested = suggested.Name
+		}
+		if view.Selected = chosen.Name; ref.Version == "" && ref.File == "" {
+			view.Selected = view.Suggested
+		}
+		entry.DefaultQuant = suggested.Name
+		item := catalogView(entry, view.Available, who(r), func(r models.Request) (models.FitResult, error) { return catalog.Fit(r, nodes) })
+		view.Entry, view.Architecture, view.ChatTemplate = &item, source.Architecture, source.ChatTemplate
 		view.TokenUsed = view.TokenUsed || source.TokenUsed
 	}
+	done() // a slow reader of the answer must not keep others waiting
 	write(w, 200, view)
 }
 

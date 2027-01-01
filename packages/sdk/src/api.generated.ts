@@ -10883,7 +10883,10 @@ export interface components {
             unlisted_files: number;
             /** @description False when Kubernetes could not be read; versions then carry no fit. */
             inventory_available: boolean;
+            /** @description The version that the model reference names, otherwise the suggested one. */
             selected_quant?: string;
+            /** @description The usual version that fits. Missing when no version is known to fit or the model cannot run. */
+            suggested_quant?: string;
             architecture?: string;
             chat_template: boolean;
             entry?: components["schemas"]["ModelCatalogEntry"];

@@ -273,19 +273,26 @@ func (s *Server) modelCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]modelCatalogEntry, 0, len(catalog.Items))
 	for _, entry := range catalog.Items {
-		items = append(items, catalogView(catalog, entry, nodes, available, who(r)))
+		items = append(items, catalogView(entry, available, who(r), func(r models.Request) (models.FitResult, error) {
+			_, fit, err := catalog.Resolve(r, nodes, nil)
+			return fit, err
+		}))
 	}
 	write(w, 200, map[string]any{"version": catalog.Version, "items": items, "gateway_status": gateway.Status, "inventory_available": available})
 }
 
+// listedModel is the request that a list checks the fit of a model for.
+func listedModel(id, quant string) models.Request {
+	return models.Request{Project: "catalog", Environment: "production", Name: "catalog", CatalogID: id, Quant: quant, ParallelRequests: 1}
+}
+
 // catalogView is one model with the fit of each version, when it is known.
-func catalogView(catalog *models.Catalog, entry models.Entry, nodes []models.Node, available bool, p store.Principal) modelCatalogEntry {
+func catalogView(entry models.Entry, available bool, p store.Principal, check func(models.Request) (models.FitResult, error)) modelCatalogEntry {
 	item := modelCatalogEntry{Entry: entry, Quants: make([]modelCatalogQuant, 0, len(entry.Quants))}
 	for _, quant := range entry.Quants {
 		q := modelCatalogQuant{Quant: quant}
 		if available {
-			request := models.Request{Project: "catalog", Environment: "production", Name: "catalog", CatalogID: entry.ID, Quant: quant.Name, ParallelRequests: 1}
-			if _, fit, err := catalog.Resolve(request, nodes, nil); err == nil {
+			if fit, err := check(listedModel(entry.ID, quant.Name)); err == nil {
 				if !p.IsAdmin() {
 					fit = summarizedFit(fit)
 				}
@@ -395,16 +402,26 @@ func (s *Server) buildModelPlan(ctx context.Context, p store.Principal, in model
 	var selected *models.Current
 	catalog := models.Default()
 	var source *models.HuggingFace
+	var nodes []models.Node
+	var reserved []models.Reservation
+	inventory := func() (_ []models.Node, err error) {
+		if nodes == nil {
+			if nodes, reserved, err = s.modelInventory(ctx, rt, exclude); err != nil {
+				nodes, err = nil, errModelCapacity
+			}
+		}
+		return nodes, err
+	}
 	if current != nil {
 		catalog, source = catalog.ForModel(current.Selection), current.Selection.HuggingFace
 	} else if strings.Contains(in.CatalogID, "/") { // a catalog id has none
-		found, version, err := s.huggingFaceSource(ctx, in)
+		found, version, versions, err := s.huggingFaceSource(ctx, in, inventory)
 		if err != nil {
 			return plan, err
 		}
 		// Say which files were found, so that deploying them asks for the same ones.
 		in.CatalogID, in.Quant, in.Revision, in.Commit = models.HuggingFacePrefix+found.Repository, version.Name, found.Revision, found.Commit
-		plan.request, source, catalog = in, &found, catalog.With(found.Entry([]models.HubVersion{version}))
+		plan.request, source, catalog = in, &found, catalog.With(found.Entry(versions))
 	} else if in.Revision != "" || in.Commit != "" {
 		return plan, modelProblem{400, "invalid_model", "revision and commit belong to a model from Hugging Face. Leave them out for a catalog model."}
 	}
@@ -428,11 +445,11 @@ func (s *Server) buildModelPlan(ctx context.Context, p store.Principal, in model
 		plan.previous, plan.application = &app, app.Name
 		exclude, selected = app.ID, currentModel(*current)
 	}
-	nodes, reserved, err := s.modelInventory(ctx, rt, exclude)
-	if err != nil {
-		return plan, errModelCapacity
+	if _, err := inventory(); err != nil {
+		return plan, err
 	}
 	plan.reserved = reserved
+	var err error
 	if plan.selection, plan.fit, err = catalog.Resolve(in, nodes, selected); err != nil {
 		return plan, modelProblem{400, "invalid_model", err.Error()}
 	}

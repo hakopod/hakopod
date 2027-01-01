@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/models"
@@ -261,6 +263,110 @@ func TestHuggingFaceRefusals(t *testing.T) {
 	plan("qwen3-0.6b", map[string]any{"quant": "Q4_K_M", "commit": hubtest.Commit("a")}, 400, "invalid_model")
 	server.Intercept(func(w http.ResponseWriter, _ *http.Request, _ bool) bool { w.WriteHeader(429); return true })
 	plan("hf.co/maker/tiny-GGUF", nil, 503, "hugging_face_rate_limited")
+}
+
+func TestHuggingFaceSuggestsAVersionThatFits(t *testing.T) {
+	f, server, _ := newHubFixture(t)
+	big := hubtest.Llama("big")
+	big.Tensors, big.Data = []hubtest.Tensor{{Name: "token_embd.weight", Dimensions: []uint64{256, 60000}}}, 256*60000*4
+	commit := hubtest.Commit("b")
+	server.Put("maker/two", hubtest.Repo{Head: commit, License: "apache-2.0", Commits: map[string]map[string][]byte{commit: {
+		"two-Q4_K_M.gguf": big.Bytes(), "two-Q3_K_M.gguf": hubtest.Llama("small").Bytes()}}})
+	size := func(change func(*models.Node)) {
+		node := workerNode()
+		node.MemoryRequested, node.MemoryUsed = 0, 0
+		change(&node)
+		f.fake.set(func() { f.fake.nodes = []models.Node{node} })
+	}
+	look := func() (view, entry map[string]any) {
+		view = f.call("GET", inspectPath("maker/two"), "", nil, 200)
+		return view, view["entry"].(map[string]any)
+	}
+	_, entry := look()
+	needed := func(i int) int64 {
+		return int64(entry["quants"].([]any)[i].(map[string]any)["fit"].(map[string]any)["required_memory_bytes"].(float64))
+	}
+	small, large := needed(0), needed(1)
+	if large-small < 50<<20 {
+		t.Fatal(small, large)
+	}
+
+	// Room for the small one only. 512 MiB stay free on every server.
+	size(func(n *models.Node) { n.MemoryBytes = (small+large)/2 + 512<<20 })
+	view, entry := look()
+	if view["suggested_quant"] != "Q3_K_M" || view["selected_quant"] != "Q3_K_M" || entry["default_quant"] != "Q3_K_M" {
+		t.Fatalf("%v %v %v", view["suggested_quant"], view["selected_quant"], entry["default_quant"])
+	}
+	plan := f.call("POST", "/models/plan", "", hubRequest("two", "maker/two"), 200)
+	if got := plan["fit"].(map[string]any); plan["request"].(map[string]any)["quant"] != "Q3_K_M" || got["verdict"] != "fits" {
+		t.Fatalf("%+v %+v", plan["request"], got)
+	}
+	if s := plan["selection"].(map[string]any); s["digest"] != hubtest.SHA(hubtest.Llama("small").Bytes()) {
+		t.Fatalf("the plan has the facts of another version: %+v", s)
+	}
+	// Asked for the large one, the plan offers the small one.
+	request := hubRequest("two", "maker/two")
+	request["quant"] = "Q4_K_M"
+	got := f.call("POST", "/models/plan", "", request, 200)["fit"].(map[string]any)
+	if s, _ := got["suggestion"].(map[string]any); got["verdict"] != "does_not_fit" || s["quant"] != "Q3_K_M" || s["catalog_id"] != "hf.co/maker/two" {
+		t.Fatalf("%+v", got)
+	}
+	if view = f.call("GET", inspectPath("hf.co/maker/two:Q4_K_M"), "", nil, 200); view["selected_quant"] != "Q4_K_M" || view["suggested_quant"] != "Q3_K_M" {
+		t.Fatalf("%+v", view)
+	}
+
+	// Room for none.
+	size(func(n *models.Node) { n.MemoryBytes = 600 << 20 })
+	if view, _ = look(); view["suggested_quant"] != nil || view["selected_quant"] != nil {
+		t.Fatalf("%+v", view)
+	}
+	got = f.call("POST", "/models/plan", "", hubRequest("two", "maker/two"), 200)["fit"].(map[string]any)
+	if text := fmt.Sprint(got["suggestion"]); !strings.Contains(text, "No version of this model is known to fit") {
+		t.Fatal(text)
+	}
+}
+
+func TestHuggingFaceLookupsWaitForATurn(t *testing.T) {
+	f, server, _ := newHubFixture(t)
+	arrived, leave := make(chan struct{}, modelHubLookups*4), make(chan struct{})
+	server.Intercept(func(http.ResponseWriter, *http.Request, bool) bool {
+		select {
+		case arrived <- struct{}{}:
+		default:
+		}
+		<-leave
+		return false
+	})
+	finished := make(chan error, modelHubLookups)
+	for range modelHubLookups {
+		go func() {
+			ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
+			defer cancel()
+			done, err := f.s.hubLookup(ctx)
+			if err == nil {
+				_, _, err = f.s.readHuggingFace(ctx, "maker/tiny-GGUF", "", "", "")
+				done()
+				done() // the second call must not free another turn
+			}
+			finished <- err
+		}()
+	}
+	for range modelHubLookups {
+		<-arrived
+	}
+	ctx, cancel := context.WithTimeout(f.ctx, 100*time.Millisecond)
+	defer cancel()
+	if _, err := f.s.hubLookup(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("one lookup too many: %v", err)
+	}
+	close(leave)
+	for range modelHubLookups {
+		f.must(<-finished)
+	}
+	if n := len(f.s.hub.ready().slots); n != 0 {
+		t.Fatalf("%d turns were not given back", n)
+	}
+	f.call("GET", inspectPath("maker/tiny-GGUF"), "", nil, 200)
 }
 
 func TestHuggingFaceUpstreamChange(t *testing.T) {

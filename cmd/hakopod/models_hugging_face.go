@@ -94,7 +94,7 @@ func (m modelCLI) inspect(ctx context.Context, ref string) error {
 		Private    bool          `json:"private"`
 		Unlisted   int           `json:"unlisted_files"`
 		Available  bool          `json:"inventory_available"`
-		Selected   string        `json:"selected_quant"`
+		Suggested  string        `json:"suggested_quant"`
 		Entry      *catalogModel `json:"entry"`
 		Problem    *struct {
 			Message string `json:"message"`
@@ -130,7 +130,7 @@ func (m modelCLI) inspect(ctx context.Context, ref string) error {
 	fmt.Fprintln(w, "QUANT\tDOWNLOAD\tMIN RAM\tFITS HERE")
 	for _, q := range e.Quants {
 		name := q.Name
-		if name == v.Selected {
+		if name == v.Suggested {
 			name += " *"
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", name, modelBytes(q.DownloadBytes), modelBytes(q.MinimumRAM), fitsHere(q.Fit))
@@ -138,7 +138,12 @@ func (m modelCLI) inspect(ctx context.Context, ref string) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.notes, "* used when you give no --quant. Next: hakopod model plan %s --quant QUANT\n", e.ID)
+	if v.Suggested != "" {
+		fmt.Fprint(m.notes, "* suggested, and used when you give no --quant. ")
+	} else {
+		fmt.Fprintln(m.notes, "No version of this model is known to fit on a server here. A plan shows what is missing.")
+	}
+	fmt.Fprintf(m.notes, "Next: hakopod model plan %s --quant QUANT\n", e.ID)
 	if v.Unlisted > 0 {
 		fmt.Fprintf(m.notes, "%d more GGUF files are not listed, because they are not a model that can run alone.\n", v.Unlisted)
 	}

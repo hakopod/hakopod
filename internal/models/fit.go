@@ -149,6 +149,17 @@ var modelName = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`)
 // only for invalid input; a model that does not fit is a FitResult. When
 // current is set, its files are on current.Node and it stays there.
 func (c *Catalog) Resolve(r Request, nodes []Node, current *Current) (Selection, FitResult, error) {
+	return c.resolve(r, nodes, current, true)
+}
+
+// Fit is Resolve without an alternative for a model that does not fit. Working
+// that out tries every other version, which is too much for a list of them.
+func (c *Catalog) Fit(r Request, nodes []Node) (FitResult, error) {
+	_, fit, err := c.resolve(r, nodes, nil, false)
+	return fit, err
+}
+
+func (c *Catalog) resolve(r Request, nodes []Node, current *Current, suggest bool) (Selection, FitResult, error) {
 	fail := func(format string, values ...any) (Selection, FitResult, error) {
 		return Selection{}, FitResult{}, fmt.Errorf(format, values...)
 	}
@@ -244,7 +255,7 @@ func (c *Catalog) Resolve(r Request, nodes []Node, current *Current) (Selection,
 	default:
 		fit.Warnings = append(fit.Warnings, skipped...)
 	}
-	if fit.Verdict == DoesNotFit {
+	if fit.Verdict == DoesNotFit && suggest {
 		fit.Suggestion = c.suggest(want, accelerator, ready, fit, current != nil)
 	}
 	return selection, fit, nil
@@ -528,6 +539,9 @@ func (c *Catalog) suggest(want workload, accelerator string, nodes []Node, fit F
 	}
 
 	message := "No model of this kind in the catalog is known to fit. "
+	if strings.HasPrefix(want.entry.ID, HuggingFacePrefix) {
+		message = "No version of this model is known to fit, and no model of this kind in the catalog either. "
+	}
 	if deployed {
 		message = "No smaller context or number of requests at once is known to fit. "
 	}
