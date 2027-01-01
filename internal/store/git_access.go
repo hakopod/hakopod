@@ -50,11 +50,18 @@ type GitAccess struct {
 	Write bool
 }
 
-// approvedRepositories are the repositories that project $1 may read, each with
-// the connection it was approved for.
+// approvedRepositories are the repositories that project $1 may use in new sources
+// and builds, each with the connection it was approved for. A source or build of
+// someone who only used such an approval adds none, so taking back the allowed
+// repository ends it.
 const approvedRepositories = `(SELECT connection_id,repository FROM git_allowed_repositories WHERE project=$1
-	UNION SELECT o.connection_id,lower(o.repository) FROM application_sources o JOIN applications a ON a.id=o.application_id WHERE a.project=$1
+	UNION SELECT o.connection_id,lower(o.repository) FROM application_sources o JOIN applications a ON a.id=o.application_id WHERE a.project=$1 AND o.repository_approved_by<>''
 	UNION SELECT connection_id,lower(config->>'repository') FROM build_configs WHERE project=$1 AND repository_approved_by<>'')`
+
+// connectedRepository is true for the repository that application $5 is connected
+// to. The application keeps reading it after the approval ends.
+const connectedRepository = `EXISTS(SELECT 1 FROM application_sources o JOIN applications a ON a.id=o.application_id
+	WHERE a.project=$1 AND a.environment=$4 AND a.name=$5 AND o.connection_id=c.id AND lower(o.repository)=$3)`
 
 const gitAccessSetting = `COALESCE((SELECT value FROM installation_settings WHERE name='git_access'),'{}')`
 
@@ -67,19 +74,20 @@ type gitQuerier interface {
 //
 // A connection of a project belongs to those who manage Git in that project. A
 // connection of the installation belongs to its administrators: they can read
-// and write every repository it reaches. A project may read the repositories
-// that were connected to it or allowed for it. Its administrators may connect
-// and write only while the installation setting lets them.
+// and write every repository it reaches. A project may use the repositories that
+// they connected to it or allowed for it. Its administrators may connect and
+// write only while the installation setting lets them. An application always
+// reads the repository that it is connected to.
 //
 // principal is nil for work that nobody started, such as an automatic
 // deployment. It reads approved repositories and never writes.
 func (s *Store) GitAccess(ctx context.Context, q gitQuerier, principal *Principal, use GitUse) (GitAccess, error) {
 	var connectionProject, connectionEnvironment, provider string
-	var approved bool
+	var approved, connected bool
 	var setting json.RawMessage
 	err := q.QueryRow(ctx, `SELECT c.project,c.environment,c.provider,
-		EXISTS(SELECT 1 FROM `+approvedRepositories+` r WHERE r.connection_id=c.id AND r.repository=$3),`+gitAccessSetting+`
-		FROM git_connections c WHERE c.id=$2`, use.Project, use.connection(), strings.ToLower(use.Repository)).Scan(&connectionProject, &connectionEnvironment, &provider, &approved, &setting)
+		EXISTS(SELECT 1 FROM `+approvedRepositories+` r WHERE r.connection_id=c.id AND r.repository=$3),`+connectedRepository+`,`+gitAccessSetting+`
+		FROM git_connections c WHERE c.id=$2`, use.Project, use.connection(), strings.ToLower(use.Repository), use.Environment, use.Application).Scan(&connectionProject, &connectionEnvironment, &provider, &approved, &connected, &setting)
 	if errors.Is(err, pgx.ErrNoRows) && principal != nil && !principal.IsAdmin() {
 		// Do not tell which connections exist.
 		return GitAccess{}, nil
@@ -92,7 +100,7 @@ func (s *Store) GitAccess(ctx context.Context, q gitQuerier, principal *Principa
 	}
 	own := connectionProject != "" && connectionProject == use.Project && connectionEnvironment == use.Environment
 	if principal == nil {
-		return GitAccess{Read: approved}, nil
+		return GitAccess{Read: approved || connected}, nil
 	}
 	p := *principal
 	if p.IsAdmin() {
@@ -107,7 +115,7 @@ func (s *Store) GitAccess(ctx context.Context, q gitQuerier, principal *Principa
 		return GitAccess{}, nil
 	}
 	access.Write = access.Approve
-	access.Read = access.Approve || approved && (p.Allows("deployments:read", use.Project, use.Environment, use.Application) || p.Allows("deployments:write", use.Project, use.Environment, use.Application))
+	access.Read = access.Approve || (approved || connected) && (p.Allows("deployments:read", use.Project, use.Environment, use.Application) || p.Allows("deployments:write", use.Project, use.Environment, use.Application))
 	// A key for one application cannot take over a repository that was connected
 	// for another application of the project.
 	access.Connect = access.Approve || approved && p.Allows("deployments:write", use.Project, use.Environment, "")
@@ -314,8 +322,8 @@ func (s *Store) DisallowRepository(ctx context.Context, p Principal, id string) 
 	return tx.Commit(ctx)
 }
 
-// BuildToReview is an installed build that uses a connection of the
-// installation, but was not approved by one of its present administrators.
+// BuildToReview is a build that uses a connection of the installation and was
+// installed, but not by one of its present administrators.
 type BuildToReview struct {
 	ID          string `json:"id"`
 	Project     string `json:"project"`
@@ -325,19 +333,22 @@ type BuildToReview struct {
 	Repository  string `json:"repository"`
 	// ApprovedBy is empty when Hakopod cannot tell.
 	ApprovedBy string `json:"approved_by"`
+	// Stopped is true when an upgrade ended the installation: pushes no longer
+	// build. The other builds keep running.
+	Stopped bool `json:"stopped"`
 }
 
 func (s *Store) BuildsToReview(ctx context.Context) ([]BuildToReview, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT b.id,b.project,b.environment,b.name,b.service,b.config->>'repository',COALESCE(i.name,'')
+	rows, err := s.Pool.Query(ctx, `SELECT b.id,b.project,b.environment,b.name,b.service,b.config->>'repository',COALESCE(i.name,''),b.approval_ended_at IS NOT NULL
 		FROM build_configs b JOIN git_connections c ON c.id=b.connection_id LEFT JOIN identities i ON i.id=b.repository_approved_by
-		WHERE c.project='' AND b.installed_revision>0 AND NOT COALESCE(i.admin AND NOT i.disabled,false)
-		ORDER BY b.project,b.environment,b.name,b.service LIMIT 200`)
+		WHERE c.project='' AND (b.approval_ended_at IS NOT NULL OR b.installed_revision>0 AND NOT COALESCE(i.admin AND NOT i.disabled,false))
+		ORDER BY b.approval_ended_at IS NULL,b.project,b.environment,b.name,b.service LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BuildToReview, error) {
 		var v BuildToReview
-		err := row.Scan(&v.ID, &v.Project, &v.Environment, &v.Name, &v.Service, &v.Repository, &v.ApprovedBy)
+		err := row.Scan(&v.ID, &v.Project, &v.Environment, &v.Name, &v.Service, &v.Repository, &v.ApprovedBy, &v.Stopped)
 		return v, err
 	})
 }

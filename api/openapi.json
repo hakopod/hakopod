@@ -11332,7 +11332,7 @@
           }
         },
         "summary": "Get who may use the installation's Git connections",
-        "description": "The setting, the repositories that administrators allowed for a project, and installed builds that no present installation administrator approved. Needs an installation administrator.",
+        "description": "The setting, the repositories that administrators allowed for a project, and builds to review: those that an upgrade stopped, and installed ones that no present installation administrator approved. Needs an installation administrator.",
         "x-hakopod-agent": {
           "boundary": "installation",
           "category": "admin",
@@ -11494,7 +11494,7 @@
           }
         },
         "summary": "Stop allowing a repository for a project",
-        "description": "Applications and installed builds that already use the repository keep it.",
+        "description": "The project can no longer use it in new sources and builds, unless an administrator also connected it to one of its applications or installed a build with it. Applications and installed builds that already use the repository keep it.",
         "x-hakopod-agent": {
           "boundary": "installation",
           "category": "admin",
@@ -36066,6 +36066,19 @@
           "installed_commit": {
             "type": "string"
           },
+          "approval_ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when this build is stopped, because the workflow was installed before an upgrade without the Git permission. Installing it again starts it."
+          },
+          "ignored_push_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a push last did not build because this configuration is not installed."
+          },
+          "ignored_push_commit": {
+            "type": "string"
+          },
           "provider": {
             "type": "string",
             "enum": [
@@ -36238,6 +36251,19 @@
           },
           "auto_deploy": {
             "type": "boolean"
+          },
+          "approval_ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when this build is stopped, because the workflow was installed before an upgrade without the Git permission. Installing it again starts it."
+          },
+          "ignored_push_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a push last did not build because this configuration is not installed."
+          },
+          "ignored_push_commit": {
+            "type": "string"
           },
           "provider": {
             "type": "string",
@@ -36540,6 +36566,19 @@
             "type": "integer"
           },
           "installed_commit": {
+            "type": "string"
+          },
+          "approval_ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when this build is stopped, because the workflow was installed before an upgrade without the Git permission. Installing it again starts it."
+          },
+          "ignored_push_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a push last did not build because this configuration is not installed."
+          },
+          "ignored_push_commit": {
             "type": "string"
           },
           "provider": {
@@ -38580,6 +38619,10 @@
           "approved_by": {
             "type": "string",
             "description": "The person who installed the build. Empty when Hakopod cannot tell."
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "An upgrade ended the installation. Pushes do not build until an administrator installs the build again."
           }
         },
         "required": [
@@ -38589,7 +38632,8 @@
           "name",
           "service",
           "repository",
-          "approved_by"
+          "approved_by",
+          "stopped"
         ],
         "additionalProperties": false
       },

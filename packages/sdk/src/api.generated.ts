@@ -2561,7 +2561,7 @@ export interface paths {
         };
         /**
          * Get who may use the installation's Git connections
-         * @description The setting, the repositories that administrators allowed for a project, and installed builds that no present installation administrator approved. Needs an installation administrator.
+         * @description The setting, the repositories that administrators allowed for a project, and builds to review: those that an upgrade stopped, and installed ones that no present installation administrator approved. Needs an installation administrator.
          */
         get: operations["getGitAccess"];
         /**
@@ -2608,7 +2608,7 @@ export interface paths {
         post?: never;
         /**
          * Stop allowing a repository for a project
-         * @description Applications and installed builds that already use the repository keep it.
+         * @description The project can no longer use it in new sources and builds, unless an administrator also connected it to one of its applications or installed a build with it. Applications and installed builds that already use the repository keep it.
          */
         delete: operations["disallowGitRepository"];
         options?: never;
@@ -8200,6 +8200,17 @@ export interface components {
             revision: number;
             installed_revision: number;
             installed_commit: string;
+            /**
+             * Format: date-time
+             * @description Since when this build is stopped, because the workflow was installed before an upgrade without the Git permission. Installing it again starts it.
+             */
+            approval_ended_at?: string;
+            /**
+             * Format: date-time
+             * @description When a push last did not build because this configuration is not installed.
+             */
+            ignored_push_at?: string;
+            ignored_push_commit?: string;
             /** @enum {string} */
             provider: "github" | "gitlab";
             managed_registry?: string;
@@ -8249,6 +8260,17 @@ export interface components {
             submodules?: boolean;
             auto_build?: boolean;
             auto_deploy?: boolean;
+            /**
+             * Format: date-time
+             * @description Since when this build is stopped, because the workflow was installed before an upgrade without the Git permission. Installing it again starts it.
+             */
+            approval_ended_at?: string;
+            /**
+             * Format: date-time
+             * @description When a push last did not build because this configuration is not installed.
+             */
+            ignored_push_at?: string;
+            ignored_push_commit?: string;
             /** @enum {string} */
             provider?: "github" | "gitlab";
             expected_config_revision?: number;
@@ -8337,6 +8359,17 @@ export interface components {
             revision: number;
             installed_revision: number;
             installed_commit: string;
+            /**
+             * Format: date-time
+             * @description Since when this build is stopped, because the workflow was installed before an upgrade without the Git permission. Installing it again starts it.
+             */
+            approval_ended_at?: string;
+            /**
+             * Format: date-time
+             * @description When a push last did not build because this configuration is not installed.
+             */
+            ignored_push_at?: string;
+            ignored_push_commit?: string;
             /** @enum {string} */
             provider: "github" | "gitlab";
             managed_registry?: string;
@@ -8855,6 +8888,8 @@ export interface components {
             repository: string;
             /** @description The person who installed the build. Empty when Hakopod cannot tell. */
             approved_by: string;
+            /** @description An upgrade ended the installation. Pushes do not build until an administrator installs the build again. */
+            stopped: boolean;
         };
         GitAccess: {
             /** @description Lets project administrators connect every repository that a connection of the installation reaches, and install builds in it. Off by default. */

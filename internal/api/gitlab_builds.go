@@ -186,18 +186,16 @@ func (s *Server) installGitLabBuild(w http.ResponseWriter, r *http.Request, c bu
 		problem(w, 503, "install_unknown", "GitLab accepted the file write but its committed contents could not be verified; inspect the repository")
 		return
 	}
-	tag, err := s.Store.Pool.Exec(r.Context(), "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, file.LastCommit, who(r).ID)
+	recorded, err := s.recordInstall(r.Context(), &c, file.LastCommit, who(r).ID)
 	if err != nil {
 		authFailure(w, err)
 		return
 	}
-	if tag.RowsAffected() != 1 {
+	if !recorded {
 		problem(w, 409, "build_conflict", "Build settings changed during installation; review and install the current version")
 		return
 	}
 	_, _ = s.Store.Pool.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'build.workflow.install',$3)", who(r).ID, who(r).KeyID, c.ID)
-	c.InstalledRevision = c.Revision
-	c.InstalledCommit = file.LastCommit
 	write(w, 200, map[string]any{"config": c, "commit_sha": file.LastCommit, "workflow_branch": branch, "workflow_path": c.workflowPath()})
 }
 

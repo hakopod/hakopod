@@ -60,7 +60,25 @@ type buildConfig struct {
 	Revision           int64                      `json:"revision"`
 	InstalledRevision  int64                      `json:"installed_revision"`
 	InstalledCommit    string                     `json:"installed_commit"`
+	// Since when an upgrade keeps this build from running, and the last push that
+	// did not build because the configuration is not installed.
+	ApprovalEndedAt   *time.Time `json:"approval_ended_at,omitempty"`
+	IgnoredPushAt     *time.Time `json:"ignored_push_at,omitempty"`
+	IgnoredPushCommit string     `json:"ignored_push_commit,omitempty"`
 }
+
+const buildConfigColumns = "config,revision,installed_revision,installed_commit,COALESCE(application_id,''),grant_id,approval_ended_at,ignored_push_at,ignored_push_commit"
+
+func scanBuildConfig(row pgx.Row) (buildConfig, error) {
+	var c buildConfig
+	err := row.Scan(&c, &c.Revision, &c.InstalledRevision, &c.InstalledCommit, &c.ApplicationID, &c.GrantID, &c.ApprovalEndedAt, &c.IgnoredPushAt, &c.IgnoredPushCommit)
+	if c.Provider == "" {
+		c.Provider = "github"
+	}
+	c.ConnectionID = selectedGitConnection(c.Provider, c.ConnectionID)
+	return c, err
+}
+
 type buildInput struct {
 	ReuseServices          []string                   `json:"reuse_services,omitempty"`
 	Secrets                *map[string]spec.SecretRef `json:"secrets,omitempty"`
@@ -293,13 +311,7 @@ func normalizeBuild(in buildInput) (buildConfig, error) {
 	return c, nil
 }
 func (s *Server) readBuild(ctx context.Context, id string) (buildConfig, error) {
-	var c buildConfig
-	err := s.Store.Pool.QueryRow(ctx, "SELECT config,revision,installed_revision,installed_commit,COALESCE(application_id,''),grant_id FROM build_configs WHERE id=$1", id).Scan(&c, &c.Revision, &c.InstalledRevision, &c.InstalledCommit, &c.ApplicationID, &c.GrantID)
-	if c.Provider == "" {
-		c.Provider = "github"
-	}
-	c.ConnectionID = selectedGitConnection(c.Provider, c.ConnectionID)
-	return c, err
+	return scanBuildConfig(s.Store.Pool.QueryRow(ctx, "SELECT "+buildConfigColumns+" FROM build_configs WHERE id=$1", id))
 }
 func (s *Server) authorizedBuild(w http.ResponseWriter, r *http.Request, permission string) (buildConfig, bool) {
 	c, err := s.readBuild(r.Context(), r.PathValue("id"))
@@ -323,7 +335,7 @@ func (s *Server) listBuilds(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, store.ErrForbidden)
 		return
 	}
-	rows, err := s.Store.Pool.Query(r.Context(), "SELECT config,revision,installed_revision,installed_commit,COALESCE(application_id,''),grant_id FROM build_configs WHERE project=$1 AND environment=$2 ORDER BY created_at DESC LIMIT 100", project, environment)
+	rows, err := s.Store.Pool.Query(r.Context(), "SELECT "+buildConfigColumns+" FROM build_configs WHERE project=$1 AND environment=$2 ORDER BY created_at DESC LIMIT 100", project, environment)
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -331,15 +343,11 @@ func (s *Server) listBuilds(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []buildConfig{}
 	for rows.Next() {
-		var c buildConfig
-		if err = rows.Scan(&c, &c.Revision, &c.InstalledRevision, &c.InstalledCommit, &c.ApplicationID, &c.GrantID); err != nil {
+		c, err := scanBuildConfig(rows)
+		if err != nil {
 			authFailure(w, err)
 			return
 		}
-		if c.Provider == "" {
-			c.Provider = "github"
-		}
-		c.ConnectionID = selectedGitConnection(c.Provider, c.ConnectionID)
 		if who(r).Allows("deployments:read", project, environment, c.Name) {
 			out = append(out, c)
 		}
@@ -555,6 +563,7 @@ func (s *Server) updateBuild(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
+	c.ApprovalEndedAt, c.IgnoredPushAt, c.IgnoredPushCommit = old.ApprovalEndedAt, old.IgnoredPushAt, old.IgnoredPushCommit
 	write(w, 200, c)
 }
 
@@ -660,6 +669,19 @@ func decodeWorkflow(c githubContents) (string, error) {
 	}
 	return string(data), nil
 }
+
+// recordInstall marks the configuration c as the one that runs in the repository.
+// It reports whether c is still the current one.
+func (s *Server) recordInstall(ctx context.Context, c *buildConfig, commit, approver string) (bool, error) {
+	result, err := s.Store.Pool.Exec(ctx, `UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,
+		approval_ended_at=NULL,ignored_push_at=NULL,ignored_push_commit='',updated_at=now() WHERE id=$1 AND revision=$2`, c.ID, c.Revision, commit, approver)
+	if err != nil || result.RowsAffected() != 1 {
+		return false, err
+	}
+	c.InstalledRevision, c.InstalledCommit = c.Revision, commit
+	c.ApprovalEndedAt, c.IgnoredPushAt, c.IgnoredPushCommit = nil, nil, ""
+	return true, nil
+}
 func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.authorizedBuild(w, r, "deployments:write")
 	if !ok {
@@ -739,18 +761,16 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "install_unknown", "GitHub accepted the write but its commit response was invalid; inspect the repository")
 		return
 	}
-	result, err := s.Store.Pool.Exec(r.Context(), "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, out.Commit.SHA, who(r).ID)
+	recorded, err := s.recordInstall(r.Context(), &c, out.Commit.SHA, who(r).ID)
 	if err != nil {
 		authFailure(w, err)
 		return
 	}
-	if result.RowsAffected() != 1 {
+	if !recorded {
 		problem(w, 409, "build_conflict", "configuration changed during installation; review and install the current version")
 		return
 	}
 	_, _ = s.Store.Pool.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'build.workflow.install',$3)", who(r).ID, who(r).KeyID, c.ID)
-	c.InstalledRevision = c.Revision
-	c.InstalledCommit = out.Commit.SHA
 	write(w, 200, map[string]any{"config": c, "commit_sha": out.Commit.SHA, "workflow_branch": repo.DefaultBranch, "workflow_path": c.workflowPath()})
 }
 func (s *Server) runBuild(w http.ResponseWriter, r *http.Request) {

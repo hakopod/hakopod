@@ -3,21 +3,28 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
-func TestMigration122KeepsApprovedBuildsAndEndsUnapprovedOnes(t *testing.T) {
+// before122 returns a database at the version-121 boundary, with people, keys and
+// a way to run a statement. db.Migrate runs the embedded migration again.
+func before122(t *testing.T) (*Store, func(string, ...any)) {
+	t.Helper()
 	db := isolatedDatabase(t)
-	ctx := context.Background()
 	exec := func(query string, args ...any) {
 		t.Helper()
-		if _, err := db.Pool.Exec(ctx, query, args...); err != nil {
+		if _, err := db.Pool.Exec(context.Background(), query, args...); err != nil {
 			t.Fatal(query, err)
 		}
 	}
-	// Recreate the version-121 boundary, then run the embedded migration again.
 	exec("DROP TABLE git_allowed_repositories")
-	exec("ALTER TABLE build_configs DROP COLUMN repository_approved_by")
+	exec("ALTER TABLE build_configs DROP COLUMN repository_approved_by,DROP COLUMN approval_ended_at,DROP COLUMN ignored_push_at,DROP COLUMN ignored_push_commit")
+	exec("ALTER TABLE application_sources DROP COLUMN repository_approved_by")
 	exec("DELETE FROM schema_migrations WHERE version=122")
 	exec("INSERT INTO projects(name) VALUES('demo') ON CONFLICT DO NOTHING")
 	exec("INSERT INTO environments(project,name) VALUES('demo','development') ON CONFLICT DO NOTHING")
@@ -28,6 +35,73 @@ func TestMigration122KeepsApprovedBuildsAndEndsUnapprovedOnes(t *testing.T) {
 	} {
 		exec("INSERT INTO api_keys(id,identity_id,name,digest,prefix,permissions,kind,expires_at) VALUES($1,$2,$1,$3,'p',$4::text[],$5,now()+interval '1 day')", id, key.identity, []byte(id), key.permissions, key.kind)
 	}
+	return db, exec
+}
+
+// The audit log is never emptied and has no index for this, and a migration that
+// runs into the statement timeout keeps the server from starting. Set
+// HAKOPOD_TEST_AUDIT_ROWS to measure a large installation.
+func TestMigration122ReadsTheAuditLogOnce(t *testing.T) {
+	db, exec := before122(t)
+	ctx := context.Background()
+	rows, _ := strconv.Atoi(os.Getenv("HAKOPOD_TEST_AUDIT_ROWS"))
+	rows = max(rows, 20000)
+	exec("ALTER TABLE audit_events DISABLE TRIGGER USER")
+	for from := 0; from < rows; from += 250000 {
+		exec("INSERT INTO audit_events(identity_id,key_id,action,resource,time,metadata) SELECT 'admin','admin-browser',CASE n%10 WHEN 0 THEN 'source.configure' ELSE 'deployment.create' END,md5(n::text),now()-n*interval '1 second',jsonb_build_object('revision',n,'note',md5(n::text)) FROM generate_series($1::int,$2::int) n", from+1, min(from+250000, rows))
+	}
+	exec("INSERT INTO build_configs(id,project,environment,name,service,config,created_by,grant_id,revision,installed_revision,installed_commit) SELECT 'b'||n,'demo','development','b'||n,'web',jsonb_build_object('provider','github','repository','acme/b'||n),'admin','admin-browser',1,1,'abc' FROM generate_series(1,1000) n")
+	// A third came through a migration, half of those by a developer. Another
+	// third was installed by hand, more than once.
+	exec("INSERT INTO platform_migrations(id,identity_id,project,environment,application_name,provider,source_project_id,proposal,steps,expires_at,status,created_at) SELECT 'm'||n,CASE n%2 WHEN 0 THEN 'dev' ELSE 'admin' END,'demo','development','b'||n,'vercel','p','{}',jsonb_build_array(jsonb_build_object('name','secrets','message',repeat('x',20000)),jsonb_build_object('name','builds','items',jsonb_build_array(jsonb_build_object('ref','b'||n)))),now(),'succeeded',now()-interval '1 hour' FROM generate_series(1,333) n")
+	exec("INSERT INTO audit_events(identity_id,key_id,action,resource,time) SELECT CASE n%2 WHEN 0 THEN 'dev' ELSE 'admin' END,CASE n%2 WHEN 0 THEN 'dev-browser' ELSE 'admin-browser' END,'migration.plan','m'||n,now()-interval '1 hour' FROM generate_series(1,333) n")
+	exec("INSERT INTO audit_events(identity_id,key_id,action,resource,time) SELECT 'admin','admin-browser','build.workflow.install','b'||(334+n%333),now()-n*interval '1 minute' FROM generate_series(1,3330) n")
+	exec("ALTER TABLE audit_events ENABLE TRIGGER USER")
+
+	body, err := migrations.ReadFile("122_git_access.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns, update, found := strings.Cut(string(body), "\nWITH events AS")
+	update, _, _ = strings.Cut(update, "\nSET LOCAL")
+	if !found {
+		t.Fatal("the statement that reads the audit log is missing")
+	}
+	tx, err := db.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, columns); err != nil {
+		t.Fatal(err)
+	}
+	var plan string
+	if err = tx.QueryRow(ctx, "EXPLAIN (ANALYZE,FORMAT JSON) WITH events AS"+update).Scan(&plan); err != nil {
+		t.Fatal(err)
+	}
+	scans := regexp.MustCompile(`(?s)"Relation Name": "audit_events".*?"Actual Loops": (\d+)`).FindAllStringSubmatch(plan, -1)
+	if len(scans) != 1 || scans[0][1] != "1" {
+		t.Errorf("the audit log is read more than once: %v", scans)
+	}
+	_ = tx.Rollback(ctx)
+
+	start := time.Now()
+	if err = db.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("migration 122 took %s for 1,000 builds and %d audit rows", time.Since(start).Round(time.Millisecond), rows)
+	var ended, approved, unknown int
+	if err = db.Pool.QueryRow(ctx, "SELECT count(*) FILTER (WHERE approval_ended_at IS NOT NULL AND installed_revision=0),count(*) FILTER (WHERE repository_approved_by='admin'),count(*) FILTER (WHERE repository_approved_by='unknown') FROM build_configs").Scan(&ended, &approved, &unknown); err != nil {
+		t.Fatal(err)
+	}
+	if ended != 166 || approved != 167+333 || unknown != 334 {
+		t.Fatal(ended, approved, unknown)
+	}
+}
+
+func TestMigration122KeepsApprovedBuildsAndEndsUnapprovedOnes(t *testing.T) {
+	db, exec := before122(t)
+	ctx := context.Background()
 	for id, v := range map[string]struct {
 		connection, planner, installer string
 		installed                      int
@@ -52,6 +126,8 @@ func TestMigration122KeepsApprovedBuildsAndEndsUnapprovedOnes(t *testing.T) {
 			exec("INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,'admin-browser','build.workflow.install',$2)", v.installer, id)
 		}
 	}
+	exec("INSERT INTO applications(id,project,environment,name,spec) VALUES('connected','demo','development','connected','{}')")
+	exec("INSERT INTO application_sources(application_id,provider,repository,branch,path,grant_id) VALUES('connected','github','Acme/connected','main','hakopod.toml','dev-browser')")
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -71,13 +147,13 @@ func TestMigration122KeepsApprovedBuildsAndEndsUnapprovedOnes(t *testing.T) {
 			t.Errorf("%s: installed %d approved by %q, want %d %q", id, installed, approved, want.installed, want.approved)
 		}
 	}
-	// Only the build that nobody can vouch for is left to review. An existing
-	// build of the default connection stays readable for its project.
+	// The stopped builds come first, then the one that nobody can vouch for. An
+	// existing build of the default connection stays readable for its project.
 	review, err := db.BuildsToReview(ctx)
-	if err != nil || len(review) != 1 || review[0].ID != "no-trace" || review[0].ApprovedBy != "" {
+	if err != nil || len(review) != 3 || review[0].ID != "planned-dev" || !review[0].Stopped || review[1].ID != "planned-key" || !review[1].Stopped || review[2].ID != "no-trace" || review[2].Stopped || review[2].ApprovedBy != "" {
 		t.Fatal(review, err)
 	}
-	for repository, want := range map[string]bool{"acme/by-hand": true, "ACME/no-trace": true, "acme/planned-dev": false, "acme/never-installed": false} {
+	for repository, want := range map[string]bool{"acme/by-hand": true, "ACME/no-trace": true, "acme/connected": true, "acme/planned-dev": false, "acme/never-installed": false} {
 		if access, err := db.GitAccess(ctx, db.Pool, nil, GitUse{Provider: "github", Repository: repository, Project: "demo", Environment: "development"}); err != nil || access != (GitAccess{Read: want}) {
 			t.Error(repository, access, err)
 		}

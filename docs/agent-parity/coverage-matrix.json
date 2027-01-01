@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "8acddb5d962151ef69b9bcdf038632a1699fe2b82a7ce8d2e456d6fd9dcd3793",
+  "contract_sha256": "2edb1b94ff96f9003f816974fa2a0e05869ec6c75d6fb0e2aa411293230ec19e",
   "contract_operation_count": 454,
   "literal_dashboard_call_count": 490,
   "dashboard_contract_gaps": [],
@@ -148,7 +148,7 @@
       "method": "POST",
       "path": "/settings/git-access/repositories",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:195"
+        "web/src/components/git-access.tsx:197"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3195,7 +3195,7 @@
       "method": "DELETE",
       "path": "/settings/git-access/repositories/{id}",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:271"
+        "web/src/components/git-access.tsx:273"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4420,7 +4420,7 @@
       "method": "GET",
       "path": "/settings/git-access",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:30"
+        "web/src/components/git-access.tsx:31"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5892,7 +5892,7 @@
       "method": "POST",
       "path": "/builds/{id}/install",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:430"
+        "web/src/routes/builds.$buildId.tsx:449"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7511,7 +7511,7 @@
       "method": "GET",
       "path": "/builds",
       "dashboard_calls": [
-        "web/src/routes/builds.tsx:38"
+        "web/src/routes/builds.tsx:44"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8760,7 +8760,7 @@
       "method": "PUT",
       "path": "/settings/git-access",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:71"
+        "web/src/components/git-access.tsx:72"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10397,7 +10397,7 @@
       "method": "POST",
       "path": "/builds/{id}/run",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:657"
+        "web/src/routes/builds.$buildId.tsx:676"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {

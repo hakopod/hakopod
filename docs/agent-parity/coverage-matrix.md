@@ -11,7 +11,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | acceptManagedPlatformRecovery | POST /managed-platform-recovery/operations | generic scoped invocation | web/src/components/platform-recovery.tsx:199 |
 | acknowledgeAlarm | POST /alarms/{id}/acknowledge | generic scoped invocation | No literal typed call |
 | activateLicense | PUT /license | separate installation invocation | web/src/components/license-settings.tsx:138 |
-| allowGitRepository | POST /settings/git-access/repositories | separate installation invocation | web/src/components/git-access.tsx:195 |
+| allowGitRepository | POST /settings/git-access/repositories | separate installation invocation | web/src/components/git-access.tsx:197 |
 | applicationProvenance | GET /applications/{id}/provenance | generic scoped invocation | No literal typed call |
 | applyLegacyExternalDatabaseBindingReview | POST /external-databases/{id}/connect | generic scoped invocation | web/src/routes/databases.external.$externalDatabaseId.connect.tsx:63 |
 | applySecurityFix | POST /applications/{id}/security/apply | generic scoped invocation | web/src/lib/security.ts:55 |
@@ -124,7 +124,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | deploymentNotifications | GET /applications/{id}/notifications | dedicated workflow | web/src/routes/applications.$applicationId.notifications.tsx:64 |
 | detectBuildFramework | POST /builds/detect | generic scoped invocation | web/src/components/build-form.tsx:212 |
 | disableTOTP | POST /auth/mfa/totp/disable | human or protocol prerequisite | web/src/components/account-settings.tsx:411 |
-| disallowGitRepository | DELETE /settings/git-access/repositories/{id} | separate installation invocation | web/src/components/git-access.tsx:271 |
+| disallowGitRepository | DELETE /settings/git-access/repositories/{id} | separate installation invocation | web/src/components/git-access.tsx:273 |
 | discardApplicationDraft | DELETE /applications/{id}/draft | generic scoped invocation | web/src/components/draft-review.tsx:95 |
 | discardDomainVerification | DELETE /applications/{id}/domains/{hostname} | generic scoped invocation | web/src/routes/applications.$applicationId.domains.tsx:516 |
 | disconnectSlack | DELETE /integrations/slack | separate installation invocation | web/src/components/slack-settings.tsx:414 |
@@ -173,7 +173,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getExternalDatabase | GET /external-databases/{id} | generic scoped invocation | web/src/lib/external-databases.ts:20 |
 | getExternalDatabaseOperation | GET /external-database-operations/{id} | generic scoped invocation | No literal typed call |
 | getExternalDatabaseTrust | GET /external-databases/{id}/trust | generic scoped invocation | No literal typed call |
-| getGitAccess | GET /settings/git-access | separate installation invocation | web/src/components/git-access.tsx:30 |
+| getGitAccess | GET /settings/git-access | separate installation invocation | web/src/components/git-access.tsx:31 |
 | getGitConnection | GET /git/connections/{id} | generic scoped invocation | web/src/components/git-connections.tsx:154 |
 | getGitProviderSetup | GET /git/setup | generic scoped invocation | web/src/lib/git-connections.ts:72 |
 | getHostAccess | GET /host-access | separate installation invocation | web/src/routes/settings.host-access.tsx:26<br>web/src/routes/infrastructure.nodes.$node.terminal.tsx:14 |
@@ -231,7 +231,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | heartbeatSandboxSession | POST /applications/{id}/services/{service}/sessions/{session}/heartbeat | dedicated workflow | No literal typed call |
 | inspectInvite | POST /auth/invites/inspect | human or protocol prerequisite | web/src/components/auth-screen.tsx:108 |
 | inspectServiceBinding | GET /applications/{id}/services/{service}/bindings/{variable} | generic scoped invocation | web/src/components/binding-connection-test.tsx:64 |
-| installBuildWorkflow | POST /builds/{id}/install | generic scoped invocation | web/src/routes/builds.$buildId.tsx:430 |
+| installBuildWorkflow | POST /builds/{id}/install | generic scoped invocation | web/src/routes/builds.$buildId.tsx:449 |
 | listActionsJobs | GET /applications/{id}/actions/{service}/jobs | generic scoped invocation | web/src/components/managed-actions-workflows.tsx:80 |
 | listAgentApprovals | GET /agent-approvals | human or protocol prerequisite | web/src/lib/agent-policies.ts:132 |
 | listAgentPolicies | GET /agent-policies | human or protocol prerequisite | web/src/lib/agent-policies.ts:59 |
@@ -294,7 +294,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | listSlackChannels | GET /integrations/slack/channels | separate installation invocation | web/src/components/slack-settings.tsx:712<br>web/src/components/slack-settings.tsx:738 |
 | listSlackDeliveries | GET /integrations/slack/deliveries | separate installation invocation | web/src/components/slack-settings.tsx:82 |
 | listSourceBuildRuns | GET /builds/{id}/runs | generic scoped invocation | web/src/routes/builds.$buildId.tsx:68 |
-| listSourceBuilds | GET /builds | generic scoped invocation | web/src/routes/builds.tsx:38 |
+| listSourceBuilds | GET /builds | generic scoped invocation | web/src/routes/builds.tsx:44 |
 | listStatusPages | GET /status-pages | generic scoped invocation | web/src/lib/site-checks.ts:58 |
 | listTLSIssuers | GET /tls/issuers | separate installation invocation | web/src/components/tls-settings.tsx:33 |
 | listTeamMembers | GET /teams/{id}/members | separate installation invocation | web/src/components/team-settings.tsx:91 |
@@ -341,7 +341,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | putAppLogSettings | PUT /settings/app-logs | separate installation invocation | web/src/components/app-log-settings.tsx:72 |
 | putCustomHostnameSettings | PUT /settings/custom-hostnames | separate installation invocation | No literal typed call |
 | putDNSProvider | PUT /dns-providers/{name} | separate installation invocation | web/src/components/dns-provider-credential-fields.tsx:360 |
-| putGitAccessSettings | PUT /settings/git-access | separate installation invocation | web/src/components/git-access.tsx:71 |
+| putGitAccessSettings | PUT /settings/git-access | separate installation invocation | web/src/components/git-access.tsx:72 |
 | putInstallationAccess | PUT /installation/access | human or protocol prerequisite | web/src/lib/access-policy.ts:37 |
 | putInstallationLoginProvider | PUT /installation/login-providers/{provider} | separate installation invocation | web/src/components/login-provider-settings.tsx:215 |
 | putInstallationSMTP | PUT /installation/smtp | separate installation invocation | web/src/components/smtp-settings.tsx:190 |
@@ -402,7 +402,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | rotateExternalDatabaseCredentials | PUT /external-databases/{id} | generic scoped invocation | web/src/routes/databases.external.$externalDatabaseId.edit.tsx:40 |
 | rotateKey | POST /keys/{id}/rotate | separate installation invocation | web/src/routes/settings.tsx:605 |
 | rotateSiteCheckURL | POST /site-checks/{id}/check-in-url | generic scoped invocation | web/src/components/site-check-detail.tsx:324 |
-| runSourceBuild | POST /builds/{id}/run | generic scoped invocation | web/src/routes/builds.$buildId.tsx:657 |
+| runSourceBuild | POST /builds/{id}/run | generic scoped invocation | web/src/routes/builds.$buildId.tsx:676 |
 | saveAgentPolicyDraft | PUT /agent-policies/{id}/draft | human or protocol prerequisite | web/src/lib/agent-policies.ts:92 |
 | scaleService | POST /applications/{id}/services/{service}/scale | generic scoped invocation | No literal typed call |
 | setAppearance | PATCH /settings/appearance | separate installation invocation | No literal typed call |
