@@ -59,7 +59,7 @@ func TestHuggingFacePlanAndDeploy(t *testing.T) {
 }
 
 func TestHuggingFaceInspect(t *testing.T) {
-	routes := map[string]string{"GET /models/hugging-face": `{"repository":"maker/tiny-GGUF","publisher":"maker","revision":"main","commit":"` + hubTestCommit + `","license":"","gated":"no","unlisted_files":1,"inventory_available":true,"selected_quant":"Q4_K_M","entry":{"id":"hf.co/maker/tiny-GGUF","kind":"chat","parameters":"8B","context_length":40960,"quants":[{"name":"Q4_K_M","download_bytes":5368709120,"minimum_ram_bytes":6442450944,"fit":{"verdict":"fits","accelerator":"cpu"}},{"name":"Q8_0","download_bytes":9663676416,"minimum_ram_bytes":10737418240,"fit":{"verdict":"does_not_fit"}}]},"conversions":[]}`}
+	routes := map[string]string{"GET /models/hugging-face": `{"repository":"maker/tiny-GGUF","publisher":"maker","revision":"main","commit":"` + hubTestCommit + `","license":"","gated":"no","unlisted_files":1,"inventory_available":true,"suggested_quant":"Q4_K_M","entry":{"id":"hf.co/maker/tiny-GGUF","kind":"chat","parameters":"8B","context_length":40960,"quants":[{"name":"Q4_K_M","download_bytes":5368709120,"minimum_ram_bytes":6442450944,"fit":{"verdict":"fits","accelerator":"cpu"}},{"name":"Q8_0","download_bytes":9663676416,"minimum_ram_bytes":10737418240,"fit":{"verdict":"does_not_fit"}}]},"conversions":[]}`}
 	out, notes, calls, err := runModel(t, routes, "inspect", "https://huggingface.co/maker/tiny-GGUF", "--model-revision", "v2")
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +75,12 @@ func TestHuggingFaceInspect(t *testing.T) {
 	}
 	if !strings.Contains(notes, "1 more GGUF files") {
 		t.Error(notes)
+	}
+	// Nothing fits, so nothing is suggested.
+	routes["GET /models/hugging-face"] = strings.Replace(routes["GET /models/hugging-face"], `"suggested_quant":"Q4_K_M",`, "", 1)
+	out, notes, _, err = runModel(t, routes, "inspect", "maker/tiny-GGUF")
+	if err != nil || strings.Contains(out, "*") || strings.Contains(notes, "*") || !strings.Contains(notes, "No version of this model is known to fit") {
+		t.Error(out, notes, err)
 	}
 
 	routes["GET /models/hugging-face"] = `{"repository":"maker/tiny","publisher":"maker","commit":"` + hubTestCommit + `","revision":"main","license":"mit","gated":"manual","problem":{"code":"hugging_face_no_gguf","message":"maker/tiny has no GGUF file."},"conversions":[{"repository":"other/tiny-GGUF","publisher":"other","downloads":1200}]}`

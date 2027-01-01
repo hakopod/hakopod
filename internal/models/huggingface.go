@@ -655,6 +655,36 @@ func (m HubModel) Default() HubVersion {
 	return m.Versions[0]
 }
 
+// Suggest is the version for a request that names none: the first usual one that
+// fits, then the largest other one that does. A version whose fit is unknown is
+// next. When none fits it returns the default and DoesNotFit.
+func (m HubModel) Suggest(c *Catalog, r Request, nodes []Node) (HubVersion, string) {
+	rank := func(v HubVersion) int {
+		if i := slices.Index(usualQuants, v.label); i >= 0 {
+			return i
+		}
+		return len(usualQuants)
+	}
+	order := slices.Clone(m.Versions)
+	slices.Reverse(order) // largest first
+	slices.SortStableFunc(order, func(a, b HubVersion) int { return rank(a) - rank(b) })
+	var unknown *HubVersion
+	for i, v := range order {
+		r.Quant = v.Name
+		fit, err := c.Fit(r, nodes)
+		if err == nil && fit.Verdict == Fits {
+			return v, Fits
+		}
+		if err == nil && fit.Verdict == UnknownFit && unknown == nil {
+			unknown = &order[i]
+		}
+	}
+	if unknown != nil {
+		return *unknown, UnknownFit
+	}
+	return m.Default(), DoesNotFit
+}
+
 // Choose finds a version by its name, in any letter case, or by one of its
 // files. Without either it returns the default.
 func (m HubModel) Choose(version, file string) (HubVersion, error) {

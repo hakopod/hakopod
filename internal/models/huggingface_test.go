@@ -432,6 +432,74 @@ func TestHubReadsOnlyTheStartOfAFile(t *testing.T) {
 	}
 }
 
+func TestHubHeadersInMemoryAreBounded(t *testing.T) {
+	s, h := hubFixture(t)
+	look := func(name string, files map[string][]byte) error {
+		s.Put(name, hubtest.Repo{Head: hubtest.Commit("a"), Commits: map[string]map[string][]byte{hubtest.Commit("a"): files}})
+		m, err := h.Model(context.Background(), name, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = h.Source(context.Background(), m, m.Default(), "")
+		return err
+	}
+	full := func(seed string) hubtest.File {
+		f := hubtest.Llama(seed)
+		for i := range 28 { // about 230 KB in memory, just under the limit of one header
+			f.Pairs = append(f.Pairs, hubtest.Pair{Key: fmt.Sprintf("x.%d", i), Value: make([]bool, 1024)})
+		}
+		return f
+	}
+	for i := range 30 {
+		if err := look("maker/full", map[string][]byte{"m-Q4_0.gguf": full(strconv.Itoa(i)).Bytes()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var held int64
+	for _, sha := range h.order {
+		held += h.headers[sha].kept
+	}
+	if held != h.cached || held > hubHeaderCache || held < hubHeaderCache/2 || len(h.headers) != len(h.order) || len(h.order) >= 30 {
+		t.Fatalf("%d headers of %d bytes, counted %d", len(h.headers), held, h.cached)
+	}
+
+	// A split model that the first part rules out is not read any further.
+	parts := map[string][]byte{}
+	for i := range 32 {
+		parts[fmt.Sprintf("m-Q4_0-%05d-of-00032.gguf", i+1)] = hubtest.Llama(strconv.Itoa(i)).Set("split.no", uint16(i)).Set("split.count", uint16(32)).
+			Set("split.tensors.count", int32(32)).Set("general.architecture", "whisper").Bytes()
+	}
+	before := len(s.Requests())
+	err := look("maker/split", parts)
+	downloads := 0
+	for _, r := range s.Requests()[before:] {
+		if r.Host == s.Downloads.Host {
+			downloads++
+		}
+	}
+	if hubCode(err) != HubUnsupported || downloads != 1 {
+		t.Fatalf("%d parts were read: %v", downloads, err)
+	}
+	// Later parts have no word list, so less of them is read.
+	size := ggufPartLimit + 1<<20
+	big := func(no int) []byte {
+		return append(hubtest.Llama(strconv.Itoa(no)).Set("split.no", uint16(no)).Set("split.count", uint16(2)).Set("split.tensors.count", int32(2)).Bytes(), make([]byte, size)...)
+	}
+	before = len(s.Requests())
+	if err := look("maker/two", map[string][]byte{"m-Q4_0-00001-of-00002.gguf": big(0), "m-Q4_0-00002-of-00002.gguf": big(1)}); err != nil {
+		t.Fatal(err)
+	}
+	var ranges []string
+	for _, r := range s.Requests()[before:] {
+		if r.Host == s.Downloads.Host {
+			ranges = append(ranges, r.Range)
+		}
+	}
+	if len(ranges) != 2 || ranges[1] != fmt.Sprintf("bytes=0-%d", ggufPartLimit-1) {
+		t.Fatal(ranges)
+	}
+}
+
 func TestHubLocate(t *testing.T) {
 	s, h := hubFixture(t)
 	repo := tinyRepo(hubtest.Commit("a"))
