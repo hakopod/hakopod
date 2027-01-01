@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"math"
 	"math/bits"
@@ -19,13 +20,17 @@ import (
 const (
 	// ggufHeaderLimit is above every header we have seen. Most of a header is the
 	// tokenizer's word list; one with 260,000 entries takes about 16 MB.
-	ggufHeaderLimit   = 64 << 20
+	ggufHeaderLimit = 64 << 20
+	// ggufPartLimit is for the later parts of a split model. They repeat neither
+	// the word list nor the description, so only the list of tensors is left.
+	ggufPartLimit     = 8 << 20
 	ggufMaxKeys       = 4096
 	ggufMaxTensors    = 1 << 16
 	ggufMaxKeyBytes   = 256
 	ggufMaxTensorName = 64
 	ggufMaxText       = 1024 // of a value we keep; a longer one is skipped
 	ggufMaxLayers     = 1024
+	ggufMaxKept       = 256 << 10 // of one header in memory; real ones take about 10 KB
 	ggufMaxFile       = int64(1) << 45
 )
 
@@ -47,6 +52,7 @@ type ggufHeader struct {
 	parameters int64
 	expert     int64 // bytes of tensors that hold all the experts of a layer
 	tensors    int64
+	kept       int64 // about how much memory all of this takes
 	dataBytes  int64 // of the tensor data
 	end        int64 // where the last tensor ends in the file
 }
@@ -71,9 +77,10 @@ var ggufSizes = [...]int64{1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8}
 
 // ggufReader counts what it read and stops at a limit.
 type ggufReader struct {
-	in   *bufio.Reader
-	read int64
-	err  error
+	in    *bufio.Reader
+	limit int64
+	read  int64
+	err   error
 }
 
 func (r *ggufReader) fail(err error) {
@@ -86,8 +93,8 @@ func (r *ggufReader) take(n int64) bool {
 	if r.err != nil {
 		return false
 	}
-	if n < 0 || n > ggufHeaderLimit-r.read {
-		r.fail(badGGUF("its header is larger than %d MiB", ggufHeaderLimit>>20))
+	if n < 0 || n > r.limit-r.read {
+		r.fail(badGGUF("its header is larger than %d MiB", r.limit>>20))
 		return false
 	}
 	r.read += n
@@ -117,7 +124,7 @@ func (r *ggufReader) skip(n int64) {
 	if !r.take(n) {
 		return
 	}
-	// n is at most ggufHeaderLimit after take, so it fits an int.
+	// n is at most the limit after take, so it fits an int.
 	if _, err := r.in.Discard(int(n)); err != nil {
 		r.fail(r.ended(err))
 	}
@@ -168,9 +175,9 @@ func (r *ggufReader) number(kind uint32) (value int64, ok bool) {
 }
 
 // readGGUF reads one header up to and including the tensor list. size is the
-// whole file's size as the Hub states it.
-func readGGUF(in io.Reader, size int64) (*ggufHeader, error) {
-	r := &ggufReader{in: bufio.NewReaderSize(in, 64<<10)}
+// whole file's size as the Hub states it, and limit is how much of it to read.
+func readGGUF(in io.Reader, size, limit int64) (*ggufHeader, error) {
+	r := &ggufReader{in: bufio.NewReaderSize(in, 64<<10), limit: limit}
 	h := &ggufHeader{texts: map[string]string{}, numbers: map[string]int64{}, lists: map[string][]int64{}, present: map[string]bool{}}
 	magic, version := uint32(r.uint(4)), uint32(r.uint(4))
 	if r.err != nil {
@@ -200,6 +207,14 @@ func readGGUF(in io.Reader, size int64) (*ggufHeader, error) {
 	return h, nil
 }
 
+// keep counts what stays in memory. Thousands of short lists fit into a header
+// that is otherwise within every limit, and no real model has them.
+func (r *ggufReader) keep(h *ggufHeader, n int) {
+	if h.kept += int64(n); h.kept > ggufMaxKept {
+		r.fail(badGGUF("its header describes far more than any known model does"))
+	}
+}
+
 func (r *ggufReader) value(h *ggufHeader) {
 	key, ok := r.text(ggufMaxKeyBytes)
 	kind := uint32(r.uint(4))
@@ -217,10 +232,13 @@ func (r *ggufReader) value(h *ggufHeader) {
 		return
 	}
 	h.present[key] = true
+	r.keep(h, len(key)+128) // with its places in two maps
 	switch kind {
 	case ggufString:
 		if text, kept := r.text(ggufMaxText); kept {
-			h.texts[key] = printable(text, 200)
+			// A copy, because a part of text would hold on to all of it.
+			h.texts[key] = strings.Clone(printable(text, 200))
+			r.keep(h, len(h.texts[key]))
 		}
 	case ggufArray:
 		r.array(h, key)
@@ -248,7 +266,7 @@ func (r *ggufReader) array(h *ggufHeader, key string) {
 	case count > ggufMaxLayers || kind == ggufFloat32 || kind == ggufFloat64:
 		r.skip(int64(count) * ggufSizes[kind])
 	default:
-		list := []int64{}
+		list := make([]int64, 0, count) // at most ggufMaxLayers
 		for range count {
 			n, whole := r.number(kind)
 			if r.err != nil {
@@ -260,6 +278,7 @@ func (r *ggufReader) array(h *ggufHeader, key string) {
 			list = append(list, n)
 		}
 		h.lists[key] = list
+		r.keep(h, 8*len(list))
 	}
 }
 
@@ -274,17 +293,19 @@ func (r *ggufReader) tensorList(h *ggufHeader, count, size int64) error {
 	if alignment < 8 || alignment > 1<<16 || alignment&(alignment-1) != 0 {
 		return badGGUF("its alignment is invalid")
 	}
-	names := make(map[string]bool)
+	// Hashes, because 65,536 names take several megabytes.
+	names, seed := map[uint64]bool{}, maphash.MakeSeed()
 	for range count {
 		name, ok := r.text(ggufMaxTensorName - 1)
 		dimensions := r.uint(4)
 		if r.err != nil {
 			return r.err
 		}
-		if !ok || name == "" || names[name] {
+		hash := maphash.String(seed, name)
+		if !ok || name == "" || names[hash] {
 			return badGGUF("a tensor name is empty, too long or repeated")
 		}
-		names[name] = true
+		names[hash] = true
 		if dimensions > 4 {
 			return badGGUF("a tensor has too many dimensions")
 		}
@@ -366,33 +387,46 @@ type ggufModel struct {
 	ChatTemplate  bool
 }
 
+// usable refuses what the first part of a model with this many parts already
+// rules out, before the other parts are read.
+func (h *ggufHeader) usable(parts int) error {
+	switch kind := h.texts["general.type"]; {
+	case kind == "adapter" || h.present["adapter.type"]:
+		return badGGUF("it is a LoRA adapter, not a complete model")
+	case kind == "mmproj" || h.texts["general.architecture"] == "clip":
+		return badGGUF("it is only the image or audio part of a model")
+	case kind == "imatrix":
+		return badGGUF("it is measurement data for making other files, not a model")
+	case kind != "" && kind != "model":
+		return badGGUF("it is not a language model")
+	}
+	if count := max(1, h.numbers["split.count"]); count != int64(parts) {
+		return badGGUF("it has %d parts and the repository lists %d", count, parts)
+	}
+	arch := h.texts["general.architecture"]
+	if arch == "" {
+		return badGGUF("it does not state its architecture")
+	}
+	if !ggufArchitectures[arch] {
+		return badGGUF("the model engine does not support the architecture %q for chat or embeddings", printable(arch, 40))
+	}
+	if h.texts["tokenizer.ggml.model"] == "" || h.texts["tokenizer.ggml.model"] == "no_vocab" || !h.present["tokenizer.ggml.tokens"] {
+		return badGGUF("it has no tokenizer")
+	}
+	return nil
+}
+
 // describeGGUF reads the facts for the fit check. headers holds every part of a
 // split model, in order.
 func describeGGUF(headers []*ggufHeader) (ggufModel, error) {
 	h := headers[0]
-	switch kind := h.texts["general.type"]; {
-	case kind == "adapter" || h.present["adapter.type"]:
-		return ggufModel{}, badGGUF("it is a LoRA adapter, not a complete model")
-	case kind == "mmproj" || h.texts["general.architecture"] == "clip":
-		return ggufModel{}, badGGUF("it is only the image or audio part of a model")
-	case kind == "imatrix":
-		return ggufModel{}, badGGUF("it is measurement data for making other files, not a model")
-	case kind != "" && kind != "model":
-		return ggufModel{}, badGGUF("it is not a language model")
+	if err := h.usable(len(headers)); err != nil {
+		return ggufModel{}, err
 	}
 	if err := checkSplit(headers); err != nil {
 		return ggufModel{}, err
 	}
 	arch := h.texts["general.architecture"]
-	if arch == "" {
-		return ggufModel{}, badGGUF("it does not state its architecture")
-	}
-	if !ggufArchitectures[arch] {
-		return ggufModel{}, badGGUF("the model engine does not support the architecture %q for chat or embeddings", printable(arch, 40))
-	}
-	if h.texts["tokenizer.ggml.model"] == "" || h.texts["tokenizer.ggml.model"] == "no_vocab" || !h.present["tokenizer.ggml.tokens"] {
-		return ggufModel{}, badGGUF("it has no tokenizer")
-	}
 	m := ggufModel{Architecture: arch, Kind: kindChat, ChatTemplate: h.present["tokenizer.chat_template"]}
 	pooling, pooled := h.numbers[arch+".pooling_type"]
 	switch {
@@ -428,10 +462,7 @@ func describeGGUF(headers []*ggufHeader) (ggufModel, error) {
 }
 
 func checkSplit(headers []*ggufHeader) error {
-	count := max(1, headers[0].numbers["split.count"])
-	if count != int64(len(headers)) {
-		return badGGUF("it has %d parts and the repository lists %d", count, len(headers))
-	}
+	count := int64(len(headers))
 	var tensors int64
 	for i, h := range headers {
 		if max(1, h.numbers["split.count"]) != count || h.numbers["split.no"] != int64(i) {
