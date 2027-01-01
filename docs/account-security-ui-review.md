@@ -55,3 +55,24 @@ This section is by the implementer. Nobody else has reviewed these changes.
 - The import and build forms show the button that opens Account security.
 
 These changes were type checked and not opened in a browser.
+
+## Third independent review
+
+Reviewed on 1 January 2027 on the production build, signed in as an administrator whose session had not proven its second factor. Opened: Git providers, editing a Git connection, Network access, VPN, Hakopod Edge, secret provider, email delivery, sign-in provider, private destinations, Actions VM capacity, repository source, import and build. All were opened in dark mode at 1280 px and in light mode at 390 px.
+
+Saving was refused with a clear message and an "Open Account security" button on the Git, Network access, VPN, Edge, secret provider, email, private destination, source and build forms. The import form showed the same with a simulated answer. The focus returned to the pressed button, except in the build form from the second refusal on. In the private destination dialog, the keyboard reaches the "Open Account security" button. Private destinations opens without a bindings file.
+
+Open points: Network access crashed until a policy had been saved (tested with a saved one), and Private destinations was slightly too wide at 390 px. The refusal was not confirmed for sign-in providers and Actions VM capacity. Not covered: light mode at 1280 px, and dark mode at 390 px except for the build review.
+
+## Changes made after the third review
+
+This section is by the implementer. Nobody else has reviewed these changes.
+
+- Network access opens when no policy was saved yet.
+- In the build form, the focus moves to the page heading only when the step changes, so
+  it stays on the pressed button after every refusal.
+- The buttons of Private destinations wrap on a narrow screen.
+
+The implementer opened the three screens in Chrome in dark mode on the production build:
+both settings pages at 1280 and 390 px, without sideways scrolling, and the build form at
+1280 px with three simulated refusals in a row.
