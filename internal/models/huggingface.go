@@ -402,7 +402,7 @@ func (h *Hub) problem(ctx context.Context, response *http.Response, repository, 
 		return hubError(HubNotFound, "Hugging Face shows no public model named %s. Check the name. If the model is private, a token that can read it is needed.", repository)
 	case (status == http.StatusUnauthorized || status == http.StatusForbidden) && token == "":
 		return hubError(HubTokenRequired, "%s is gated. Accept its terms on huggingface.co, then save a token of that account here.", repository)
-	case status == http.StatusUnauthorized && !h.accepted(ctx, token):
+	case status == http.StatusUnauthorized && h.refuses(ctx, token):
 		return hubError(HubTokenRefused, "Hugging Face does not accept the saved token. It may be revoked or incomplete. Replace it with a new one.")
 	case (status == http.StatusUnauthorized || status == http.StatusForbidden) && code == "GatedRepo":
 		return hubError(HubTermsRequired, "The account of the saved token has no access to %s yet. Accept its terms on huggingface.co with that account and wait for approval if the publisher reviews requests. A fine-grained token also needs permission to read gated repositories.", repository)
@@ -415,25 +415,33 @@ func (h *Hub) problem(ctx context.Context, response *http.Response, repository, 
 }
 
 // accepted asks who a token belongs to. The Hub gives the same answer for a
-// wrong token as for one without access, and this tells them apart.
-func (h *Hub) accepted(ctx context.Context, token string) bool {
+// wrong token as for one without access, and this tells them apart. known is
+// false when the Hub gave no clear answer.
+func (h *Hub) accepted(ctx context.Context, token string) (accepted, known bool) {
 	response, err := h.send(ctx, http.MethodGet, h.url("/api/whoami-v2", nil), token, "", false)
 	if err != nil {
-		return true
+		return false, false
 	}
 	response.Body.Close()
-	return response.StatusCode != http.StatusUnauthorized
+	accepted = response.StatusCode == http.StatusOK
+	return accepted, accepted || response.StatusCode == http.StatusUnauthorized
 }
 
-// CheckToken refuses only a token that Hugging Face says is wrong. When it does
-// not answer, the token can still be saved.
-func (h *Hub) CheckToken(ctx context.Context, token string) error {
+func (h *Hub) refuses(ctx context.Context, token string) bool {
+	accepted, known := h.accepted(ctx, token)
+	return known && !accepted
+}
+
+// CheckToken refuses only a token that Hugging Face says is wrong. When it gives
+// no answer, confirmed is false and the token can still be saved.
+func (h *Hub) CheckToken(ctx context.Context, token string) (confirmed bool, err error) {
 	call, cancel := context.WithTimeout(ctx, hubTimeout)
 	defer cancel()
-	if !h.accepted(call, token) {
-		return hubError(HubTokenRefused, "Hugging Face does not accept this token. Copy the whole token, or create a new one with read access.")
+	accepted, known := h.accepted(call, token)
+	if known && !accepted {
+		return false, hubError(HubTokenRefused, "Hugging Face does not accept this token. Copy the whole token, or create a new one with read access.")
 	}
-	return nil
+	return accepted, nil
 }
 
 // as tries without the token first, so reading a public model never uses one.

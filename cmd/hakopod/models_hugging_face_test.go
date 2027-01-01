@@ -125,6 +125,15 @@ func TestHuggingFaceTokenNeverComesFromAnArgument(t *testing.T) {
 		t.Fatal(calls, err)
 	}
 
+	// What Hugging Face confirmed and what it could not are told apart.
+	for answer, want := range map[string]string{`{"saved":true,"confirmed":true}`: "Hugging Face accepted the token", `{"saved":true,"confirmed":false}`: "could not confirm that it is valid"} {
+		routes["PUT "+path] = answer
+		out, _, _, err := runModel(t, routes, "token", "set", "--from-file", file)
+		if err != nil || !strings.Contains(out, want) || !strings.Contains(out, "saved for") {
+			t.Error(answer, out, err)
+		}
+	}
+
 	approvalInteractive = func() bool { return false }
 	_, _, _, err := runModel(t, nil, "token", "set")
 	wantExit(t, err, 2, "never accepted as an argument")

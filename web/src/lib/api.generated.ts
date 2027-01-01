@@ -10907,6 +10907,8 @@ export interface components {
             saved: boolean;
             /** Format: date-time */
             updated_at?: string;
+            /** @description Only after saving: false when Hugging Face could not be asked whether the token is valid. */
+            confirmed?: boolean;
         };
         ModelEffect: {
             /** @enum {string} */

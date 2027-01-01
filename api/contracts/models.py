@@ -93,7 +93,10 @@ schemas['HuggingFaceModel'] = obj({
     'conversions': {**array(obj({'repository': S, 'publisher': S, 'downloads': I64, 'gated': B}, ['repository', 'publisher', 'downloads', 'gated'])),
                     'description': 'GGUF conversions by any publisher, when the repository has no GGUF files itself.'},
 }, ['repository', 'publisher', 'revision', 'commit', 'license', 'gated', 'private', 'token_used', 'token_saved', 'downloads', 'base_models', 'unlisted_files', 'inventory_available', 'chat_template', 'conversions'])
-schemas['HuggingFaceToken'] = obj({'saved': B, 'updated_at': T}, ['saved'])
+schemas['HuggingFaceToken'] = obj({
+    'saved': B, 'updated_at': T,
+    'confirmed': {**B, 'description': 'Only after saving: false when Hugging Face could not be asked whether the token is valid.'},
+}, ['saved'])
 schemas['ModelEffect'] = obj({
     'kind': enum('workload', 'volume', 'gateway', 'route', 'domain', 'key', 'environment'),
     'action': enum('create', 'update', 'keep', 'delete'), 'name': S, 'detail': S,

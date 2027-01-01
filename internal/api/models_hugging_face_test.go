@@ -179,7 +179,7 @@ func TestHuggingFaceTokenAPI(t *testing.T) {
 	f.callAs(writer, "PUT", path, "", map[string]any{"token": "hf_valid_without_access"}, 200)
 	f.refused(writer, "GET", inspectPath("maker/gated"), "", nil, 409, "hugging_face_terms_required")
 	saved := f.callAs(writer, "PUT", path, "", map[string]any{"token": apiHubToken + "\n"}, 200)
-	if saved["saved"] != true || strings.Contains(fmt.Sprint(saved), apiHubToken) {
+	if saved["saved"] != true || saved["confirmed"] != true || strings.Contains(fmt.Sprint(saved), apiHubToken) {
 		t.Fatalf("%+v", saved)
 	}
 	view := f.callAs(writer, "GET", inspectPath("maker/gated"), "", nil, 200)
@@ -193,6 +193,12 @@ func TestHuggingFaceTokenAPI(t *testing.T) {
 			t.Fatalf("%q is missing from %s", want, warnings)
 		}
 	}
+	// Saved all the same when Hugging Face cannot be asked, and said so.
+	server.Intercept(func(w http.ResponseWriter, _ *http.Request, _ bool) bool { w.WriteHeader(503); return true })
+	if out := f.callAs(writer, "PUT", path, "", map[string]any{"token": apiHubToken}, 200); out["saved"] != true || out["confirmed"] != false {
+		t.Fatalf("%+v", out)
+	}
+	server.Intercept(nil)
 	// Another environment has no use of it.
 	other := hubRequest("gated-two", "maker/gated")
 	_, err := f.db.Pool.Exec(f.ctx, "INSERT INTO projects(name) VALUES('second'); INSERT INTO environments(project,name) VALUES('second','development')")
