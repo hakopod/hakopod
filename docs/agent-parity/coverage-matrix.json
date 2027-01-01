@@ -1,7 +1,7 @@
 {
-  "contract_sha256": "2edb1b94ff96f9003f816974fa2a0e05869ec6c75d6fb0e2aa411293230ec19e",
+  "contract_sha256": "11925f47172bf6525eb046fd1d808d21f67dddfe36f0695b01fd9da6643e4beb",
   "contract_operation_count": 454,
-  "literal_dashboard_call_count": 490,
+  "literal_dashboard_call_count": 491,
   "dashboard_contract_gaps": [],
   "limitations": [
     "Literal typed client calls are captured with file and line evidence. Dynamic endpoint expressions and alternate auth/upload/stream transports require manual review.",
@@ -1472,7 +1472,7 @@
       "method": "POST",
       "path": "/installation/access/vpn-peers",
       "dashboard_calls": [
-        "web/src/components/vpn-settings.tsx:1042"
+        "web/src/components/vpn-settings.tsx:1082"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -1734,23 +1734,17 @@
       "current_interface": "separate installation invocation",
       "policy": {
         "boundary": "installation",
-        "category": "admin",
+        "category": "credentials",
+        "credential_required": true,
         "exposure": "installation",
         "permissions": [
           "admin",
-          "agent:admin"
+          "agent:admin",
+          "agent:credentials"
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": [
-          "credentials",
-          "password",
-          "token",
-          "api_key",
-          "private_key",
-          "client_secret",
-          "secret"
-        ]
+        "sensitive_fields": []
       },
       "request_media": [
         "application/json"
@@ -1964,23 +1958,17 @@
       "current_interface": "separate installation invocation",
       "policy": {
         "boundary": "installation",
-        "category": "admin",
+        "category": "credentials",
+        "credential_required": true,
         "exposure": "installation",
         "permissions": [
           "admin",
-          "agent:admin"
+          "agent:admin",
+          "agent:credentials"
         ],
         "prerequisite": "",
         "review": "canonical",
-        "sensitive_fields": [
-          "credentials",
-          "password",
-          "token",
-          "api_key",
-          "private_key",
-          "client_secret",
-          "secret"
-        ]
+        "sensitive_fields": []
       },
       "request_media": [
         "application/json"
@@ -3761,7 +3749,7 @@
         "web/src/routes/applications.$applicationId.services.new.tsx:31",
         "web/src/routes/applications.$applicationId.source.tsx:19",
         "web/src/routes/applications.$applicationId.configure.tsx:32",
-        "web/src/routes/applications.$applicationId.tsx:187",
+        "web/src/routes/applications.$applicationId.tsx:188",
         "web/src/routes/builds.new.tsx:23",
         "web/src/routes/applications.$applicationId.notifications.tsx:57",
         "web/src/routes/applications.$applicationId.domains.tsx:40",
@@ -4608,7 +4596,7 @@
       "method": "GET",
       "path": "/installation/login-providers/{provider}",
       "dashboard_calls": [
-        "web/src/components/login-provider-settings.tsx:37"
+        "web/src/components/login-provider-settings.tsx:40"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4657,7 +4645,7 @@
       "method": "GET",
       "path": "/installation/smtp",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:29"
+        "web/src/components/smtp-settings.tsx:32"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5447,7 +5435,7 @@
         "web/src/components/service-inspector.tsx:25",
         "web/src/components/service-detail.tsx:70",
         "web/src/components/logs.tsx:109",
-        "web/src/routes/applications.$applicationId.tsx:213"
+        "web/src/routes/applications.$applicationId.tsx:214"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5603,7 +5591,7 @@
       "dashboard_calls": [
         "web/src/components/shell.tsx:229",
         "web/src/routes/builds.$buildId.edit.tsx:17",
-        "web/src/routes/builds.$buildId.tsx:62"
+        "web/src/routes/builds.$buildId.tsx:63"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -5892,7 +5880,7 @@
       "method": "POST",
       "path": "/builds/{id}/install",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:449"
+        "web/src/routes/builds.$buildId.tsx:415"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -6062,7 +6050,7 @@
       "method": "GET",
       "path": "/applications/{id}/domains",
       "dashboard_calls": [
-        "web/src/routes/applications.$applicationId.tsx:197",
+        "web/src/routes/applications.$applicationId.tsx:198",
         "web/src/routes/applications.$applicationId.domains.tsx:47"
       ],
       "current_interface": "generic scoped invocation",
@@ -6708,7 +6696,7 @@
       "method": "GET",
       "path": "/installation/access/vpn-peers",
       "dashboard_calls": [
-        "web/src/components/vpn-settings.tsx:203"
+        "web/src/components/vpn-settings.tsx:205"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -7487,7 +7475,7 @@
       "method": "GET",
       "path": "/builds/{id}/runs",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:68"
+        "web/src/routes/builds.$buildId.tsx:69"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -7511,6 +7499,7 @@
       "method": "GET",
       "path": "/builds",
       "dashboard_calls": [
+        "web/src/components/build-summary.tsx:157",
         "web/src/routes/builds.tsx:44"
       ],
       "current_interface": "generic scoped invocation",
@@ -8491,7 +8480,7 @@
       "method": "POST",
       "path": "/builds/{id}/preview",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:81"
+        "web/src/routes/builds.$buildId.tsx:82"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8814,7 +8803,7 @@
       "method": "PUT",
       "path": "/installation/login-providers/{provider}",
       "dashboard_calls": [
-        "web/src/components/login-provider-settings.tsx:215"
+        "web/src/components/login-provider-settings.tsx:225"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8846,7 +8835,7 @@
       "method": "PUT",
       "path": "/installation/smtp",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:190"
+        "web/src/components/smtp-settings.tsx:197"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10213,7 +10202,7 @@
       "method": "DELETE",
       "path": "/installation/access/vpn-peers/{id}",
       "dashboard_calls": [
-        "web/src/components/vpn-settings.tsx:223"
+        "web/src/components/vpn-settings.tsx:225"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -10397,7 +10386,7 @@
       "method": "POST",
       "path": "/builds/{id}/run",
       "dashboard_calls": [
-        "web/src/routes/builds.$buildId.tsx:676"
+        "web/src/routes/builds.$buildId.tsx:642"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11271,7 +11260,7 @@
       "method": "POST",
       "path": "/installation/smtp/test",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:94"
+        "web/src/components/smtp-settings.tsx:97"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
