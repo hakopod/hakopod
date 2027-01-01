@@ -734,6 +734,15 @@ class ChainedRuntimeCompatibilityTest(unittest.TestCase):
                     return CHAIN["validate_chain"](
                         root, runtime, review, recorded, inventory,
                         lambda path: path.startswith("internal/runtime/"), artifact_hash)
+                if runtime in CHAIN["GO_BINARY_PACKAGES"] and any(
+                        change["path"] in CHAIN["GO_MODULE_FILES"] for change in delta(record)["changes"]):
+                    # This copy has no Go source, so the check must refuse the change. The
+                    # runtime's verifier decides it for the release, and go_module tests cover it.
+                    with self.assertRaisesRegex(ValueError, "require new qualification"):
+                        validate(record)
+                    unchanged = mock.patch.dict(CHAIN["validate_chain"].__globals__, go_build_unchanged=lambda *_: True)
+                    unchanged.start()
+                    self.addCleanup(unchanged.stop)
                 self.assertTrue(validate(record))
                 changed = copy.deepcopy(record)
                 changed["predecessor"]["review_sha256"] = A
