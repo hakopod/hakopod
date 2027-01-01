@@ -170,7 +170,7 @@ Some rules need more words:
     `dst`), `length`, `lower`, `upper`, `url_enc` and `word`.
 
   Variables, maps, files, the environment and everything else are refused.
-- **Headers.** A text cannot contain `"`, `\` or `$`, but may be in double quotes as
+- **Headers.** A text cannot contain `#`, `"`, `\` or `$`, but may be in double quotes as
   a whole. `request-set-header` cannot set `Host`, `CF-Connecting-IP`, `X-Real-IP`,
   `CF-IPCountry` or `CloudFront-Viewer-Country`, because Hakopod Edge reads them
   afterwards.
@@ -266,8 +266,15 @@ a type. These values may have worked before and are refused now:
   Ingress or on the Service;
 - expressions other than those listed, and short forms such as `%ci` or `%HU` (use
   `%[src]` or `%[capture.req.uri]` and the like);
-- `"`, `\` or `$` inside a header text, and `request-set-header` for `Host`,
-  `X-Real-IP` or another header Hakopod Edge reads;
+- `#`, `"`, `\` or `$` inside a header text, and words such as `env(`, `map(`,
+  `set-var(` or `dump_all_vars` anywhere in a header or redirect: the controller
+  drops the whole annotation, with all its other lines;
+- a line break, also at the end, in any annotation other than `request-capture`,
+  `request-set-header` and `response-set-header`. YAML's `|` adds one; write the
+  value on the same line as the name. With a line break in an address list the
+  controller refuses every visitor;
+- quotes around the list in `cors-allow-headers`;
+- `request-set-header` for `Host`, `X-Real-IP` or another header Hakopod Edge reads;
 - `patterns/` files in address lists, and more than 40 addresses in
   `rate-limit-whitelist`;
 - `rate-limit-requests` without `rate-limit-period`, which never limited anything;

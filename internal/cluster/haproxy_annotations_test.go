@@ -80,7 +80,7 @@ var haproxySamples = map[string]haproxySample{
 	"cors-respond-to-options": {kind: "boolean", accept: boolAccept, refuse: boolRefuse, with: map[string]string{"cors-enable": "true"}},
 	"cors-max-age":            {kind: "duration or -1s", accept: []string{"-1s", "0", "5s", "24d"}, refuse: append([]string{"-2s", "-1m"}, durationRefuse[2:]...), with: map[string]string{"cors-enable": "true"}},
 	"cors-allow-methods":      {kind: "HTTP methods", accept: []string{"*", "GET", "get, Post ,OPTIONS"}, refuse: []string{"BREW", "GET,", "GET;POST", `"GET"`, "GET #"}, with: map[string]string{"cors-enable": "true"}},
-	"cors-allow-headers":      {kind: "header names", accept: []string{"*", "X-A, X-B", `"X-A, X-B"`, "Authorization, *", strings.Repeat("X-A,", 255) + "X-A"}, refuse: []string{`X-A"#`, `"X-A`, `X-A"`, "X-A,", "X-A:", "%[src]", "$HOME", strings.Repeat("X-A,", 256) + "X-A"}, with: map[string]string{"cors-enable": "true"}},
+	"cors-allow-headers":      {kind: "header names", accept: []string{"*", "X-A, X-B", "Authorization, *", strings.Repeat("X-A,", 255) + "X-A"}, refuse: []string{`"X-A, X-B"`, `X-A"#`, `"X-A`, `X-A"`, "X-A,", "X-A:", "%[src]", "$HOME", strings.Repeat("X-A,", 256) + "X-A"}, with: map[string]string{"cors-enable": "true"}},
 	"cors-allow-origin": {kind: "regular expression", with: map[string]string{"cors-enable": "true"}, accept: []string{
 		"*", `^https?://(www\.)?example[0-9]{1,2}\.com$`, `(?i)^https://[a-z0-9-]+\.example\.(com|org)(:[0-9]+)?$`, "https://example.com", `^https://([a-z0-9_-]+\.)*example[.]com$`, `^null$|^https://a\.b$`, `^https://[\w.-]{1,1000}$`, `^.*$`, strings.Repeat("a", 1024),
 	}, refuse: []string{
@@ -113,7 +113,7 @@ var haproxySamples = map[string]haproxySample{
 	"rate-limit-status-code": {kind: "deny status", accept: []string{"200", "400", "401", "403", "404", "405", "407", "408", "410", "413", "421", "422", "425", "429", "500", "501", "502", "503", "504"}, refuse: []string{"0", "100", "204", "301", "418", "499", "599", "600", "-1", "abc"}, with: map[string]string{"rate-limit-requests": "100", "rate-limit-period": "12s"}},
 	"rate-limit-whitelist":   {kind: "address list of at most 40", accept: []string{"10.0.0.0/8", "192.0.2.1, ::1", addressList(40)}, refuse: append([]string{addressList(41)}, listRefuse...), with: map[string]string{"rate-limit-requests": "100", "rate-limit-period": "13s"}},
 
-	"request-redirect":      {kind: "redirect target", accept: []string{"example.com", "https://example.com", "http://example.com:8080/a/b?c=d", "https://www.%[hdr(host)]", "https://%[req.hdr(host),field(1,:),lower]/%[method]", "[2001:db8::1]:8443", "example.com/a%%20b"}, refuse: append(wrap("https://%%[%s]", expressionRefuse), "https://", "/path", "-x", "example.com #", "a b", "example.com\nhttp-request deny", "$HOME", "a\\", "a'b", `a"b`, "a%20b", "a%s", "x/%%[#]", "x/%%[a #]", "x/%%[a b]", "x/%%%%[#]", "x/%%[\\]", "%ci", "%[src", "%{+Q}[src]", strings.Repeat("a", 1025))},
+	"request-redirect":      {kind: "redirect target", accept: []string{"example.com", "https://example.com", "http://example.com:8080/a/b?c=d", "https://www.%[hdr(host)]", "https://%[req.hdr(host),field(1,:),lower]/%[method]", "[2001:db8::1]:8443", "example.com/a%%20b"}, refuse: append(wrap("https://%%[%s]", expressionRefuse), "https://", "/path", "-x", "example.com #", "a b", "example.com\nhttp-request deny", "$HOME", "a\\", "a'b", `a"b`, "a%20b", "a%s", "x/dump_all_vars", "x/%%[#]", "x/%%[a #]", "x/%%[a b]", "x/%%%%[#]", "x/%%[\\]", "%ci", "%[src", "%{+Q}[src]", strings.Repeat("a", 1025))},
 	"request-redirect-code": {kind: "redirect status", accept: codeAccept, refuse: codeRefuse, with: map[string]string{"request-redirect": "example.com"}, emptyIsRefused: true},
 	"ssl-redirect-code":     {kind: "redirect status", accept: codeAccept, refuse: codeRefuse, with: map[string]string{"ssl-redirect": "true"}, emptyIsRefused: true},
 	"ssl-redirect-port":     {kind: "port", accept: []string{"1", "443", "65535"}, refuse: []string{"0", "-1", "65536", "https"}, with: map[string]string{"ssl-redirect": "true"}, emptyIsRefused: true},
@@ -121,16 +121,17 @@ var haproxySamples = map[string]haproxySample{
 	"request-capture-len":   {kind: "number", accept: []string{"1", "128", "8192"}, refuse: []string{"0", "-1", "8193", "2147483648", "abc"}, with: map[string]string{"request-capture": "src"}, emptyIsRefused: true},
 	"request-set-header": {kind: "request header per line", accept: []string{
 		strings.Join(wrap("X-Sample %%[%s]", expressionAccept), "\n"),
-		"X-A 12345\n\nX-Color #fff\nX-Percent 100%% sure %%[src] 50%%\nX-Mixed a %[src]:%[src_port] b\n",
+		"X-A 12345\n\nX-Color fff\nX-Words remap(1) my.env(2) map-(3) set-var env\nX-Percent 100%% sure %%[src] 50%%\nX-Mixed a %[src]:%[src_port] b\n",
 		`X-Quoted "no-store, private"` + "\nX-Words a if b unless { c } or || d\nX-Signs ;:,./<>?|[]{}()&^*@!~`'=+-_\nX-Unicode é ü 日本\nX-Forwarded-Host example.com",
 		"X-Long " + strings.Repeat("a", 1017),
 	}, refuse: append(wrap("X-A %%[%s]", expressionRefuse),
+		"X-Color #fff", "X-B b\nX-A a#", "X-A env(HOME)", "X-A see map(1)", "X-A map_str_int(x)", "X-A (set-var(x))", "X-A unset-var(x)", "X-A dump_all_vars", "X-A %[req.hdr(dump_all_vars)]",
 		"X-A", "X-A ", "X-A  ", `X-A ""`, "X-A: b", " X-A b", "X-A# abc", "X-É a", "X-A 100% sure", "X-A 100%", "X-A %s", "X-A %ci", "X-A %{+Q}[src]", "X-A %[src", "X-A %%%", "X-A $HOME", "X-A ${HOME}", "X-A 5$", `X-A 1" #`, `X-A "1" #"`, `X-A abc\`, "X-A a\rb", "X-A a\tb", "X-A abc\n if",
 		"Host other.example.com", "host %[src]", "X-Real-IP %[src]", "CF-Connecting-IP 192.0.2.1", "CF-IPCountry DE", "CloudFront-Viewer-Country DE", "X-Long "+strings.Repeat("a", 1018))},
 	"response-set-header": {kind: "response header per line", accept: []string{
 		"X-A %[res.hdr(X-B),lower]\nX-B %[res.fhdr(X-B,1)]\nX-C %[res.cook(sid)]\nX-D %[status]\nX-E %[src]\nX-F %[hdr(X-B)]\nX-G %[cookie(sid)]\nX-H %[capture.req.uri]",
 		`Cache-Control "no-store,no-cache,private"` + "\nContent-Security-Policy default-src 'self'; img-src *\nExpires %[date,http_date(3600)]\nHost a",
-	}, refuse: []string{"X-A 100% sure", "X-A %[path]", "X-A %[req.hdr(X-B)]", "X-A %[var(txn.path_match)]", "X-A %[src,set-var(txn.x)]", "X-A %[env(HOME)]", "X-A $HOME", "X-A", "X-Long " + strings.Repeat("a", 15000)}},
+	}, refuse: []string{"X-A 100% sure", "X-A %[path]", "X-A %[req.hdr(X-B)]", "X-A %[var(txn.path_match)]", "X-A %[src,set-var(txn.x)]", "X-A %[env(HOME)]", "X-A $HOME", "X-A #1", "X-A call env(x)", "X-A", "X-Long " + strings.Repeat("a", 15000)}},
 }
 
 func TestHAProxyAnnotationTypes(t *testing.T) {
@@ -191,7 +192,19 @@ func TestHAProxyAnnotationTypes(t *testing.T) {
 		for _, value := range sample.refuse {
 			check(value, false)
 		}
-		check("", !sample.emptyIsRefused)
+		// The controller reads only these as one entry per line. In any other it
+		// answers a line break with its default or with 403 for everybody.
+		if kind.name != haproxyIgnored.name {
+			lines := slices.Contains([]string{"request-capture", "request-set-header", "response-set-header"}, name)
+			for _, value := range sample.accept {
+				check(value+"\n", lines)
+				for _, hidden := range []string{"\r", "\t", "\x00", "\x7f", "\u0085"} {
+					if haproxyAnnotation(name, value+hidden) == "" {
+						t.Errorf("%s accepted %.200q", name, value+hidden)
+					}
+				}
+			}
+		}
 	}
 }
 
