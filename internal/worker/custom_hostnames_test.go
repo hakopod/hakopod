@@ -174,9 +174,83 @@ func TestVerifyHostnameDNSCustomTarget(t *testing.T) {
 	}
 }
 
+// chainResolver answers like net.Resolver: with the first name of a CNAME chain
+// or with its end. The bits of answers decide which, one per lookup.
+type chainResolver struct {
+	fakeResolver
+	answers *uint
+}
+
+func (c chainResolver) LookupCNAME(ctx context.Context, host string) (string, error) {
+	first, ok := c.cnames[host]
+	if !ok {
+		return c.fakeResolver.LookupCNAME(ctx, host)
+	}
+	useEnd := *c.answers&1 == 1
+	*c.answers >>= 1
+	end := first
+	for range 20 {
+		next, ok := c.cnames[strings.TrimSuffix(end, ".")]
+		if !ok {
+			if useEnd {
+				return end, nil
+			}
+			return first, nil
+		}
+		end = next
+	}
+	return "", errors.New("too many CNAMEs") // A loop has no address.
+}
+
+func TestVerifyHostnameDNSWithEitherAnswer(t *testing.T) {
+	const generated = "web-0123456789ab.apps.example.test"
+	const foreign = "web-ba9876543210.apps.example.test"
+	const target = "stores.acme.example"
+	const token = "4f9c2a7e0b13d58c6a1e9f20b7d4c3e18a5f6b2c9d0e7f1a3b4c5d6e7f8a9b0c"
+	type records = map[string]string
+	for name, c := range map[string]struct {
+		cnames      records
+		owned       bool
+		always, any bool // Accepted whatever the answers are, or for some.
+	}{
+		"straight to the generated hostname":           {records{"host": generated}, false, true, true},
+		"through a target that leads there":            {records{"host": target, target: generated}, false, true, true},
+		"through more names":                           {records{"host": "a.example", "a.example": target, target: "b.example", "b.example": generated}, false, true, true},
+		"to a verified target":                         {records{"host": "a.example", "a.example": target}, true, true, true},
+		"to a target nobody verified":                  {records{"host": target}, false, false, false},
+		"to another service":                           {records{"host": foreign}, true, false, false},
+		"through an unverified target to another one":  {records{"host": target, target: foreign}, false, false, false},
+		"the target leads there but the host does not": {records{"host": "a.example", target: generated}, true, false, false},
+		"no CNAME": {records{target: generated}, true, false, false},
+		"a loop":   {records{"host": "a.example", "a.example": "host"}, true, false, false},
+		"past the generated hostname to a load balancer": {records{"host": generated, generated: "lb.example"}, false, false, true},
+		"past a verified target to a load balancer":      {records{"host": target, target: "lb.example"}, true, false, true},
+	} {
+		r := chainResolver{fakeResolver: fakeResolver{cnames: map[string]string{}, hosts: map[string][]string{}}}
+		for from, to := range c.cnames {
+			r.cnames[from] = to + "."
+		}
+		for _, host := range []string{"host", "a.example", "b.example", "lb.example", target, generated, foreign} {
+			r.hosts[host] = []string{"192.0.2.10"}
+		}
+		accepted := 0
+		for answers := range uint(256) {
+			left := answers
+			r.answers = &left
+			if ok, _ := verifyHostnameDNS(context.Background(), r, "host", target, generated, token, c.owned); ok {
+				accepted++
+			}
+		}
+		if (accepted == 256) != c.always || (accepted > 0) != c.any {
+			t.Errorf("%s: accepted for %d of 256 combinations of answers", name, accepted)
+		}
+	}
+}
+
 type hostnameRuntime struct {
 	*cluster.Client
 	routed []string
+	err    error
 }
 
 func (h *hostnameRuntime) ServiceHostname(cluster.Target, string) string {

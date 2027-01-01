@@ -304,13 +304,14 @@ Treat model output as untrusted input in your application.
 
 ## Custom hostnames
 
-[SaaS custom hostnames](custom-hostnames.md) prove control of a domain only by
-its DNS. A CNAME to a service's generated hostname names that service, so anyone
-holding `hostnames:manage` on the application can attach any hostname that already
-CNAMEs there, including a domain whose owner meant it for another
-tenant of the same SaaS. Hakopod cannot tell one SaaS's tenants apart; the SaaS
-must check that the customer asking owns the domain before calling the API,
-and its service should answer only for hostnames its own records know.
+[SaaS custom hostnames](custom-hostnames.md) prove control of a domain only by its
+DNS. A CNAME that leads to a service's generated hostname, directly or through other
+names, names that service: whoever controls the domain, or a name they pointed it
+at, chose it. So anyone holding `hostnames:manage` on the application can attach any
+hostname that already CNAMEs there, including a domain whose owner meant it for
+another tenant of the same SaaS. Hakopod cannot tell one SaaS's tenants apart; the
+SaaS must check that the customer asking owns the domain before calling the API, and
+its service should answer only for hostnames its own records know.
 
 The deployer writes the custom `target`, so a CNAME to it proves something only
 when the target belongs to the application: when it leads on to the generated

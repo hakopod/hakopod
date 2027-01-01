@@ -58,7 +58,8 @@ shop.customer.com.  CNAME  web-0123456789ab.apps.example.com.
 
 Every API response carries that record as `cname` (and the target alone as
 `target`), so your onboarding screen can show it. A CNAME can sit behind
-further CNAMEs as long as the chain ends at the service's generated hostname.
+further CNAMEs, at most eight in all, as long as the chain leads to the service's
+generated hostname.
 
 An apex domain such as `customer.com` cannot carry a CNAME, so the customer
 uses their provider's ALIAS record or CNAME flattening, which publishes the
@@ -71,13 +72,15 @@ _hakopod-challenge.customer.com.  TXT  "4f9c2a7e0b13d58c..."   # the full 64-cha
 ```
 
 The value is random and belongs to that one hostname; it stays the same if
-the hostname fails and is added again. A hostname whose CNAME chain ends at the
+the hostname fails and is added again. A hostname whose CNAME chain leads to the
 generated hostname needs no TXT record. `status_reason` says what is missing, with
 the name and value of the TXT record when one is needed.
 
 If the installation's own application domain is a CNAME, for example to a cloud
-load balancer, every chain runs past the generated hostname and every hostname
-needs the TXT record.
+load balancer, every chain runs past the generated hostname. Hakopod's resolver
+may then report only the end of the chain, so a check can miss the generated
+hostname and the next one find it. Publish the TXT record as well, which does not
+depend on that.
 
 ### Your own target
 
@@ -85,10 +88,10 @@ Anyone who can deploy a service can write any name in `target`, so a CNAME to it
 is proof only when Hakopod can see that the name is yours. Do one of these:
 
 - Make the target a CNAME to the service's generated hostname. Customers' chains
-  then end there, and nothing else is needed.
+  then lead there, and nothing else is needed.
 - If the target has address records or an ALIAS, for example because it is an apex
   domain or a flattened CNAME, add it to [`[domains]`](pending-domains.md) of the
-  same application, verify it and deploy. A CNAME that ends at it then counts for
+  same application, verify it and deploy. A CNAME that leads to it then counts for
   as long as it stays there.
 
 Otherwise each hostname also needs its TXT record, as for an apex domain. The
