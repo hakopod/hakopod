@@ -113,37 +113,80 @@ Hakopod sets (such as `haproxy.org/timeout-server`).
 Service as well as from the Ingress, and the Service wins, so both objects have
 the same rules. On a Service the controller also takes the prefix `haproxy.com/`
 and names without any prefix, such as `load-balance`; the rules cover those too.
-A patch may set these names, and no others:
+A patch may set the names below, and no others.
 
-- Backend: `abortonclose`, `check`, `check-http`, `check-interval`,
-  `cookie-persistence`, `cookie-persistence-no-dynamic`, `forwarded-for`,
-  `load-balance`, `pod-maxconn`, `scale-server-slots` (1 to 1000),
-  `send-proxy-protocol`, `server-proto`, `server-ssl`, `timeout-check` and
-  `timeout-server`.
-- Requests, on an Ingress: `allow-list`, `whitelist`, `deny-list`, `blacklist`,
-  `cors-*`, `rate-limit-*`, `request-capture`, `request-capture-len`,
-  `request-redirect`, `request-redirect-code`, `request-set-header`,
-  `response-set-header`, `ssl-redirect`, `ssl-redirect-code` and
-  `ssl-redirect-port`.
-- Names the controller reads only from its own ConfigMap, such as
-  `timeout-client`, are accepted but have no effect.
+All applications share one HAProxy configuration, and HAProxy refuses it as a
+whole when one value is wrong. Each annotation therefore has a type, and a value
+HAProxy would refuse fails the release with an error that names the annotation
+and the part that is wrong. An empty value means unset, except where noted.
 
-The controller copies some values as they are into configuration that all
-applications share, so Hakopod also checks values:
+| Annotation | Value |
+| --- | --- |
+| `abortonclose`, `check`, `cors-allow-credentials`, `cors-enable`, `cors-respond-to-options`, `forwarded-for`, `server-ssl`, `ssl-redirect` | `true` or `false` (also `on`, `off`, `enabled`, `disabled`) |
+| `timeout-check`, `timeout-server` | A time such as `500ms`, `30s`, `5m`, `1h` or `2d`, at most about 24 days |
+| `check-interval`, `rate-limit-period` | The same, above zero. An empty `rate-limit-period` is refused |
+| `cors-max-age` | The same, or `-1s` |
+| `pod-maxconn`, `rate-limit-requests` | A number from 0 to 2147483647 |
+| `scale-server-slots` | 1 to 1000 |
+| `rate-limit-size` | `100k` to `1m` |
+| `rate-limit-status-code` | 200, 400, 401, 403, 404, 405, 407, 408, 410, 413, 421, 422, 425, 429 or 500 to 504 |
+| `allow-list`, `whitelist`, `deny-list`, `blacklist` | IP addresses and CIDR ranges, separated by commas |
+| `rate-limit-whitelist` | The same, at most 40 |
+| `load-balance` | `roundrobin`, `static-rr`, `leastconn`, `first`, `source`, `random`, `rdp-cookie`, `hdr(name)`, `uri` or `url_param name`, with their usual options |
+| `check-http` | A path, or a method, a path and optionally `HTTP/1.0` or `HTTP/1.1` |
+| `cookie-persistence`, `cookie-persistence-no-dynamic` | A cookie name |
+| `send-proxy-protocol` | `proxy`, `proxy-v1`, `proxy-v2`, `proxy-v2-ssl` or `proxy-v2-ssl-cn` |
+| `server-proto` | `h1` or `h2` |
+| `cors-allow-headers` | Header names separated by commas, or `*` |
+| `cors-allow-methods` | HTTP methods separated by commas, or `*` |
+| `cors-allow-origin` | `*` or a simple regular expression, such as `^https://[a-z0-9-]+\.example\.com$` |
+| `request-set-header`, `response-set-header` | One header per line: a name, a space and the text |
+| `request-capture` | One expression per line |
+| `request-capture-len` | 1 to 8192. Empty is refused |
+| `request-redirect` | A host, optionally with `http://` or `https://` before it and a path after it |
+| `request-redirect-code`, `ssl-redirect-code` | 301, 302, 303, 307 or 308. Empty is refused |
+| `ssl-redirect-port` | 1 to 65535. Empty is refused |
 
-- No line breaks, control characters, `#`, `"` or `'`, and no backslash at the end.
-- `request-set-header` and `response-set-header` take one header per line: a name,
-  a space and the text. The text may contain `#` and `'`, and may be in double
-  quotes as a whole, but cannot contain `"` or a backslash.
-- `request-capture` takes one sample per line, without spaces. `cors-allow-origin`
-  and `request-redirect` cannot contain spaces.
-- The access lists take IP addresses, CIDR ranges and `patterns/` files.
-- `check-http` takes a path, or an HTTP method and a path.
+Names the controller reads only from its own ConfigMap, such as `timeout-client`,
+are accepted but have no effect. The annotations for access lists, `cors-*`,
+`rate-limit-*`, `request-*`, `response-set-header` and `ssl-redirect*` work only on
+an Ingress; the others work on both objects.
 
-Hakopod does not check that a sample expression such as `%[src]` or a regular
-expression is valid HAProxy syntax. A wrong one can make HAProxy refuse the new
-configuration of the whole installation until the patch is corrected, so try
-such a patch on a test installation first.
+Some rules need more words:
+
+- **Expressions.** Header texts and `request-redirect` may contain expressions
+  such as `%[src]`, and `request-capture` takes them without the `%[ ]`. Write `%%`
+  for a percent sign. An expression can only read the request, response or
+  connection at hand:
+  - anywhere: `capture.req.method`, `capture.req.uri`, `capture.req.ver`, `cookie`,
+    `date`, `dst`, `dst_port`, `hdr`, `method`, `src`, `src_port`, `ssl_c_i_dn`,
+    `ssl_c_s_dn`, `ssl_c_used`, `ssl_c_verify`, `ssl_fc`, `ssl_fc_cipher`,
+    `ssl_fc_protocol`, `ssl_fc_sni`, `unique-id` and `uuid`;
+  - not in `response-set-header`: `base`, `cook`, `path`, `pathq`, `query`,
+    `req.cook`, `req.fhdr`, `req.hdr`, `req.ver`, `url`, `url_param` and `urlp`;
+  - only in `response-set-header`: `res.cook`, `res.fhdr`, `res.hdr` and `status`;
+  - followed by any of `base64`, `bytes`, `field`, `hex`, `http_date` (after
+    `date`), `iif` (after `ssl_fc` or `ssl_c_used`), `ipmask` (after `src` or
+    `dst`), `length`, `lower`, `upper`, `url_enc` and `word`.
+
+  Variables, maps, files, the environment and everything else are refused.
+- **Headers.** A text cannot contain `"`, `\` or `$`, but may be in double quotes as
+  a whole. `request-set-header` cannot set `Host`, `CF-Connecting-IP`, `X-Real-IP`,
+  `CF-IPCountry` or `CloudFront-Viewer-Country`, because Hakopod Edge reads them
+  afterwards.
+- **Length.** A header line, expression, origin, redirect, header list or check path
+  is at most 1 KiB.
+- **Address lists.** `patterns/` files are refused, because Hakopod installs none.
+- **Rate limits.** `rate-limit-requests` also needs `rate-limit-period`. Applications
+  that use the same period share one table of client addresses: a client's requests
+  to one of them count towards the limit of the other, and the table has the size
+  one of them asked for. Use a period of your own, such as `61s`, for a count of
+  your own.
+- **Origins.** The regular expression may use literals, `.`, classes, groups, `|`,
+  anchors, repetition and the escapes `\d`, `\w`, `\s` and `\b`. HAProxy stops an
+  expression that needs too many steps, but one with nested repetition such as
+  `(a+)+$` can still cost the shared proxy noticeable time for each request to that
+  service. Keep it simple.
 
 ## Protected fields
 
@@ -216,8 +259,27 @@ again before the deployment applies anything, and by `hakopod manifests`.
 
 ## After an upgrade
 
-An upgrade can bring stricter checks, as the HAProxy rules above did. A service
-whose saved patch no longer passes keeps running as it is, but its next release,
-restart or rollback fails with the name of the annotation, and new custom
-hostnames of that service wait. Change or remove the annotation in the patch and
-deploy. Until then the old annotation stays on the object in the cluster.
+An upgrade can bring stricter checks. This release gives every HAProxy annotation
+a type. These values may have worked before and are refused now:
+
+- an annotation that is not in the [table above](#what-a-patch-may-change), on the
+  Ingress or on the Service;
+- expressions other than those listed, and short forms such as `%ci` or `%H` (use
+  `%[src]` or `%[capture.req.uri]` and the like);
+- `"`, `\` or `$` inside a header text, and `request-set-header` for `Host`,
+  `X-Real-IP` or another header Hakopod Edge reads;
+- `patterns/` files in address lists, and more than 40 addresses in
+  `rate-limit-whitelist`;
+- a `rate-limit-size` below `100k` or above `1m`, and a `scale-server-slots` above
+  1000;
+- a `cors-allow-origin` that uses spaces, quotes, `#`, look-around or other
+  constructs beyond a simple regular expression;
+- a `check-http` with more than a method, a path and a version;
+- a header line, expression, origin, redirect, header list or check path longer
+  than 1 KiB.
+
+A service whose saved patch is refused keeps running as it is, and the old
+annotation stays on the object in the cluster. Its next release, restart or
+rollback fails with the name of the annotation. New custom hostnames of that
+service wait; hostnames you remove are still taken out of the routing at once.
+Change or remove the annotation in the patch and deploy.

@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'internal/cluster/proxy*.go'
+      - 'internal/cluster/*haproxy_annotations*.go'
+      - 'internal/cluster/kubernetes_patches.go'
       - 'internal/cluster/live_edge*.go'
       - 'internal/api/proxy*.go'
       - 'internal/api/edge*.go'
@@ -47,7 +49,7 @@ jobs:
       - name: Create the disposable named development cluster
         run: scripts/local-up.sh
       - name: Exercise real HAProxy traffic protection
-        run: go test -p=1 ./internal/cluster -run '^TestLive(Edge|ProxyConfiguration|ContentLengthGuard)' -v -count=1 -timeout=15m
+        run: go test -p=1 ./internal/cluster -run '^TestLive(Edge|ProxyConfiguration|HAProxyAnnotations|ContentLengthGuard)' -v -count=1 -timeout=15m
       - name: Diagnose the development ingress
         if: failure()
         run: |
