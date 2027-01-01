@@ -318,6 +318,28 @@ func (s *Store) AccessConnectorSecrets(ctx context.Context) ([]byte, error) {
 	return sealed, err
 }
 
+// AccessPolicyAndSecrets reads the active policy together with the sealed
+// secrets it was saved with, so that a change in between cannot mix two.
+func (s *Store) AccessPolicyAndSecrets(ctx context.Context) (record AccessPolicyRecord, sealed []byte, err error) {
+	// This restores the previous policy first when nobody confirmed the new one.
+	if record, err = s.AccessPolicy(ctx); err != nil {
+		return record, nil, err
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return record, nil, err
+	}
+	defer tx.Rollback(ctx)
+	current, err := scanAccess(tx.QueryRow(ctx, "SELECT "+accessColumns+" FROM installation_access_policy WHERE singleton"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return record, nil, nil
+	}
+	if err == nil {
+		err = tx.QueryRow(ctx, "SELECT secrets FROM installation_access_policy WHERE singleton").Scan(&sealed)
+	}
+	return current, sealed, err
+}
+
 // ReportAccessConnector stores what the host observed about the Tailscale,
 // OpenVPN or IPsec connector.
 func (s *Store) ReportAccessConnector(ctx context.Context, report json.RawMessage) error {

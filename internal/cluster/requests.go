@@ -55,9 +55,10 @@ const (
 
 // requestLines calls visit for every line of an ingress log until it returns
 // false. A line that is too long is passed over: visit gets its start, for the
-// time.
+// time. A last line without its newline was cut off; the next read gets it whole.
 func requestLines(stream io.Reader, visit func(line string, whole bool) bool) error {
-	reader := bufio.NewReaderSize(stream, requestLogLine)
+	source := &lastByteReader{Reader: stream}
+	reader := bufio.NewReaderSize(source, requestLogLine)
 	for {
 		part, more, e := reader.ReadLine()
 		if e == io.EOF {
@@ -70,10 +71,26 @@ func requestLines(stream io.Reader, visit func(line string, whole bool) bool) er
 		for more && e == nil {
 			_, more, e = reader.ReadLine()
 		}
+		if _, end := reader.Peek(1); end == io.EOF && source.last != '\n' {
+			return nil
+		}
 		if !visit(line, whole) {
 			return nil
 		}
 	}
+}
+
+type lastByteReader struct {
+	io.Reader
+	last byte
+}
+
+func (r *lastByteReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 {
+		r.last = p[n-1]
+	}
+	return n, err
 }
 
 type RequestBatch struct {

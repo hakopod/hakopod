@@ -469,6 +469,28 @@ func TestAgentNeedsCredentialsGrantToCreateSignIns(t *testing.T) {
 	update(agent, true, false, 403)
 	update(owner, true, false, 200)
 	update(agent, false, false, 200)
+
+	id, teamID := session["user"].(map[string]any)["id"].(string), team["id"].(string)
+	for _, step := range []struct {
+		path, token string
+		in          map[string]string
+		want        int
+	}{
+		{"/projects/demo/members", agent, map[string]string{"identity_id": id, "role": "developer"}, 200},
+		{"/projects/demo/members", agent, map[string]string{"identity_id": id, "role": "admin"}, 403},
+		{"/projects/demo/members", trustedAgent, map[string]string{"identity_id": id, "role": "admin"}, 200},
+		{"/teams/" + teamID + "/members/" + id, agent, map[string]string{"role": "admin"}, 403},
+		{"/teams/" + teamID + "/members/" + id, agent, map[string]string{"role": "member"}, 200},
+		{"/teams/" + teamID + "/members/" + id, agent, map[string]string{"role": ""}, 200},
+		{"/projects/demo/members", agent, map[string]string{"team_id": teamID, "role": "admin"}, 403},
+		{"/projects/demo/members", owner, map[string]string{"team_id": teamID, "role": "admin"}, 200},
+		{"/teams/" + teamID + "/members/" + id, agent, map[string]string{"role": "member"}, 403},
+		{"/teams/" + teamID + "/members/" + id, trustedAgent, map[string]string{"role": "member"}, 200},
+	} {
+		if code, message := h.status("PUT", step.path, step.token, step.in); code != step.want {
+			t.Errorf("%s %v = %d %q, want %d", step.path, step.in, code, message, step.want)
+		}
+	}
 }
 
 // A policy that nobody confirms goes back together with the secrets it was
