@@ -242,7 +242,7 @@ Controller 3.2.20 and later check `haproxy.org/` annotations more strictly than 
   reads the controller's environment is refused.
 
 One mistake is harmful in both controller versions: `rate-limit-requests` without
-`rate-limit-period`. HAProxy then refuses the settings of every application, and a controller
+`rate-limit-period`, or with one above 24 days. HAProxy then refuses the settings of every application, and a controller
 that starts again never becomes ready. Kubernetes patches refuse it now. Remove it from
 applications deployed earlier [before you update HAProxy or restart the
 server](kubernetes-patches.md#after-an-upgrade).

@@ -196,6 +196,7 @@ class Steps:
         previous = previous_of(installed)
         stops.check()
         discard(previous)
+        os.sync()  # a power cut must not leave empty files under the installed name
         # Renamed before the exchange, so that a kill cannot leave the old version under a name that gets discarded.
         new.rename(previous)
         self.prepared.append(previous)
@@ -359,6 +360,7 @@ def runtime(config):
             changed = True
         wait_for('The maintenance helper', lambda: helper_runs(digest), 60)
         run('systemctl', 'start', 'hakopod-api')  # not part of this update, but it can have stopped; see start_api()
+    maintenance.settle_state()
     for path in (node, helm, new_helper): discard(path)
     try: prune_downloads(wanted, arch)
     except (OSError, ValueError, KeyError) as error: print('Could not remove older downloads: ' + str(error))
@@ -594,6 +596,7 @@ def database(config):
     backup = maintenance.STATE / ('backup-' + str(time.time_ns()))
     backup.mkdir(mode=0o700, parents=True)
     maintenance.backup(config, backup)
+    os.sync()  # a power cut during the change must leave a complete backup
     with Steps() as steps:
         stops.check()
         steps.undo.append(lambda: switch(installed))

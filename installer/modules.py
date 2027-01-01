@@ -117,6 +117,8 @@ def settle_release(label, name, namespace, run_command, output):
         reason=str(error) if isinstance(error,ValueError) else 'Helm failed'
         raise ValueError(label+' could not return to its last working version: '+reason+'. Retry with: sudo '+' '.join(command)) from None
 
+HAPROXY_UNITS={'us':1,'ms':1000,'s':10**6,'m':60*10**6,'h':3600*10**6,'d':86400*10**6}
+
 def refuse_harmful_annotations(read_json):
     """Stop before HAProxy is replaced if the new pod could not start.
 
@@ -125,11 +127,13 @@ def refuse_harmful_annotations(read_json):
     found=[]
     for item in read_json('get','ingresses','--all-namespaces').get('items',[]):
         notes={key.split('/',1)[1]:value for key,value in (item['metadata'].get('annotations') or {}).items() if key.startswith(('haproxy.org/','haproxy.com/'))}
-        if notes.get('rate-limit-requests','').strip() and not re.fullmatch(r'[0-9]+(us|ms|s|m|h|d)?',notes.get('rate-limit-period','')):
+        period=re.fullmatch(r'([0-9]+)(us|ms|s|m|h|d)?',notes.get('rate-limit-period',''))
+        # HAProxy counts in milliseconds up to this number, about 24 days, and refuses its whole configuration above it.
+        if notes.get('rate-limit-requests','').strip() and (not period or int(period[1])*HAPROXY_UNITS[period[2] or 'ms']>2147483647000):
             found.append('-n '+item['metadata']['namespace']+' '+item['metadata']['name'])
     if found:
         raise ValueError('HAProxy could not start again, and every application would lose its public traffic: '
-            'an Ingress has haproxy.org/rate-limit-requests without a valid haproxy.org/rate-limit-period. Nothing was changed. '
+            'an Ingress has haproxy.org/rate-limit-requests without a valid haproxy.org/rate-limit-period (up to 24 days). Nothing was changed. '
             'Take the annotation out of the Kubernetes patch of the application, then remove it here:\n'
             +'\n'.join('  sudo '+' '.join(KUBE[:2])+' annotate ingress '+name+' haproxy.org/rate-limit-requests- haproxy.com/rate-limit-requests-' for name in found))
 
@@ -153,11 +157,20 @@ def ingress_changed(saved, read_json):
     last=max([last]+[moment for name,moment in writes if name=='helm'])
     return any(moment>last and (name!='hakopod' or ingress_revision(state)!=ingress_revision(saved)) for name,moment in writes if name!='helm')
 
+def ingress_as_helm_wrote_it(state, output):
+    """Whether the settings are what Helm wrote last, apart from the log format that the API adds by itself.
+    A save from before that is gone, although its revision is still recorded."""
+    values=json.loads(output([*HELM,'-n','haproxy-controller','get','values','hakopod-ingress','--all','-o','json'],timeout=30,text=True)) or {}
+    config=values.get('kubernetes-ingress',{}).get('controller',{}).get('config') or {}
+    plain=lambda data:{key:str(value) for key,value in data.items() if key not in ('log-format','syslog-server','logasap')}
+    return plain(config)==plain(state['data'])
+
 def settle_ingress(read_json, run_command, output):
     """Finish what an interrupted HAProxy change left behind: its settings and its Helm release."""
     if INGRESS_COPY.exists():
         saved=json.loads(INGRESS_COPY.read_text())
-        if ingress_state(read_json)[0]!=saved and ingress_changed(saved,read_json):
+        state=ingress_state(read_json)[0]
+        if state!=saved and ingress_changed(saved,read_json) and not ingress_as_helm_wrote_it(state,output):
             kept=INGRESS_COPY.with_suffix('.old')
             INGRESS_COPY.replace(kept)
             print('HAProxy settings were changed after an interrupted update, so they stay as they are. The settings from before that update are in '+str(kept)+'.',flush=True)
@@ -184,17 +197,28 @@ def keep_ingress_config(live, read_json, run_command, succeeded=False):
     """Put the settings back after Helm ran. Helm adds missing defaults, and a
     rollback removes everything it did not install, traffic rules included.
     After a success, settings saved in the dashboard after Helm wrote its own stay."""
-    current=ingress_state(read_json)[0]
-    if current!=live and not (succeeded and ingress_changed(live,read_json)):
-        path=lambda key:'/metadata/annotations/'+key.replace('~','~0').replace('/','~1')
-        change=[{'op':'add','path':'/data','value':live['data']}]
+    path=lambda key:'/metadata/annotations/'+key.replace('~','~0').replace('/','~1')
+    for attempt in range(5):
+        current,meta=ingress_state(read_json)
+        if current==live:break
+        if succeeded and ingress_changed(live,read_json):
+            try:several=int(ingress_revision(current))>int(ingress_revision(live) or 0)+1
+            except (TypeError,ValueError):several=False
+            if several:print('HAProxy settings were saved more than once in the dashboard during this change, and only the last save is certain to be kept. Check them under Settings > Hakopod Edge.',flush=True)
+            break
+        # Refused when the API saves settings in this moment. Look again then.
+        change=[{'op':'test','path':'/metadata/resourceVersion','value':meta['resourceVersion']},{'op':'add','path':'/data','value':live['data']}]
         change+=[{'op':'add','path':path(key),'value':value} for key,value in live['annotations'].items() if current['annotations'].get(key)!=value]
         change+=[{'op':'remove','path':path(key)} for key in current['annotations'] if key not in live['annotations']]
         with tempfile.TemporaryDirectory(prefix='hakopod-ingress-') as tmp:
             patch=Path(tmp)/'patch.json';patch.write_text(json.dumps(change))
-            run_command(*KUBE,'-n','haproxy-controller','patch','configmap',INGRESS,'--type=json','--patch-file',str(patch))
+            try:run_command(*KUBE,'-n','haproxy-controller','patch','configmap',INGRESS,'--type=json','--patch-file',str(patch))
+            except (ValueError,subprocess.SubprocessError):
+                if attempt==4:raise
+                continue
         if ingress_revision(current)!=ingress_revision(live):
             print('HAProxy settings that were saved in the dashboard during this change are lost. Check them under Settings > Hakopod Edge and save them again.',flush=True)
+        break
     INGRESS_COPY.unlink(missing_ok=True)
 
 def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=None, run_command=None, read_json=None, port_free=None, output=None):
@@ -335,7 +359,7 @@ def apply_module(module, workspace_profile=None, *, engines=None, plan_path=None
             run(*KUBE,'apply','--server-side','--field-manager=hakopod-installer','-f',str(ns))
             env=dict(os.environ,PATH='/opt/hakopod/tools:'+os.environ['PATH'])
             context=subprocess.check_output([*KUBE,'config','current-context'],text=True,timeout=15).strip()
-            subprocess.run(['bash',str(root/'cert-manager/install.sh'),'/etc/hakopod/admin-kubeconfig',context],env=env,check=True,timeout=240)
+            subprocess.run(['bash',str(root/'cert-manager/install.sh'),'/etc/hakopod/admin-kubeconfig',context],env=env,check=True,timeout=240,start_new_session=True,pass_fds=LOCK_FILES)
         record=Path('/etc/hakopod/modules.json')
         value=json.loads(record.read_text()) if record.exists() else {}
         value[module]=True

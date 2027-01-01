@@ -277,6 +277,18 @@ class MaintenanceRegressionTests(unittest.TestCase):
                 m.validate_manifest({'schema_version': 1, 'version': '0.1.0-alpha.38', 'from_versions': sources},
                                     '0.1.0-alpha.34', '0.1.0-alpha.38')
 
+    def test_a_backup_that_was_cut_off_is_ended_before_the_next_one(self):
+        from types import SimpleNamespace
+        calls = []
+        def command(argv, **kwargs):
+            calls.append(argv)
+            if 'pg_dump' in argv: kwargs['stdout'].write(b'PGDMPfixture')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(m.tarfile, 'open'), patch.object(m, 'command', side_effect=command), \
+                patch.object(m.shutil, 'disk_usage', return_value=SimpleNamespace(free=20<<30)):
+            m.backup({}, Path(tmp))
+        self.assertEqual(['psql' in call for call in calls], [True, False])
+        self.assertIn('pg_terminate_backend', calls[0][-1])
+
     def test_existing_database_backup_uses_explicit_libpq_fields(self):
         from types import SimpleNamespace
         for mode, host in [('local', '127.0.0.1'), ('external', 'database.example.test')]:
@@ -383,5 +395,14 @@ class CrossProcessLockTests(unittest.TestCase):
                 with self.assertRaises(BlockingIOError):m.upgrade('0.1.0-alpha.5')
             self.assertEqual(json.loads((m.STATE/'status.json').read_text()),original)
             self.assertFalse(m.LOCK.locked())
+
+    def test_a_cut_off_upgrade_is_closed_once_its_release_is_in_use(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(m,'STATE',Path(tmp)):
+            (Path(tmp)/'staging/stage-x').mkdir(parents=True)
+            for version,before,after,message in (('0.1.0-alpha.5','restarting','succeeded','x'),('0.1.0-alpha.5','failed','succeeded',m.INTERRUPTED),('0.1.0-alpha.5','failed','failed','x'),('0.1.0-alpha.6','downloading','downloading','x')):
+                m.save_state({'status':before,'version':version,'message':message})
+                with patch.object(m,'current',return_value='0.1.0-alpha.5'):m.settle_state()
+                self.assertEqual(json.loads((m.STATE/'status.json').read_text())['status'],after)
+            self.assertFalse((Path(tmp)/'staging/stage-x').exists())
 
 if __name__=='__main__':unittest.main()
