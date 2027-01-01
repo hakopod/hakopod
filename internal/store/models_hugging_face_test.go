@@ -120,3 +120,29 @@ func TestRepeatedKeyMustNameTheSameHuggingFaceFiles(t *testing.T) {
 		t.Fatalf("%+v, %v", again, err)
 	}
 }
+
+// The approved digest names the files, so neither can be swapped alone.
+func TestRetryModelChecksTheHuggingFaceFiles(t *testing.T) {
+	f := newModelFixture(t)
+	source := func(content string) *models.HuggingFace {
+		return &models.HuggingFace{Repository: "maker/tiny", Revision: "main", Commit: strings.Repeat("a", 40), Files: []models.HubFile{{Path: "tiny-Q4_K_M.gguf", Bytes: 1, SHA256: strings.Repeat(content, 64)}}}
+	}
+	in := f.request("demo", "development", "one", 4096)
+	in.Model.Selection.CatalogID, in.Model.Selection.HuggingFace = "hf.co/maker/tiny", source("1")
+	in.Model.Selection.Digest = source("1").Digest()
+	m, err := f.db.AcceptModel(f.ctx, f.admin, in, "deploy-one")
+	f.must(err)
+	f.work()
+	f.step(m.ID, ModelResult{Status: models.StatusError, ErrorCode: models.ErrUpstreamChanged, UpstreamDigest: source("2").Digest()})
+	for _, retry := range []ModelRetry{
+		{AcceptDigest: source("2").Digest(), HuggingFace: source("3")},
+		{AcceptDigest: source("2").Digest()},
+	} {
+		_, err = f.db.RetryModel(f.ctx, f.admin, m.ID, retry)
+		f.fails(err, ErrInput, "does not belong to the model's files")
+	}
+	m, err = f.db.RetryModel(f.ctx, f.admin, m.ID, ModelRetry{AcceptDigest: source("2").Digest(), HuggingFace: source("2")})
+	if err != nil || m.Selection.Digest != source("2").Digest() {
+		t.Fatalf("%+v, %v", m, err)
+	}
+}

@@ -234,7 +234,7 @@ func ParseHubReference(text string) (HubReference, error) {
 
 const (
 	hubAddress       = "https://huggingface.co"
-	hubBodyLimit     = 8 << 20
+	hubBodyLimit     = 4 << 20 // decoding can take many times as much memory
 	hubErrorLimit    = 64 << 10
 	hubRedirects     = 5
 	hubFileLimit     = 20000

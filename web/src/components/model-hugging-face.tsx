@@ -230,8 +230,8 @@ export function HuggingFacePage({
                 : `${found.repository} cannot run here`}
             </span>
           )}
+          {current && notice && !lookup.isFetching && <ReviewNotice title={notice} />}
         </div>
-        {current && notice && !lookup.isFetching && <ReviewNotice title={notice} />}
         {found && (
           <HubResult
             model={found}
