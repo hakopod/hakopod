@@ -187,11 +187,19 @@ func (m modelCLI) token(ctx context.Context, action string) error {
 		if !models.ValidHubToken(value) {
 			return &exitError{2, "this is not a whole Hugging Face token; tokens start with hf_ and are one word"}
 		}
-		if err := m.c.request(ctx, "PUT", path, map[string]any{"token": value}, "", nil); err != nil {
+		var out struct {
+			Saved     bool `json:"saved"`
+			Confirmed bool `json:"confirmed"`
+		}
+		if err := m.c.request(ctx, "PUT", path, map[string]any{"token": value}, "", &out); err != nil {
 			return err
 		}
 		if m.f.JSON {
-			return m.json(map[string]any{"saved": true})
+			return m.json(out)
+		}
+		if !out.Confirmed {
+			fmt.Fprintf(m.out, "The token is saved for %s, but Hugging Face could not confirm that it is valid. Look up a private or gated model to test it.\n", where)
+			return nil
 		}
 		fmt.Fprintf(m.out, "Hugging Face accepted the token. It is saved for %s and used only when a model is not public.\n", where)
 		return nil

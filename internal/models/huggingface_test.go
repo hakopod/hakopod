@@ -221,6 +221,61 @@ func TestHubAccess(t *testing.T) {
 	}
 }
 
+func TestHubSaysWhetherATokenWasConfirmed(t *testing.T) {
+	s, h := hubFixture(t)
+	s.Token(hubSecret)
+	if confirmed, err := h.CheckToken(context.Background(), hubSecret); err != nil || !confirmed {
+		t.Fatal(confirmed, err)
+	}
+	if confirmed, err := h.CheckToken(context.Background(), "hf_unknown_token"); hubCode(err) != HubTokenRefused || confirmed {
+		t.Fatal(confirmed, err)
+	}
+	for _, status := range []int{403, 429, 500, 503} {
+		s.Intercept(func(w http.ResponseWriter, _ *http.Request, _ bool) bool { w.WriteHeader(status); return true })
+		if confirmed, err := h.CheckToken(context.Background(), "hf_unknown_token"); err != nil || confirmed {
+			t.Errorf("%d: %v, %v", status, confirmed, err)
+		}
+	}
+	address := *s.Hub
+	address.Host = "127.0.0.1:1"
+	if confirmed, err := NewHubAt(&address, &address).CheckToken(context.Background(), hubSecret); err != nil || confirmed {
+		t.Error(confirmed, err)
+	}
+}
+
+func TestParameterCount(t *testing.T) {
+	for n, want := range map[int64]string{500: "1K", 4096: "4K", 134_515_008: "135M", 999_400_000: "999M", 999_900_000: "1B", 1_250_000_000: "1.2B", 9_990_000_000: "10B", 70_500_000_000: "71B"} {
+		if got := parameterCount(n); got != want {
+			t.Errorf("%d: %s, want %s", n, got, want)
+		}
+	}
+}
+
+func TestHubSuggestsAVersionThatFits(t *testing.T) {
+	version := func(label string, gib int64) HubVersion {
+		return HubVersion{Name: label, label: label, Bytes: gib << 30, Files: []HubFile{{}}}
+	}
+	m := HubModel{Versions: []HubVersion{version("Q2_K", 2), version("IQ3_M", 3), version("Q3_K_M", 4), version("Q4_K_M", 6), version("Q8_0", 10)}}
+	c := Default().With(HuggingFace{Repository: "maker/tiny", Kind: kindChat, Parameters: 8e9, ContextLength: 8192, BytesPerToken: 1000}.Entry(m.Versions))
+	for gib, want := range map[int64]string{64: "Q4_K_M fits", 7: "Q3_K_M fits", 5: "IQ3_M fits", 4: "Q2_K fits", 1: "Q4_K_M does_not_fit"} {
+		node := Node{Name: "n", Ready: true, MemoryBytes: gib << 30, CPUMillis: 4000, DiskFreeBytes: 1 << 40}
+		request := Request{Name: "m", CatalogID: "hf.co/maker/tiny", ParallelRequests: 1}
+		v, verdict := m.Suggest(c, request, []Node{node})
+		if got := v.Name + " " + verdict; got != want {
+			t.Errorf("%d GiB: %s, want %s", gib, got, want)
+		}
+		if node.MemoryUsed = -1; gib == 7 {
+			if v, verdict = m.Suggest(c, request, []Node{node}); v.Name != "Q3_K_M" || verdict != UnknownFit {
+				t.Errorf("without measurements: %s %s", v.Name, verdict)
+			}
+		}
+	}
+	_, fit, err := c.Resolve(Request{Name: "m", CatalogID: "hf.co/maker/tiny", Quant: "Q4_K_M"}, []Node{{Name: "n", Ready: true, MemoryBytes: 1 << 30, CPUMillis: 4000, DiskFreeBytes: 1 << 40}}, nil)
+	if err != nil || !strings.HasPrefix(fit.Suggestion.Message, "No version of this model is known to fit") {
+		t.Errorf("%+v, %v", fit.Suggestion, err)
+	}
+}
+
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

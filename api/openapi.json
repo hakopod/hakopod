@@ -46372,6 +46372,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Only after saving: false when Hugging Face could not be asked whether the token is valid."
           }
         },
         "required": [

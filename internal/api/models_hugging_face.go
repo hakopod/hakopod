@@ -18,7 +18,7 @@ type modelHub interface {
 	Model(ctx context.Context, repository, revision, token string) (models.HubModel, error)
 	Source(ctx context.Context, m models.HubModel, v models.HubVersion, token string) (models.HuggingFace, error)
 	Conversions(ctx context.Context, repository string) ([]models.HubConversion, error)
-	CheckToken(ctx context.Context, token string) error
+	CheckToken(ctx context.Context, token string) (confirmed bool, err error)
 	Locate(ctx context.Context, s models.HuggingFace, version, token string) (models.HuggingFace, models.HubModel, error)
 	CheckUpstream(ctx context.Context, s models.Selection, token string) (models.HuggingFace, error)
 	Download(ctx context.Context, exec models.Exec, dial models.Dial, s models.Selection, token string, progress func(models.Progress)) error
@@ -375,7 +375,8 @@ func (s *Server) saveHuggingFaceToken(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_token", "Enter the whole token on one line. Hugging Face tokens start with hf_.")
 		return
 	}
-	if err := s.modelHub().CheckToken(r.Context(), in.Token); err != nil {
+	confirmed, err := s.modelHub().CheckToken(r.Context(), in.Token)
+	if err != nil {
 		modelFailure(w, err)
 		return
 	}
@@ -384,7 +385,7 @@ func (s *Server) saveHuggingFaceToken(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	writeTokenState(w, &at)
+	write(w, 200, map[string]any{"saved": true, "updated_at": at, "confirmed": confirmed})
 }
 
 func (s *Server) deleteHuggingFaceToken(w http.ResponseWriter, r *http.Request) {
