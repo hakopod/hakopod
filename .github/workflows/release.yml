@@ -59,7 +59,7 @@ jobs:
         run: git submodule update --init templates
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version-file: .go-version
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           package_json_file: web/package.json
@@ -122,7 +122,7 @@ jobs:
         run: git submodule update --init templates
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version-file: .go-version
           cache: false
       - name: Retain MyDuck qualification or its compiled release hold
         run: PYTHONDONTWRITEBYTECODE=1 python3 -B release/managed-runtime-availability.py prepare myduck --output .local/managed-myduck-release-evidence
@@ -337,7 +337,7 @@ jobs:
         run: git submodule update --init templates
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version-file: .go-version
           cache: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
