@@ -214,6 +214,7 @@ export function InstallationUpdates() {
               This server still runs an older Node, Helm or maintenance helper. To update them, run{' '}
               <code>{status.data.runtime_update_command}</code> on the server with the{' '}
               <a
+                className="underline! underline-offset-2"
                 href="https://github.com/hakopod/hakopod/blob/main/docs/installation-maintenance.md#update-the-runtime"
                 target="_blank"
                 rel="noreferrer"
