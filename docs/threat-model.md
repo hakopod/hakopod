@@ -56,7 +56,7 @@ that nobody confirms goes back together with the secrets it had before.
 
 An agent also needs `agent:credentials` for a change that decides who can sign in:
 the mail server and sender address, a login provider's issuer or client, creating an
-invitation and making an administrator. Without this rule an agent could receive a
+invitation and making an administrator, also of a project or a team. Without this rule an agent could receive a
 password reset, or invite and promote an account of its own, and act as an owner or
 administrator in a browser. An administrator in a browser session can do all of this
 and is trusted like an owner in this respect. An administrator who

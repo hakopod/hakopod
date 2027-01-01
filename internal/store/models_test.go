@@ -1182,7 +1182,6 @@ func TestOnlyProjectUsesTheWholeGateway(t *testing.T) {
 // Stopping a model gives nothing away, so starting it again needs no new room.
 func TestStoppedModelStartsAgainAboveTheShare(t *testing.T) {
 	f := newModelFixture(t)
-	f.deployModel("other", "development", "other-one")
 	first := f.deployModel("demo", "development", "demo-first")
 	stop := func(m models.Model) models.Model {
 		t.Helper()
@@ -1193,9 +1192,9 @@ func TestStoppedModelStartsAgainAboveTheShare(t *testing.T) {
 		return stopped
 	}
 	stopped := stop(first)
-	// The project grows until it is refused, with its stopped model.
-	fill := func() (n int) {
-		for ; n < 400; n++ {
+	// While the project is alone it grows past the share it has beside another one.
+	grow := func(limit int) (n int) {
+		for ; n < limit; n++ {
 			tx, err := f.db.Pool.Begin(f.ctx)
 			f.must(err)
 			id := "app" + NewID()
@@ -1210,10 +1209,15 @@ func TestStoppedModelStartsAgainAboveTheShare(t *testing.T) {
 			}
 			f.must(tx.Commit(f.ctx))
 		}
-		t.Fatal("the share never fills")
 		return n
 	}
-	fill()
+	if n := grow(300); n != 300 {
+		t.Fatalf("a project on its own was refused after %d applications", n)
+	}
+	f.deployModel("other", "development", "other-one")
+	if n := grow(1); n != 0 {
+		t.Fatal("the project is not above its share")
+	}
 	_, err := f.db.AcceptModel(f.ctx, f.admin, f.request("demo", "development", "demo-second", 4096), "deploy-second")
 	f.fails(err, ErrConflict, "kept for other projects")
 	f.work()

@@ -203,3 +203,14 @@ func TestRequestCollectionTakesPodsInTurn(t *testing.T) {
 		t.Fatalf("found %d and %d of 12000 requests", len(seen["pod-a"]), len(seen["pod-b"]))
 	}
 }
+
+// A byte limit can end a read inside a line. That part must not be stored as a
+// record of its own, because the next read returns the whole line.
+func TestRequestLinesLeaveOutACutLine(t *testing.T) {
+	for input, want := range map[string]int{"": 0, "one\ntwo\n": 2, "one\ntwo": 1, "one": 0, strings.Repeat("x", 2*requestLogLine) + "\n": 1, "one\n" + strings.Repeat("x", 2*requestLogLine): 1} {
+		got := 0
+		if err := requestLines(strings.NewReader(input), func(string, bool) bool { got++; return true }); err != nil || got != want {
+			t.Errorf("%d bytes gave %d lines, want %d: %v", len(input), got, want, err)
+		}
+	}
+}

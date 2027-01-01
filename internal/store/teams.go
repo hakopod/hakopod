@@ -178,6 +178,18 @@ func (s *Store) SetTeamMember(ctx context.Context, p Principal, team, id, role s
 			return err
 		}
 	}
+	if role != "" && !p.mayMakeAdministrators() {
+		// A member gets the roles of the team, so an administrating team counts too.
+		gives := role == "admin"
+		if !gives {
+			if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM project_teams WHERE team_id=$1 AND role='admin')", team).Scan(&gives); err != nil {
+				return err
+			}
+		}
+		if gives {
+			return errAgentAdministrator
+		}
+	}
 	var current string
 	err = tx.QueryRow(ctx, "SELECT role FROM team_members WHERE team_id=$1 AND identity_id=$2 FOR UPDATE", team, id).Scan(&current)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -208,6 +220,9 @@ func (s *Store) SetProjectMember(ctx context.Context, p Principal, project, id, 
 	}
 	if role != "" && !contains([]string{"admin", "developer", "viewer"}, role) && !strings.HasPrefix(role, "custom:") {
 		return ErrInput
+	}
+	if role == "admin" && !p.mayMakeAdministrators() {
+		return errAgentAdministrator
 	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {

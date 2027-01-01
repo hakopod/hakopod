@@ -65,7 +65,7 @@ func runAccessFirewallState() error {
 		return err
 	}
 	defer db.Close()
-	record, err := db.AccessPolicy(ctx)
+	record, sealed, err := db.AccessPolicyAndSecrets(ctx)
 	if err != nil {
 		return fmt.Errorf("read the access policy: %w", err)
 	}
@@ -111,10 +111,6 @@ func runAccessFirewallState() error {
 		key, err := secretSetting("HAKOPOD_AUTH_ENCRYPTION_KEY")
 		if err != nil {
 			return err
-		}
-		sealed, err := db.AccessConnectorSecrets(ctx)
-		if err != nil {
-			return fmt.Errorf("read connector secrets: %w", err)
 		}
 		secrets, err := api.OpenAccessSecrets(key, sealed)
 		if err != nil {

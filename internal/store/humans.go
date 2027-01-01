@@ -407,6 +407,15 @@ func (s *Store) Sessions(ctx context.Context, p Principal) ([]HumanSession, erro
 	}
 	return out, rows.Err()
 }
+
+// mayMakeAdministrators reports whether p may turn an account into an
+// administrator of the installation, a project or a team.
+func (p Principal) mayMakeAdministrators() bool {
+	return p.CredentialType == "browser" || contains(p.Permissions, "agent:credentials")
+}
+
+var errAgentAdministrator = fmt.Errorf("%w: making an administrator needs the agent:credentials permission", ErrForbidden)
+
 func (s *Store) UpdateUser(ctx context.Context, p Principal, id string, disabled, admin bool) error {
 	if (p.CredentialType != "browser" && !p.CanUseInstallationAgentAdministration()) || !p.IsAdmin() {
 		return ErrForbidden
@@ -422,8 +431,8 @@ func (s *Store) UpdateUser(ctx context.Context, p Principal, id string, disabled
 	}
 	// An administrator in a browser is not held to an agent's grants, so an agent
 	// needs the credentials grant to make one.
-	if admin && !active && p.CredentialType != "browser" && !contains(p.Permissions, "agent:credentials") {
-		return fmt.Errorf("%w: making an administrator needs the agent:credentials permission", ErrForbidden)
+	if admin && !active && !p.mayMakeAdministrators() {
+		return errAgentAdministrator
 	}
 	if owner && (disabled || !admin) {
 		return fmt.Errorf("%w: installer owner cannot be disabled or demoted", ErrInput)

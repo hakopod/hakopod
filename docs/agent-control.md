@@ -41,7 +41,8 @@ Some changes handle no stored secret but decide who receives a sign-in. They als
 - the mail server and the sender address, which password resets and invitations use
 - the client ID and issuer of a sign-in provider
 - creating an invitation, whose response contains the sign-in link
-- making someone an administrator, or enabling a disabled administrator
+- making someone an administrator of the installation, a project or a team, or enabling a disabled administrator
+- adding someone to a team that administers a project
 
 Private access, its trusted proxies and VPN profiles can only be changed in a browser session. The public dashboard address, which links in emails use, is operator configuration.
 
