@@ -443,7 +443,7 @@ func (s *Server) buildApprover(ctx context.Context, tx pgx.Tx, p store.Principal
 	if err != nil || !access.Approve {
 		return "", err
 	}
-	return p.ID, nil
+	return p.ID, s.Store.RequireApprovalProof(ctx, tx, p, c.gitUse())
 }
 
 // insertBuild saves a new, reviewed build configuration with its source grant.
@@ -694,6 +694,11 @@ func (s *Server) installBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.authorizeGit(r.Context(), c.gitUse(), gitWrite); err != nil {
+		authFailure(w, err)
+		return
+	}
+	// The installation records this person as the one who approves the repository.
+	if err := s.Store.RequireApprovalProof(r.Context(), s.Store.Pool, who(r), c.gitUse()); err != nil {
 		authFailure(w, err)
 		return
 	}

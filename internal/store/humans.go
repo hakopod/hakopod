@@ -430,21 +430,22 @@ func (s *Store) UpdateUser(ctx context.Context, p Principal, id string, disabled
 	if (p.CredentialType != "browser" && !p.CanUseInstallationAgentAdministration()) || !p.IsAdmin() {
 		return ErrForbidden
 	}
-	// Any change that leaves an enabled administrator needs the proof. Taking
-	// access away does not, so a compromised account can always be stopped.
-	if admin && !disabled {
-		if err := s.RequireProvenSession(ctx, s.Pool, p); err != nil {
-			return err
-		}
-	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var owner, active bool
-	if err = tx.QueryRow(ctx, "SELECT owner,admin AND NOT disabled FROM identities WHERE id=$1 AND email IS NOT NULL FOR UPDATE", id).Scan(&owner, &active); err != nil {
+	var owner, active, wasDisabled bool
+	if err = tx.QueryRow(ctx, "SELECT owner,admin AND NOT disabled,disabled FROM identities WHERE id=$1 AND email IS NOT NULL FOR UPDATE", id).Scan(&owner, &active, &wasDisabled); err != nil {
 		return err
+	}
+	// Any change that leaves an enabled administrator needs the proof, and so does
+	// enabling an account, which may administer projects or teams. Taking access
+	// away does not, so a compromised account can always be stopped.
+	if !disabled && (admin || wasDisabled) {
+		if err = s.RequireProvenSession(ctx, tx, p); err != nil {
+			return err
+		}
 	}
 	// An administrator in a browser is not held to an agent's grants, so an agent
 	// needs the credentials grant to make one.

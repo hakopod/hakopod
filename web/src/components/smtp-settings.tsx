@@ -11,6 +11,7 @@ import {
   type SMTPSettings as SMTPConfiguration,
   type SecretAction,
 } from '../lib/installation-settings'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { InstallationAccess } from './installation-access'
 import { FormPage, FormSection } from './form-page'
 import {
@@ -178,6 +179,7 @@ function SMTPForm({ current }: { current: SMTPConfiguration }) {
   const [review, setReview] = useState(false)
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [conflict, setConflict] = useState(false)
   const [error, setError] = useState<RequestFailure>('')
   // Shown at the credential instead of in a message over the form.

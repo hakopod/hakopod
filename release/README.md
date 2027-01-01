@@ -37,6 +37,15 @@ python3 release/publication.py version v0.1.0-alpha.14
 python3 release/upgrade-paths.py --version 0.1.0-alpha.14 --require-policy
 ```
 
+Check the final source for known vulnerabilities, and correct or explain every finding
+before the release:
+
+```sh
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+(cd web && pnpm audit)
+(cd packages/sdk && npm audit)
+```
+
 Merge only after the candidate's native smoke and host matrix pass. Each declared
 source is tested across both managed-database architectures and the amd64 local
 and external PostgreSQL modes. Create the tag from that merged source; let the

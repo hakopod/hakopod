@@ -118,7 +118,9 @@ func (s *Server) listPrivateEgressBindings(w http.ResponseWriter, r *http.Reques
 	}
 	file := []cluster.PrivateEgressBinding{}
 	if s.Cluster != nil {
-		file, _, _ = s.Cluster.PrivateEgressBindings(r.Context())
+		if configured, _, _ := s.Cluster.PrivateEgressBindings(r.Context()); configured != nil {
+			file = configured
+		}
 	}
 	write(w, 200, map[string]any{"items": items, "managed_by_file": file})
 }

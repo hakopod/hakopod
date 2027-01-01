@@ -7,6 +7,7 @@ import { requestFailure, type RequestFailure } from '../lib/api'
 import { dashboardEdition } from '../lib/dashboard-edition'
 import { useScope } from '../lib/scope'
 import { useGitProviderSetup } from '../lib/git-connections'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { FormSection } from './form-page'
@@ -87,6 +88,7 @@ export function GitHubAppSetup({ id, footerActions }: { id?: string; footerActio
   const [organization, setOrganization] = useState('')
   const [builds, setBuilds] = useState(true)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const [savedID, setSavedID] = useState(id)
   return (

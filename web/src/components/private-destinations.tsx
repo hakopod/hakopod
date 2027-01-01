@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
 import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
 import type { components } from '../lib/api.generated'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Dialog } from './ui/dialog'
@@ -49,6 +50,7 @@ export function PrivateDestinations() {
   const [proposals, setProposals] = useState<Proposal[] | null>(null)
   const [region, setRegion] = useState('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const refresh = () => void cache.invalidateQueries({ queryKey: ['private-egress-bindings'] })
   const run = async (action: () => Promise<unknown>, done: () => void) => {

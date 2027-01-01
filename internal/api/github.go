@@ -242,6 +242,10 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 	}
 	approver := ""
 	if access.Approve {
+		if err = s.Store.RequireApprovalProof(r.Context(), tx, who(r), b.gitUse(environmentImportScope{Project: a.Project, Environment: a.Environment, Application: a.Name})); err != nil {
+			failure(w, err)
+			return
+		}
 		approver = who(r).ID
 	}
 	_, err = tx.Exec(r.Context(), `INSERT INTO application_sources(application_id,repository,branch,path,auto_deploy,grant_id,provider,connection_id,repository_approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(application_id) DO UPDATE SET connection_id=EXCLUDED.connection_id,provider=EXCLUDED.provider,repository=EXCLUDED.repository,branch=EXCLUDED.branch,path=EXCLUDED.path,auto_deploy=EXCLUDED.auto_deploy,grant_id=EXCLUDED.grant_id,revision=application_sources.revision+1,updated_at=now(),

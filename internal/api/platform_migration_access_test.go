@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/hakopod/hakopod/internal/store"
@@ -79,7 +81,7 @@ func TestPlatformMigrationLeavesAForeignBuildAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = f.s.insertBuild(ctx, store.Principal{ID: planned, Admin: true, Permissions: []string{"admin"}}, &c); err != nil {
+	if err = f.s.insertBuild(ctx, store.Principal{ID: planned, CredentialType: "machine", Admin: true, Permissions: []string{"admin"}}, &c); err != nil {
 		t.Fatal(err)
 	}
 	f.call("POST", "/migrations/"+id+"/start", "start-key-0001", nil, 200)
@@ -156,5 +158,46 @@ func TestPlatformMigrationStopsWritingWhenThePermissionEnds(t *testing.T) {
 				t.Fatal("the worker kept writing", branches, f.notes, f.pulls)
 			}
 		})
+	}
+}
+
+// A migration connects its repositories to the project for good.
+func TestPlatformMigrationNeedsTheSecondFactorForNewRepositories(t *testing.T) {
+	f := newMigrationFixture(t)
+	ctx := context.Background()
+	id, session := f.member("administrator", "developer")
+	if _, err := f.db.Pool.Exec(ctx, "UPDATE identities SET admin=true,totp_secret='\\x00' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	f.key = session
+	plan := func(name string, want int) {
+		t.Helper()
+		f.call("POST", "/migrations", "", map[string]string{"provider": "vercel", "token": migrationToken, "source_project_id": "prj_1", "source_team_id": "team_1",
+			"project": "demo", "environment": "development", "application_name": name}, want)
+	}
+	plan("shop", 403)
+	if _, err := f.db.Pool.Exec(ctx, "UPDATE api_keys SET mfa_verified=true WHERE identity_id=$1 AND kind='browser'", id); err != nil {
+		t.Fatal(err)
+	}
+	plan("shop", 201)
+}
+
+// Somebody can save other build settings while the pull request is created.
+func TestPlatformMigrationDoesNotRecordAReplacedBuild(t *testing.T) {
+	f := newMigrationFixture(t)
+	ctx := context.Background()
+	id := f.plan("shop")
+	f.onBranch = func() {
+		if _, err := f.db.Pool.Exec(ctx, "UPDATE build_configs SET revision=revision+1"); err != nil {
+			t.Error(err)
+		}
+	}
+	f.call("POST", "/migrations/"+id+"/start", "start-key-0001", nil, 200)
+	if !f.s.runNextPlatformMigration(ctx) {
+		t.Fatal("nothing claimed")
+	}
+	m := f.call("GET", "/migrations/"+id, "", nil, 200)
+	if !strings.Contains(fmt.Sprint(m["steps"]), "the build settings changed while the pull request was created") || f.count("SELECT count(*) FROM build_configs WHERE installed_revision>0") != 0 {
+		t.Fatal("the migration reported an installation that was replaced", m)
 	}
 }

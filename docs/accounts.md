@@ -139,10 +139,10 @@ Somebody with a second factor also needs a verified session for anything that
 gives control over accounts or the server, or that would stay open after a
 password reset. For an installation administrator this is:
 
-- making somebody an administrator, or enabling a disabled administrator
+- making somebody an administrator, or enabling a disabled account
 - resetting the sign-in methods of another person
 - creating or rotating an API key that is not limited to a project, or that has
-  the `admin` permission for one
+  the `admin` or `git:manage` permission for one
 - approving a CLI sign-in with installation administration or host access
 - granting host access
 - changing sign-in providers or mail delivery
@@ -153,17 +153,22 @@ password reset. For an installation administrator this is:
   and starting an upgrade
 - changing a Git connection or integration, a secret provider, a private
   destination or the cloud account for CI jobs
+- opening a repository to a project that may not use it yet, by connecting a source,
+  saving or installing a build, importing or migrating an application, or allowing it
+  in the settings
 
 These rules apply to other accounts too:
 
 - making somebody an administrator of a project or a team, by role or by
   invitation, and adding somebody to a team that administers a project
 - opening a host terminal with a host grant
+- changing a Git connection of a project from a CLI session, and opening a new
+  repository to a project where the installation lets its administrators do so
 
 Without a verified session the answer is `403` with the code
 `mfa_verification_required`. Taking access away needs no verification: disabling
 an account, removing administrator rights and revoking keys. Ordinary work needs
-none either: deployments, keys without `admin` for one project, other roles and
+none either: deployments, keys without `admin` or `git:manage` for one project, other roles and
 backups of a project's databases.
 
 A CLI session counts as verified when a verified browser session approved it, so

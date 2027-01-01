@@ -32,3 +32,26 @@ scrolled sideways. The test stand had no cluster, so the list of node enrollment
 was a stub there; the refusal came from the API. The other screens with the same
 button were type checked but not opened. Not covered: a full tab-order pass,
 screen readers and dark at 390 px.
+
+## Second independent review
+
+Reviewed on 1 January 2027 against a live API with a software passkey. A session with only the password was refused in five places: People (dark, 1280 px, keyboard), node enrollment (light, 390 px), rotation of an installation key and a management backup (dark, 390 px), and a Git connection (light, 1280 px). Each refusal showed "Open Account security" and kept the form or review open. None scrolled sideways.
+
+For People and the Git connection, the whole path was completed: refused, verified in the new tab, returned, submitted again and saved. Node enrollment passed the proof on the second attempt, but the test cluster could not create the token. Key rotation and the backup were not submitted again.
+
+After verification, focus moves to the confirmation. After a refusal, it returns to the pressed button, except on the Git connection form, where it is lost. In small dialogs the message covers part of the content until it is dismissed; at 390 px it covers the minutes field.
+
+Not covered: a full tab-order pass, screen readers, and the other forms that show this refusal.
+
+## Changes made after the second review
+
+This section is by the implementer. Nobody else has reviewed these changes.
+
+- The pressed button gets the focus back after a refusal on the Git connection form
+  and in the other settings with this refusal: Git access, network access, HAProxy,
+  secret providers, mail delivery, sign-in providers, VPN, private destinations, the
+  cloud account for CI jobs and upgrades. The repository source, import and build
+  forms do the same.
+- The import and build forms show the button that opens Account security.
+
+These changes were type checked and not opened in a browser.

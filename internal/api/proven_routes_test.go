@@ -47,7 +47,12 @@ POST /backup-schedules
 PUT /backup-schedules/{id}
 PUT /backup-destinations/{id}
 POST /backup-artifacts/{id}/restore-plan
-POST /backup-artifacts/{id}/restore`},
+POST /backup-artifacts/{id}/restore
+POST /builds
+POST /builds/{id}/install
+POST /sources/deploy
+PUT /applications/{id}/source
+PUT /builds/{id}`},
 	{"administrator", "takes access or a resource away", `
 DELETE /admin/private-egress-bindings/{name}
 DELETE /agent-policies/{id}
@@ -224,9 +229,7 @@ POST /backup-destinations
 POST /backup-destinations/{id}/test
 POST /backup-imports
 POST /backups/{id}/cancel
-POST /builds
 POST /builds/detect
-POST /builds/{id}/install
 POST /builds/{id}/preview
 POST /builds/{id}/run
 POST /builds/{id}/runs/{run}/cancel
@@ -291,7 +294,6 @@ POST /secrets/{name}
 POST /site-checks
 POST /site-checks/test
 POST /site-checks/{id}/check-in-url
-POST /sources/deploy
 POST /sources/plan
 POST /status-pages
 POST /templates/{id}/deploy
@@ -303,9 +305,7 @@ PUT /applications/{id}/name
 PUT /applications/{id}/notifications/{target}
 PUT /applications/{id}/security/policy
 PUT /applications/{id}/services/{service}/name
-PUT /applications/{id}/source
 PUT /backup-imports/{id}/archive
-PUT /builds/{id}
 PUT /external-databases/{id}
 PUT /migrations/{id}/variables
 PUT /projects/{id}/name

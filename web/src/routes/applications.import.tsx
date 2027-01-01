@@ -7,7 +7,8 @@ import { useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
-import { message, timestamp } from '../lib/api'
+import { requestFailure, timestamp, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { useScope } from '../lib/scope'
 import type { components } from '../lib/api.generated'
 import { FormPage, FormSection, FormHint } from '../components/form-page'
@@ -27,7 +28,8 @@ function ImportRepository() {
   const [path, setPath] = useState('hakopod.toml')
   const [automatic, setAutomatic] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [error, setError] = useState<RequestFailure>('')
   const [plan, setPlan] = useState<components['schemas']['SourceImportPlan'] | null>(null)
   const [key, setKey] = useState('')
   if (!scope.can('deployments:write'))
@@ -104,7 +106,7 @@ function ImportRepository() {
               setKey(crypto.randomUUID())
             }
           } catch (err) {
-            setError(message(err))
+            setError(requestFailure(err))
           } finally {
             setBusy(false)
           }

@@ -11,6 +11,7 @@ import type { components } from '../lib/api.generated'
 import { client, unwrap } from '../lib/client'
 import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
 import { useScope } from '../lib/scope'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { HeadingHelp, Copy, Empty, ErrorState, Loading, Note, RequestError } from './shared'
@@ -277,6 +278,7 @@ export function SourceForm({
   const [path, setPath] = useState(source?.path || 'hakopod.toml')
   const [automatic, setAutomatic] = useState(source?.auto_deploy || false)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   return (
     <FormPage

@@ -17,6 +17,7 @@ import {
   type LoginProviderSettings,
   type SecretAction,
 } from '../lib/installation-settings'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { InstallationAccess } from './installation-access'
 import { FormPage, FormSection } from './form-page'
 import {
@@ -201,6 +202,7 @@ function ProviderForm({
   const [review, setReview] = useState(false)
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   // Shown at the credential instead of in a message over the form.
   const [problem, setProblem] = useState<CredentialError | null>(null)

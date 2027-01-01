@@ -19,6 +19,7 @@ import {
 } from '../lib/access-policy'
 import { CredentialError, type SecretAction } from '../lib/installation-settings'
 import { wireguardKeyPair, wireguardProfile } from '../lib/wireguard'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { FormPage, FormSection } from './form-page'
 import { InstallationAccess } from './installation-access'
 import {
@@ -112,6 +113,7 @@ function AgentMissing({ current, stale }: { current: Access; stale: boolean }) {
 function PendingConfirmation({ current }: { current: Access }) {
   const cache = useQueryClient()
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   if (!current.pending_until) return null
   const until = new Date(current.pending_until).toLocaleTimeString()
@@ -434,6 +436,7 @@ function TaskForm({
   const cache = useQueryClient()
   const formRef = useInstallationFormFocus(review)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   return (
     <FormPage title={title} breadcrumbs={[]}>
@@ -1005,6 +1008,7 @@ function DeviceForm({ current }: { current: Access }) {
   const cache = useQueryClient()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const [profile, setProfile] = useState<{ name: string; text: string } | null>(null)
   const server = current.policy.vpn_server
