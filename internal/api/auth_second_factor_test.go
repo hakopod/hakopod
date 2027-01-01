@@ -374,7 +374,8 @@ func TestPasswordAloneCannotMakeAnAdministrator(t *testing.T) {
 	// Taking access away stays possible, and does not become a detour.
 	h.call("PATCH", "/users/"+helper, stolen, map[string]any{"admin": true, "disabled": true}, 200)
 	refused("enabled an administrator", "PATCH", "/users/"+helper, stolen, map[string]any{"admin": true, "disabled": false})
-	h.call("PATCH", "/users/"+helper, stolen, map[string]any{"admin": false, "disabled": false}, 200)
+	// The account may still administer a project or a team.
+	refused("enabled an account", "PATCH", "/users/"+helper, stolen, map[string]any{"admin": false, "disabled": false})
 	installationKey := map[string]any{"name": "key", "permissions": []string{"admin", "agent:admin", "agent:credentials"}, "expires_at": time.Now().Add(time.Hour)}
 	refused("created an administrator key", "POST", "/keys", stolen, installationKey)
 	refused("rotated an administrator key", "POST", "/keys/"+earlier+"/rotate", stolen, map[string]any{"expires_at": time.Now().Add(time.Hour)})

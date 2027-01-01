@@ -12,6 +12,7 @@ import {
   type EdgePolicy,
   type ProxyStatus,
 } from '../lib/proxy-settings'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { EdgePolicyFields, EdgePolicySummary } from './edge-policy-fields'
 import { FormPage, FormSection } from './form-page'
 import { InstallationAccess } from './installation-access'
@@ -185,6 +186,7 @@ function ProxyForm({ current }: { current: ProxyStatus }) {
   const [text, setText] = useState(() => JSON.stringify(editableProxySettings(current), null, 2))
   const [review, setReview] = useState<ProxyReview | null>(null)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [conflict, setConflict] = useState(false)
   const [compared, setCompared] = useState(false)
   const [submitted, setSubmitted] = useState(false)

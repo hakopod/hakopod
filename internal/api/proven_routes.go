@@ -2,8 +2,8 @@ package api
 
 import "net/http"
 
-// provenRoutes lists what an installation administrator may do only from a
-// session that has proven their second factor, when the account has one. Each
+// provenRoutes lists what an installation administrator, or for Git connections
+// whoever manages Git in a project, may do only from a session that has proven their second factor, when the account has one. Each
 // would leave a way in after the password is reset, or give away the server.
 // The value says how. Some actions are like that only for certain input, such as
 // an administrator role or a copy of the management database; their handlers or
@@ -38,7 +38,7 @@ var provenRoutes = map[string]string{
 // dispatches there without passing the sign-in layer again.
 func (s *Server) proven(routes *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && who(r).IsAdmin() {
+		if r.Method != http.MethodGet && who(r).CanManageGit() {
 			if _, pattern := routes.Handler(r); provenRoutes[pattern] != "" {
 				if err := s.Store.RequireProvenSession(r.Context(), s.Store.Pool, who(r)); err != nil {
 					failure(w, err)

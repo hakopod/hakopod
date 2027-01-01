@@ -26,8 +26,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../lib/api.generated'
 import type { Application } from '../lib/types'
 import { client, unwrap } from '../lib/client'
-import { message } from '../lib/api'
+import { message, requestFailure, type RequestFailure } from '../lib/api'
 import { useScope } from '../lib/scope'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { FormPage } from './form-page'
 import { HeadingHelp, Note, RequestError } from './shared'
@@ -149,7 +150,9 @@ export default function BuildForm({
   const [automatic, setAutomatic] = useState(build?.auto_build || false)
   const [autoDeploy, setAutoDeploy] = useState(build?.auto_deploy || false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  useReturnedFocus(busy)
+  const [failure, setError] = useState<RequestFailure>('')
+  const error = failure && message(failure)
   const registries = useQuery({
     queryKey: ['registries', project, environment],
     queryFn: ({ signal }) =>
@@ -262,7 +265,7 @@ export default function BuildForm({
     const text = message(cause)
     const fieldStep = buildFlowErrorStep(text, service)
     if (fieldStep !== undefined) setStep(fieldStep)
-    setError(text)
+    setError(requestFailure(cause))
   }
   const parseField = <T,>(path: string, read: () => T): T => {
     try {
@@ -464,7 +467,7 @@ export default function BuildForm({
             Step {step + 1} of {steps.length}: {steps[step]}
           </div>
           <ComputeNotice creatingApplication={!linked} />
-          {error && <RequestError error={error} />}
+          {failure && <RequestError error={failure} />}
 
           {/* Source: what to deploy, then only that source's fields. */}
           <fieldset

@@ -7,6 +7,7 @@ import { APIError } from '../lib/api'
 import { client, unwrap } from '../lib/client'
 import { gitNames, useGitConnections } from '../lib/git-connections'
 import { useProjects } from '../lib/projects'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Input } from './ui/input'
@@ -59,6 +60,7 @@ function ProjectAccess({ access }: { access: Access }) {
   const cache = useQueryClient()
   const [enabled, setEnabled] = useState(access.projects_may_connect)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<unknown>(null)
   const [conflict, setConflict] = useState(false)
   const save = async (event: FormEvent) => {
@@ -133,6 +135,7 @@ function AllowedRepositories({ items }: { items: AllowedRepository[] }) {
   const [repository, setRepository] = useState('')
   const [project, setProject] = useState('')
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<unknown>(null)
   const [removing, setRemoving] = useState<AllowedRepository | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)

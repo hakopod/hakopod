@@ -12,6 +12,7 @@ import {
   type ProviderInput,
   type SecretProvider,
 } from '../lib/secret-providers'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { FormPage, FormSection } from './form-page'
 import { SecretProviderScopes } from './secret-provider-scopes'
 import { SecretProviderReview } from './secret-provider-review'
@@ -45,6 +46,7 @@ export function SecretProviderForm({
   const [current, setCurrent] = useState<SecretProvider>()
   const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const controller = useRef<AbortController | null>(null)
   const heading = useRef<HTMLDivElement | null>(null)

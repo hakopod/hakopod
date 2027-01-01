@@ -387,6 +387,11 @@ func (s *Server) approveMigrationBuilds(ctx context.Context, project, environmen
 		} else if err != nil {
 			return err
 		}
+		if p := principalOf(ctx); p != nil {
+			if err := s.Store.RequireApprovalProof(ctx, s.Store.Pool, *p, migrationGitUse(b, project, environment, application)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

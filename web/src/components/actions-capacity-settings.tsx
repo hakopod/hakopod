@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
 import { APIError, requestFailure, type RequestFailure } from '../lib/api'
 import type { components } from '../lib/api.generated'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Dialog } from './ui/dialog'
@@ -142,6 +143,7 @@ export default function ActionsCapacitySettings() {
   const [testing, setTesting] = useState<{ name: string; launch: boolean } | null>(null)
   const [result, setResult] = useState<Test | null>(null)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const [conflict, setConflict] = useState(false)
   const refresh = () => void cache.invalidateQueries({ queryKey: ['actions-capacity'] })

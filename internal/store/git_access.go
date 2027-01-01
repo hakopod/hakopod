@@ -122,6 +122,22 @@ func (s *Store) GitAccess(ctx context.Context, q gitQuerier, principal *Principa
 	return access, nil
 }
 
+// RequireApprovalProof asks for the second factor before the approval of p opens
+// a repository to a project that may not use it yet. Everybody who deploys there
+// can read it from then on, also after the password of p was reset. A migration
+// grant passes, because planning the migration asked for the proof.
+func (s *Store) RequireApprovalProof(ctx context.Context, q rowQuerier, p Principal, use GitUse) error {
+	if p.CredentialType == "integration" {
+		return nil
+	}
+	var approved bool
+	err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+approvedRepositories+` r WHERE r.connection_id=$2 AND r.repository=$3)`, use.Project, use.connection(), strings.ToLower(use.Repository)).Scan(&approved)
+	if err != nil || approved {
+		return err
+	}
+	return s.RequireProvenSession(ctx, q, p)
+}
+
 func (p Principal) approvesGit(use GitUse, connectionProject string, own, projectsMayConnect bool) bool {
 	// The grant of a platform migration carries the permission only when its
 	// planner could approve every repository of the plan. Whether the planner

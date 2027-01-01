@@ -7,6 +7,7 @@ import { useScope } from '../lib/scope'
 import { useAuthStatus } from '../lib/installation-settings'
 import { client, unwrap } from '../lib/client'
 import { timestamp, requestFailure, type RequestFailure } from '../lib/api'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Dialog } from './ui/dialog'
@@ -154,6 +155,7 @@ export function InstallationUpdates() {
   const [review, setReview] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [saving, setSaving] = useState(false)
+  useReturnedFocus(saving)
   const [error, setError] = useState<RequestFailure>('')
   const [submitted, setSubmitted] = useState(false)
   const operation = status.data?.operation

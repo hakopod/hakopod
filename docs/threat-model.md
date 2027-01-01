@@ -43,7 +43,8 @@ a factor on such an account, directly or through a second account.
 The same proof is needed for what would outlive a password reset or give away the
 server: node join tokens, copies of the management database, network access and
 VPN devices, trusted proxies, upgrades, Git connections, secret providers, private
-destinations, CI cloud accounts, and keys or people that administer a project.
+destinations, CI cloud accounts, a repository that is new to a project, and keys or
+people that administer a project or change its Git connections.
 `internal/api/proven_routes.go` lists the guarded routes. A test reads every
 changing route from the source and fails until a new one is classified. The MFA
 requirement of the organization can be dropped only by an administrator in a
@@ -52,7 +53,7 @@ browser session that meets the same rule, never by a CLI session, API key or age
 It still opens an unverified session on an account whose only factor is a
 passkey, unless the organization requires MFA. That session keeps the other
 rights of the account. For an administrator these include deployments, project
-secrets, automatic deployments and project keys without `admin`, and the last
+secrets, automatic deployments and project keys without `admin` or `git:manage`, and the last
 two stay after a password reset. Require MFA where administrators sign in with a
 password, and check both after a stolen password. Machine keys are bearer
 credentials and are not checked for a factor, also not those issued before this

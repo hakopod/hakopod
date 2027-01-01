@@ -55,7 +55,7 @@ builds and the notice on the application page. It followed the
 
 ## Corrected after the review
 
-The reviewer has not seen these corrections yet.
+A second independent review on 1 January 2027 confirmed these corrections.
 
 - At 390 px, rows without an icon in "Builds to review" no longer indent their second line
   and button.

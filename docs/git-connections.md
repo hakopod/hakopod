@@ -249,7 +249,8 @@ route, retain signed body bytes and provider signature headers, and reach only t
 assigned node. The owning engine verifies every provider signature.
 
 An administrator with a second factor needs a
-[verified session](accounts.md#second-factors) to create or change a connection.
+[verified session](accounts.md#second-factors) to create or change a connection, and
+to open a repository to a project that may not use it yet.
 
 ## Runtime commands for Git builds
 

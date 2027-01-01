@@ -239,6 +239,9 @@ func TestSavedLoginClientSecretStaysWithItsIssuer(t *testing.T) {
 				}
 			})
 			owner := h.owner()
+			if _, err := h.db.Pool.Exec(t.Context(), "UPDATE identities SET email_verified=true,email_proof_unknown=false WHERE email='owner@example.test'"); err != nil {
+				t.Fatal(err)
+			}
 			base := map[string]any{"enabled": true, "client_id": "client", "issuer_url": trusted.URL, "expected_revision": 0}
 			revision := 0
 			if source == "settings" {

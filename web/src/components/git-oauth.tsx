@@ -5,6 +5,7 @@ import { client, unwrap } from '../lib/client'
 import { requestFailure, type RequestFailure } from '../lib/api'
 import { useScope } from '../lib/scope'
 import { useGitProviderSetup, type GitConnection } from '../lib/git-connections'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Copy, Empty, ErrorState, Loading, Note } from './shared'
 import { FormPage, FormSection } from './form-page'
@@ -37,6 +38,7 @@ export function GitWebhookAddress({ path }: { path: string }) {
 }
 export function GitOAuthAuthorize({ connection }: { connection: GitConnection }) {
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   return (
     <div className="grid gap-3">

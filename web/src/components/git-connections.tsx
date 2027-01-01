@@ -13,6 +13,7 @@ import {
   type GitConnection,
   type GitProvider,
 } from '../lib/git-connections'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
@@ -240,6 +241,7 @@ function GitConnectionForm({
   const [replaceWebhook, setReplaceWebhook] = useState(false)
   const [review, setReview] = useState(false)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const [conflict, setConflict] = useState(false)
   const [saved, setSaved] = useState<GitConnection | null>(null)

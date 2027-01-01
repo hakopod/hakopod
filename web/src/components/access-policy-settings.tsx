@@ -11,6 +11,7 @@ import {
   type Access,
   type AccessPolicy,
 } from '../lib/access-policy'
+import { useReturnedFocus } from '../lib/returned-focus'
 import { InstallationAccess } from './installation-access'
 import { Button } from './ui/button'
 import { Field } from './ui/field'
@@ -63,6 +64,7 @@ function AccessPolicyForm({ current }: { current: Access }) {
   const [vpnOnly, setVPNOnly] = useState(Boolean(policy.vpn_only))
   const [elsewhere, setElsewhere] = useState(false)
   const [busy, setBusy] = useState(false)
+  useReturnedFocus(busy)
   const [error, setError] = useState<RequestFailure>('')
   const pending = current.pending_until ? new Date(current.pending_until) : null
 

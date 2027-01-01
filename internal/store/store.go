@@ -277,10 +277,11 @@ type BoundKeyInput struct {
 	NeverExpires bool       `json:"never_expires"`
 }
 
-// administers reports whether a key covers the installation or administers a
-// project. Such a key outlives a password reset of whoever issued it.
+// administers reports whether a key covers the installation, administers a
+// project or changes its Git connections. Such a key outlives a password reset
+// of whoever issued it.
 func (in KeyInput) administers() bool {
-	return in.Project == "" || contains(in.Permissions, "admin")
+	return in.Project == "" || contains(in.Permissions, "admin") || contains(in.Permissions, "git:manage")
 }
 
 func validKeyInput(in KeyInput, allowNeverExpires bool) error {
