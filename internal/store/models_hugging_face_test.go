@@ -54,7 +54,13 @@ func TestHuggingFaceTokenStaysInItsEnvironment(t *testing.T) {
 	if bytes.Contains(sealed, []byte(testHubToken)) {
 		t.Fatal("the token is stored in clear")
 	}
-	// A row copied to another environment does not open there.
+	// A row copied to another environment does not open there, not even in the
+	// same project.
+	f.exec("INSERT INTO model_hugging_face_tokens(project,environment,sealed) VALUES('demo','development',$1)", sealed)
+	if token, err = f.db.HuggingFaceToken(f.ctx, "demo", "development"); err == nil || token != "" {
+		t.Fatalf("a row copied within the project opened: %q", token)
+	}
+	f.exec("DELETE FROM model_hugging_face_tokens WHERE environment='development' AND project='demo'")
 	f.exec("INSERT INTO model_hugging_face_tokens(project,environment,sealed) VALUES('other','development',$1)", sealed)
 	if token, err = f.db.HuggingFaceToken(f.ctx, "other", "development"); err == nil || token != "" {
 		t.Fatalf("a copied row opened: %q", token)
@@ -93,5 +99,24 @@ func TestSameModelChoiceComparesHuggingFaceFiles(t *testing.T) {
 	}
 	if !sameModelChoice(models.Selection{CatalogID: "x", Digest: "1"}, models.Selection{CatalogID: "x", Digest: "2"}) {
 		t.Fatal("a catalog update made another choice")
+	}
+}
+
+func TestRepeatedKeyMustNameTheSameHuggingFaceFiles(t *testing.T) {
+	f := newModelFixture(t)
+	from := func(commit, digest string) ModelAcceptance {
+		in := f.request("demo", "development", "one", 4096)
+		in.Model.Selection.CatalogID, in.Model.Selection.Digest = "hf.co/maker/tiny", digest
+		in.Model.Selection.HuggingFace = &models.HuggingFace{Repository: "maker/tiny", Revision: "main", Commit: commit, Files: []models.HubFile{{Path: "tiny-Q4_K_M.gguf", Bytes: 1, SHA256: digest}}}
+		return in
+	}
+	first, err := f.db.AcceptModel(f.ctx, f.admin, from(strings.Repeat("a", 40), modelTestDigest), "the-same-key")
+	f.must(err)
+	_, err = f.db.AcceptModel(f.ctx, f.admin, from(strings.Repeat("b", 40), strings.Repeat("1", 64)), "the-same-key")
+	f.fails(err, ErrConflict, "idempotency key reused")
+	// A client that lost the answer asks for the same files and gets its model.
+	again, err := f.db.AcceptModel(f.ctx, f.admin, from(strings.Repeat("a", 40), modelTestDigest), "the-same-key")
+	if err != nil || again.ID != first.ID || again.Selection.HuggingFace.Commit != strings.Repeat("a", 40) {
+		t.Fatalf("%+v, %v", again, err)
 	}
 }

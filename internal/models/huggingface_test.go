@@ -347,11 +347,11 @@ func TestHubFollowsARename(t *testing.T) {
 func TestHubIgnoresUnusableListings(t *testing.T) {
 	s, h := hubFixture(t)
 	repo := hubtest.Repo{Head: hubtest.Commit("a"), Commits: map[string]map[string][]byte{hubtest.Commit("a"): {
-		"small-Q4_0.gguf": []byte("GGUF"), "a b?-Q4_0.gguf": []byte("GGUF"), "../up-Q4_0.gguf": []byte("GGUF"), "model.safetensors": []byte("x"),
+		"small-Q4_0.gguf": []byte("GGUF"), "a b?-Q4_0.gguf": []byte("GGUF"), "../up-Q4_0.gguf": []byte("GGUF"), "in/../../up-Q5_0.gguf": []byte("GGUF"), "in/./up-Q6_K.gguf": []byte("GGUF"), "model.safetensors": []byte("x"),
 	}}, Small: []string{"small-Q4_0.gguf"}}
 	s.Put("maker/odd", repo)
 	m, err := h.Model(context.Background(), "maker/odd", "", "")
-	if err != nil || len(m.Versions) != 0 || m.Unlisted != 3 || !m.Weights {
+	if err != nil || len(m.Versions) != 0 || m.Unlisted != 5 || !m.Weights {
 		t.Fatalf("%+v, %v", m, err)
 	}
 	if _, err := m.Choose("", ""); hubCode(err) != HubNoGGUF {
@@ -458,9 +458,16 @@ func TestHubLocate(t *testing.T) {
 	if now, _, err := h.Locate(ctx, approved, "Q4_K_M", ""); err != nil || now.Commit != hubtest.Commit("c") || now.Digest() != approved.Digest() {
 		t.Fatalf("%+v, %v", now, err)
 	}
+	// Another file of the same size took its place, in the approved commit itself.
+	swapped := bytes.Clone(repo.Commits[hubtest.Commit("a")]["tiny-Q4_K_M.gguf"])
+	swapped[len(swapped)-1]++
+	s.Put("maker/tiny", hubtest.Repo{Head: hubtest.Commit("a"), Commits: map[string]map[string][]byte{hubtest.Commit("a"): {"tiny-Q4_K_M.gguf": swapped}}})
+	var change *UpstreamChange
+	if _, _, err := h.Locate(ctx, approved, "Q4_K_M", ""); !errors.As(err, &change) || change.Found != hubtest.SHA(swapped) {
+		t.Fatalf("a file of the same size was taken for the approved one: %v", err)
+	}
 	// Only different bytes are left.
 	s.Put("maker/tiny", hubtest.Repo{Head: hubtest.Commit("b"), Commits: map[string]map[string][]byte{hubtest.Commit("b"): other}})
-	var change *UpstreamChange
 	now, _, err := h.Locate(ctx, approved, "Q4_K_M", "")
 	if !errors.As(err, &change) || change.Found != hubtest.SHA(other["tiny-Q4_K_M.gguf"]) || now.Digest() != change.Found {
 		t.Fatalf("%+v, %v", now, err)
