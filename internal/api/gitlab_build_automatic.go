@@ -35,25 +35,31 @@ func (s *Server) enqueueGitLabBuildWebhook(ctx context.Context, body []byte, del
 	if payload.Attributes.Source != "push" || payload.Attributes.Tag || (payload.Attributes.Status != "success" && payload.Attributes.Status != "failed" && payload.Attributes.Status != "canceled" && payload.Attributes.Status != "skipped") {
 		return nil
 	}
-	rows, err := s.Store.Pool.Query(ctx, `SELECT id FROM build_configs WHERE connection_id=$3 AND config->>'provider'='gitlab' AND config->>'repository'=$1 AND config->>'branch'=$2 AND config->>'auto_build'='true' AND installed_revision=revision ORDER BY id LIMIT 101`, strings.ToLower(payload.Project.Path), payload.Attributes.Ref, connectionID)
+	// Builds without an installed configuration come last, so they never use up
+	// the bound of those that run.
+	rows, err := s.Store.Pool.Query(ctx, `SELECT id,installed_revision=revision FROM build_configs WHERE connection_id=$3 AND config->>'provider'='gitlab' AND config->>'repository'=$1 AND config->>'branch'=$2 AND config->>'auto_build'='true' ORDER BY installed_revision=revision DESC,id LIMIT 101`, strings.ToLower(payload.Project.Path), payload.Attributes.Ref, connectionID)
 	if err != nil {
 		return err
 	}
-	ids := []string{}
+	ids, installed := []string{}, 0
 	for rows.Next() {
 		var id string
-		if err = rows.Scan(&id); err != nil {
+		var runs bool
+		if err = rows.Scan(&id, &runs); err != nil {
 			rows.Close()
 			return err
 		}
 		ids = append(ids, id)
+		if runs {
+			installed++
+		}
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
 		return err
 	}
-	if len(ids) > 100 {
+	if installed > 100 {
 		return store.ErrInput
 	}
 	for _, id := range ids {
@@ -61,7 +67,13 @@ func (s *Server) enqueueGitLabBuildWebhook(ctx context.Context, body []byte, del
 		if err != nil {
 			return err
 		}
-		if c.ConnectionID != connectionID || c.Provider != "gitlab" || !c.AutoBuild || c.InstalledRevision != c.Revision || c.Repository != strings.ToLower(payload.Project.Path) || c.Branch != payload.Attributes.Ref {
+		if c.ConnectionID != connectionID || c.Provider != "gitlab" || !c.AutoBuild || c.Repository != strings.ToLower(payload.Project.Path) || c.Branch != payload.Attributes.Ref {
+			continue
+		}
+		if c.InstalledRevision != c.Revision {
+			if err = s.recordIgnoredPush(ctx, c, payload.Attributes.SHA); err != nil {
+				return err
+			}
 			continue
 		}
 		if err = s.enqueueAutomaticBuild(ctx, c, gitlabBuildRequestID(c.ID, payload.Attributes.ID), payload.Attributes.SHA, payload.Attributes.ID, "gitlab-pipeline-"+delivery, body); err != nil {

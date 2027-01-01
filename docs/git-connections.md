@@ -148,17 +148,32 @@ installation administrator created outside a project.
 
 A repository is approved for a project when an installation administrator connects it to
 an application, saves or installs a build with it, or allows it under **Settings → Git
-providers → Allowed repositories**. Removing it from that list does not disconnect
-applications and builds that already use it.
+providers → Allowed repositories**. When you remove it from that list, the project can no
+longer use it in new sources and builds, also if a developer already connected it. Two
+things stay:
+
+- Applications that are connected to it keep reading it, and installed builds keep running.
+  To end that, connect the application to another repository, or delete the application,
+  which also deletes its builds. Disabling the connection stops everything that uses it.
+- The project keeps the repository when an administrator connected it to an application
+  there, or saved or installed a build with it.
 
 **Let project administrators connect repositories and install builds** in the same place
 gives project administrators the right to connect and install, in the browser and in the
 CLI. It is off by default. When it is on, they can read and write every repository that
 these connections reach. Developers do not get this right.
 
-**Builds to review** lists installed builds that no present installation administrator
-approved, for example because Hakopod cannot tell who installed them. They keep running.
-Check the repository and the workflow, then install the workflow again to approve the build.
+**Builds to review** lists builds that no present installation administrator approved, for
+example because Hakopod cannot tell who installed them. They keep running, except the ones
+marked **Stopped**, which an upgrade stopped. Check the repository and the workflow, then
+install the workflow again. This approves the build, and starts a stopped one.
+
+A build runs only while its saved configuration is installed. When a push arrives for a
+build that is stopped or changed and not installed again, the build page and the list of
+builds show that the last push was ignored. The audit log has the first ignored push after
+each installation as `build.push.ignored`. GitHub and GitLab report a push only when the
+repository still has a workflow that runs for it, so a build that was never installed shows
+none.
 
 A connection that belongs to a project stays with that project. Its project administrators
 manage it in the CLI, or a key with `git:manage` does.
@@ -171,8 +186,12 @@ This applies when you upgrade from 0.1.0-alpha.105 or older:
   count as approved.
 - A build that a migration installed through a connection of the installation needs a new
   installation when the person who planned it is not an installation administrator, or used
-  a key without administrator rights. The application keeps running, but new commits do not
-  build or deploy through Hakopod until an administrator opens the build and installs it.
+  a key without administrator rights. The upgrade stops this build. The application keeps
+  running, but new commits do not build or deploy through Hakopod until an administrator
+  opens the build and installs it. After the upgrade, look at **Settings → Git providers →
+  Builds to review**: stopped builds come first. The page of the application, the build page
+  and the list of builds show it too. Pushes that came in the meantime are not built
+  afterwards; run the build once after you install it.
 - Project administrators can no longer connect other repositories or install builds from the
   CLI, and developers can no longer save a build with a repository that is not approved.
   Allow the repositories they need, or turn on the setting.
@@ -181,6 +200,8 @@ This applies when you upgrade from 0.1.0-alpha.105 or older:
   `source.repository.approve`.
 - A branch in a build must be one exact name. A build that was saved with a pattern keeps
   its settings, but has to be edited before its next installation.
+- The upgrade reads the audit log once. In a test with 1,000 builds and 2,000,000 audit
+  events this took less than a second.
 - A migration that is still running skips its pull requests and says so. Install those
   builds from **Builds**.
 

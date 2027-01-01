@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { createFileRoute, Link, Outlet, useLocation } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { client, unwrap } from '../lib/client'
+import { relative } from '../lib/api'
 import { useScope } from '../lib/scope'
 import { Icon } from '../components/icons'
 import { Copy, Loading, PageHeader } from '../components/shared'
@@ -16,7 +17,12 @@ import {
   ResourceRows,
   StaleNotice,
 } from '../components/resource-card'
-import { ProviderMark, WorkflowStatus, buildMethodLabel } from '../components/build-summary'
+import {
+  ProviderMark,
+  WorkflowStatus,
+  buildMethodLabel,
+  workflowState,
+} from '../components/build-summary'
 
 // Filters earn their place only once the list is long enough to scan.
 const filterThreshold = 6
@@ -217,10 +223,23 @@ function BuildList() {
                   }
                   meta={
                     <span className="builds-automation">
-                      <span>{build.auto_build ? 'Builds on push' : 'Manual builds'}</span>
-                      <span>
-                        {build.auto_deploy ? 'Deploys automatically' : 'Deploys after review'}
-                      </span>
+                      {workflowState(build).installed ? (
+                        <>
+                          <span>{build.auto_build ? 'Builds on push' : 'Manual builds'}</span>
+                          <span>
+                            {build.auto_deploy ? 'Deploys automatically' : 'Deploys after review'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span>
+                            {build.auto_build ? 'Pushes do not build' : 'Cannot build yet'}
+                          </span>
+                          {build.ignored_push_at && (
+                            <span>Last push ignored {relative(build.ignored_push_at)}</span>
+                          )}
+                        </>
+                      )}
                     </span>
                   }
                   actions={

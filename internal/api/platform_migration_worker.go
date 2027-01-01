@@ -776,7 +776,7 @@ func (s *Server) openBuildPullRequest(ctx context.Context, c buildConfig) (strin
 	if err != nil || !strings.HasPrefix(pull.URL, "https://") {
 		return "", errors.New("GitHub did not return the pull request")
 	}
-	if _, err = s.Store.Pool.Exec(ctx, "UPDATE build_configs SET installed_revision=$2,installed_commit=$3,repository_approved_by=$4,updated_at=now() WHERE id=$1 AND revision=$2", c.ID, c.Revision, written.Commit.SHA, approver.ID); err != nil {
+	if _, err = s.recordInstall(ctx, &c, written.Commit.SHA, approver.ID); err != nil {
 		return "", err
 	}
 	return pull.URL, nil

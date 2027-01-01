@@ -141,6 +141,8 @@ Installing writes to the repository, so it needs an installation administrator o
 someone who manages the project's own Git connection. Everyone who can deploy may
 then start and cancel this build. They can choose a commit only from its branch.
 Changing the build ends the approval until the workflow is installed again.
+Until then, pushes do not build. The build page and the list of builds show why, and
+when the last push was ignored.
 Runs occur on GitHub-hosted runners; there is no always-running local build daemon
 or privileged builder in an application namespace. The workflow publishes to GHCR.
 Private packages require a matching registry credential in the application scope.

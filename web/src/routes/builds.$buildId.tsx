@@ -18,6 +18,7 @@ import { ResourceEmpty, ResourceError, StaleNotice } from '../components/resourc
 import {
   ProviderMark,
   RunStatus,
+  WorkflowAttention,
   WorkflowStatus,
   buildMethodLabel,
   providerName,
@@ -113,7 +114,6 @@ function BuildDetail() {
   const canWrite = scope.can('deployments:write')
   const canInstall = build.can_install
   const workflow = workflowState(build)
-  const runner = providerRunner(build.provider)
   const items = runs.data?.items || []
   const runId = selected || items[0]?.id || ''
   const latest = items[0]
@@ -189,22 +189,7 @@ function BuildDetail() {
       )}
       {error && !preview && <RequestError error={error} />}
       {!workflow.installed ? (
-        <div className="build-attention" data-tone="warning" role="status">
-          <Icon name="alert" size={18} />
-          <div className="build-attention-body">
-            <h2>
-              {build.installed_revision > 0
-                ? 'Commit the updated workflow before the next build'
-                : 'Install the workflow before building'}
-            </h2>
-            <p>
-              {build.installed_revision > 0
-                ? `${build.repository} still runs the workflow for configuration r${build.installed_revision}. Configuration r${build.revision} builds only after its workflow is committed.`
-                : `Configuration r${build.revision} is saved, but ${build.repository} does not have its ${runner} workflow yet.`}{' '}
-              {canInstall ? '' : 'An installation administrator must commit it.'}
-            </p>
-          </div>
-        </div>
+        <WorkflowAttention build={build} />
       ) : (
         latestFailed && (
           <div className="build-attention" data-tone="error" role="status">

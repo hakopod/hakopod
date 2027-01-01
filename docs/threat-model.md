@@ -40,7 +40,9 @@ decides who may use it, for each repository and for each request to the provider
 - An installation administrator may read and write every repository.
 - A project may read a repository that an administrator connected to one of its
   applications, allowed for it in the settings, or approved in one of its builds.
-  Someone who deploys there can use it in other sources and builds of the project.
+  Someone who deploys there can use it in other sources and builds of the project. Such a
+  use is not an approval of its own: after an administrator removes the repository from
+  the settings, only the applications that are connected to it can still read it.
 - Writing (a branch, a workflow or a pull request) needs the Git permission. For these
   connections only installation administrators have it. An administrator can give it to
   project administrators with a setting that is off by default. They can then use every
@@ -67,8 +69,9 @@ because it can only run what someone with that permission installed:
 - Cancelling first checks that the run at the provider belongs to this build.
 
 A migration from another platform writes as the person who planned it. The plan needs the
-Git permission for every repository, and the permission is checked again before each pull
-request. A branch in a build is one exact name: patterns, and names under `hakopod/`, are
+Git permission for every repository. Work in the background reads the rights of that person
+again before each request to the provider, so a permission that is taken away also stops a
+migration that is running. A branch in a build is one exact name: patterns, and names under `hakopod/`, are
 refused, so a branch that waits for review cannot start a workflow.
 
 Machine keys are named, expiring and scoped to project/environment, optionally

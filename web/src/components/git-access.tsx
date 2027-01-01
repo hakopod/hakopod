@@ -12,6 +12,7 @@ import { Dialog } from './ui/dialog'
 import { Input } from './ui/input'
 import { SelectField } from './ui/select'
 import { ErrorState, Loading, Note, RequestError } from './shared'
+import { StateLabel } from './build-summary'
 import { focusedDialog, plural } from './operation-review'
 import { ServiceIcon } from './service-icon'
 import { SettingsEmpty, SettingsRow, SettingsRows, SettingsSection } from './settings-section'
@@ -135,17 +136,18 @@ function AllowedRepositories({ items }: { items: AllowedRepository[] }) {
   const [error, setError] = useState<unknown>(null)
   const [removing, setRemoving] = useState<AllowedRepository | null>(null)
   const selected = connection || (options.length === 1 ? options[0].value : '')
-  const run = async (change: () => Promise<unknown>, done: () => void) => {
+  const run = async (change: () => Promise<unknown>, done?: () => void) => {
     if (busy) return
     setBusy(true)
     setError(null)
     try {
       await change()
-      done()
-      await cache.invalidateQueries({ queryKey })
+      done?.()
     } catch (cause) {
       setError(cause)
     } finally {
+      // Also after an error: someone else may have changed the list.
+      await cache.invalidateQueries({ queryKey })
       setBusy(false)
     }
   }
@@ -255,7 +257,7 @@ function AllowedRepositories({ items }: { items: AllowedRepository[] }) {
           if (!open && !busy) setRemoving(null)
         }}
         title="Remove allowed repository"
-        description={`${removing?.project} can no longer connect ${removing?.repository}. Applications and installed builds that already use it keep it.`}
+        description={`${removing?.project} can no longer use ${removing?.repository} in new sources and builds, unless an administrator connected it there or installed a build with it. Applications and installed builds that already use it keep it.`}
       >
         <div className="dialog-footer">
           <Button disabled={busy} onClick={() => setRemoving(null)}>
@@ -265,15 +267,21 @@ function AllowedRepositories({ items }: { items: AllowedRepository[] }) {
             variant="danger"
             disabled={busy}
             onClick={() =>
-              void run(
-                () =>
-                  unwrap(
+              void run(async () => {
+                try {
+                  await unwrap(
                     client.DELETE('/settings/git-access/repositories/{id}', {
                       params: { path: { id: removing!.id } },
                     }),
-                  ),
-                () => setRemoving(null),
-              )
+                  )
+                } catch (cause) {
+                  // Another administrator removed it first.
+                  if (!(cause instanceof APIError && cause.status === 404)) throw cause
+                } finally {
+                  // An error shows below the list, which the dialog would cover.
+                  setRemoving(null)
+                }
+              })
             }
           >
             <Trash2 size={16} aria-hidden="true" />
@@ -289,7 +297,7 @@ function BuildsToReview({ items }: { items: Access['builds_to_review'] }) {
   return (
     <SettingsSection
       title="Builds to review"
-      help="These builds use a connection of the installation, but no present installation administrator approved them. They keep running. Check the repository and the workflow. Installing the workflow again as an administrator approves the build and removes it from this list."
+      help="These builds use a connection of the installation, but no present installation administrator approved them. An upgrade stopped some of them: their pushes do not build or deploy. The others keep running. Check the repository and the workflow. Installing the workflow again as an administrator approves the build, starts it if it is stopped, and removes it from this list."
       state={plural(items.length, 'build')}
     >
       <SettingsRows label="Builds to review">
@@ -298,7 +306,14 @@ function BuildsToReview({ items }: { items: Access['builds_to_review'] }) {
             key={item.id}
             name={`${item.name} / ${item.service}`}
             detail={`${item.project} / ${item.environment} · ${item.repository}`}
-            meta={item.approved_by ? `Installed by ${item.approved_by}` : 'Installer unknown'}
+            status={item.stopped && <StateLabel label="Stopped" tone="warning" />}
+            meta={
+              item.stopped
+                ? 'Pushes do not build'
+                : item.approved_by
+                  ? `Installed by ${item.approved_by}`
+                  : 'Installer unknown'
+            }
             actions={
               <Button asChild size="sm" aria-label={`Review ${item.name} / ${item.service}`}>
                 <Link to="/builds/$buildId" params={{ buildId: item.id }}>

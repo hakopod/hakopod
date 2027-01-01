@@ -29,6 +29,7 @@ import {
   rankedServices,
   type InspectTab,
 } from '../components/application-workspace'
+import { StoppedBuilds } from '../components/build-summary'
 import { ServiceInspector } from '../components/service-inspector'
 import { DraftReview } from '../components/draft-review'
 import { useApplicationDraft } from '../lib/drafts'
@@ -484,6 +485,7 @@ function ApplicationDetail() {
         </Tabs.List>
         <Tabs.Content value="overview" className="tab-content app-workspace-overview">
           <NeedsAttention app={app} onInspect={inspectService} />
+          <StoppedBuilds application={app} />
           <ApplicationSecurity applicationId={app.id} attentionOnly />
           <VolumeResizeOperations application={app} />
           {canDeploy && <ServiceMoves application={app} />}

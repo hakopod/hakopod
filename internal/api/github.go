@@ -240,7 +240,12 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	_, err = tx.Exec(r.Context(), `INSERT INTO application_sources(application_id,repository,branch,path,auto_deploy,grant_id,provider,connection_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(application_id) DO UPDATE SET connection_id=EXCLUDED.connection_id,provider=EXCLUDED.provider,repository=EXCLUDED.repository,branch=EXCLUDED.branch,path=EXCLUDED.path,auto_deploy=EXCLUDED.auto_deploy,grant_id=EXCLUDED.grant_id,revision=application_sources.revision+1,updated_at=now()`, a.ID, b.Repository, b.Branch, b.Path, b.AutoDeploy, grant, b.Provider, b.ConnectionID)
+	approver := ""
+	if access.Approve {
+		approver = who(r).ID
+	}
+	_, err = tx.Exec(r.Context(), `INSERT INTO application_sources(application_id,repository,branch,path,auto_deploy,grant_id,provider,connection_id,repository_approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(application_id) DO UPDATE SET connection_id=EXCLUDED.connection_id,provider=EXCLUDED.provider,repository=EXCLUDED.repository,branch=EXCLUDED.branch,path=EXCLUDED.path,auto_deploy=EXCLUDED.auto_deploy,grant_id=EXCLUDED.grant_id,revision=application_sources.revision+1,updated_at=now(),
+		repository_approved_by=CASE WHEN $9<>'' OR $10 THEN $9 ELSE application_sources.repository_approved_by END`, a.ID, b.Repository, b.Branch, b.Path, b.AutoDeploy, grant, b.Provider, b.ConnectionID, approver, repositoryChanged)
 	if err == nil && previous != "" {
 		_, err = tx.Exec(r.Context(), "UPDATE api_keys SET revoked_at=now() WHERE id=$1", previous)
 	}

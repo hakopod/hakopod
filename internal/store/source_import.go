@@ -61,7 +61,11 @@ func (s *Store) bindInitialSource(ctx context.Context, tx pgx.Tx, p Principal, a
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "INSERT INTO application_sources(application_id,provider,repository,branch,path,auto_deploy,grant_id,last_commit,last_deployment,connection_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''))", a.ID, source.Provider, source.Repository, source.Branch, source.Path, source.AutoDeploy, grant, source.CommitSHA, deployment, source.ConnectionID)
+	approver := ""
+	if access.Approve {
+		approver = p.ID
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO application_sources(application_id,provider,repository,branch,path,auto_deploy,grant_id,last_commit,last_deployment,connection_id,repository_approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''),$11)", a.ID, source.Provider, source.Repository, source.Branch, source.Path, source.AutoDeploy, grant, source.CommitSHA, deployment, source.ConnectionID, approver)
 	if err != nil {
 		return err
 	}

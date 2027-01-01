@@ -435,3 +435,152 @@ func TestProjectConnectionsListOnlyWhatTheProjectMayUse(t *testing.T) {
 	f.call(f.developer, "GET", "/git/project-connections?project=other&environment=development", nil, 403)
 	f.call(f.developer, "POST", "/builds", f.build("shop", "acme/shop", map[string]any{"connection_id": named, "provider": "github"}), 201)
 }
+
+// Using an allowed repository does not approve it. Once an administrator takes it
+// back, only what is connected already goes on.
+func TestRemovedRepositoryEndsNewUses(t *testing.T) {
+	f := newGitAccessFixture(t)
+	ctx := context.Background()
+	allowed := f.call(f.admin, "POST", "/settings/git-access/repositories", map[string]any{"connection_id": "github-default", "repository": "acme/tools", "project": "demo"}, 201)["id"].(string)
+	source := map[string]any{"repository": "acme/tools", "branch": "main", "path": "hakopod.toml", "auto_deploy": false, "expected_source_revision": 0}
+	f.call(f.developer, "PUT", "/applications/"+f.app+"/source", source, 200)
+	imported := map[string]any{"project": "demo", "environment": "development", "provider": "github", "repository": "acme/tools", "branch": "main", "path": "hakopod.toml"}
+	plan := f.call(f.developer, "POST", "/sources/plan", imported, 200)
+	f.call(f.developer, "POST", "/sources/deploy", map[string]any{"review_token": plan["review_token"]}, 202)
+	var importedApp string
+	if err := f.s.Store.Pool.QueryRow(ctx, "SELECT id FROM applications WHERE name='imported'").Scan(&importedApp); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.developer, "POST", "/builds", f.build("saved", "acme/tools", nil), 201)
+	installed := f.call(f.developer, "POST", "/builds", f.build("running", "acme/tools", nil), 201)["id"].(string)
+
+	f.call(f.admin, "DELETE", "/settings/git-access/repositories/"+allowed, nil, 200)
+	for name, token := range map[string]string{"developer": f.developer, "project administrator": f.project, "CLI": f.cli} {
+		t.Log(name)
+		f.call(token, "POST", "/builds", f.build("another", "acme/tools", nil), 403)
+		f.call(token, "POST", "/builds/detect", f.build("another", "acme/tools", nil), 403)
+		f.call(token, "POST", "/sources/plan", imported, 403)
+		if items := f.call(token, "GET", "/git/project-connections?project=demo&environment=development", nil, 200)["items"].([]any); len(items) != 0 {
+			t.Error("the repository is still offered", items)
+		}
+	}
+	// The application that is connected keeps its source, also in the background,
+	// and its branch can change. No other application gains anything by that.
+	f.call(f.developer, "POST", "/applications/"+importedApp+"/source/plan", map[string]any{}, 200)
+	source["branch"], source["expected_source_revision"] = "next", 1
+	f.call(f.developer, "PUT", "/applications/"+f.app+"/source", source, 200)
+	for application, want := range map[string]bool{"shop": true, "imported": true, "saved": false, "": false} {
+		use := store.GitUse{Provider: "github", Repository: "acme/tools", Project: "demo", Environment: "development", Application: application}
+		if access, err := f.s.Store.GitAccess(ctx, f.s.Store.Pool, nil, use); err != nil || access.Read != want {
+			t.Errorf("application %q reads the repository: %v %v", application, access, err)
+		}
+	}
+
+	// An administrator who installs a build or saves a source approves it.
+	f.call(f.admin, "POST", "/builds/"+installed+"/install", map[string]any{"expected_config_revision": 1}, 200)
+	f.call(f.developer, "POST", "/builds", f.build("another", "acme/tools", nil), 201)
+	source["expected_source_revision"] = 2
+	f.call(f.admin, "PUT", "/applications/"+f.app+"/source", source, 200)
+	// A later change of someone else keeps that approval.
+	source["expected_source_revision"], source["branch"] = 3, "main"
+	f.call(f.developer, "PUT", "/applications/"+f.app+"/source", source, 200)
+	var approver string
+	if err := f.s.Store.Pool.QueryRow(ctx, "SELECT i.name FROM application_sources s JOIN identities i ON i.id=s.repository_approved_by WHERE s.application_id=$1", f.app).Scan(&approver); err != nil || approver != "Owner" {
+		t.Error("approver of the source", approver, err)
+	}
+}
+
+// A push that does not build leaves a trace that the project can see.
+func TestIgnoredPushIsVisible(t *testing.T) {
+	f := newGitAccessFixture(t)
+	ctx := context.Background()
+	f.call(f.admin, "POST", "/settings/git-access/repositories", map[string]any{"connection_id": "github-default", "repository": "acme/shop", "project": "demo"}, 201)
+	id := f.call(f.admin, "POST", "/builds", f.build("shop", "acme/shop", map[string]any{"auto_build": true, "auto_deploy": true}), 201)["id"].(string)
+	revision := map[string]any{"expected_config_revision": 1}
+	f.call(f.admin, "POST", "/builds/"+id+"/install", revision, 200)
+	run := int64(700)
+	push := func(commit, repository string) {
+		t.Helper()
+		run++
+		body := store.JSON(map[string]any{"action": "completed", "repository": map[string]any{"full_name": repository}, "workflow_run": map[string]any{"id": run, "name": "Hakopod build " + id, "event": "push", "head_sha": commit, "head_branch": "main", "conclusion": "success"}})
+		if err := f.s.enqueueBuildWebhook(ctx, "workflow_run", body, store.NewID()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(query string) (n int) {
+		t.Helper()
+		if err := f.s.Store.Pool.QueryRow(ctx, query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	push(gitHead, "acme/shop")
+	if build := f.call(f.developer, "GET", "/builds/"+id, nil, 200); build["ignored_push_at"] != nil || count("SELECT count(*) FROM build_runs") != 1 {
+		t.Fatal("an installed build ignored a push", build)
+	}
+
+	// What the upgrade does to a build that nobody with the permission installed.
+	if _, err := f.s.Store.Pool.Exec(ctx, "UPDATE build_configs SET installed_revision=0,installed_commit='',repository_approved_by='',approval_ended_at=now() WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	push(gitHead, "acme/shop")
+	push(gitForked, "someone/else")
+	push(gitOlder, "acme/shop")
+	list := f.call(f.developer, "GET", "/builds?project=demo&environment=development", nil, 200)["items"].([]any)
+	for _, build := range []map[string]any{f.call(f.developer, "GET", "/builds/"+id, nil, 200), list[0].(map[string]any)} {
+		if build["approval_ended_at"] == nil || build["ignored_push_at"] == nil || build["ignored_push_commit"] != gitOlder {
+			t.Error("the project cannot see why its push did not build", build)
+		}
+	}
+	if count("SELECT count(*) FROM build_runs") != 1 || count("SELECT count(*) FROM audit_events WHERE action='build.push.ignored'") != 1 {
+		t.Error("an ignored push must be recorded, once in the audit log")
+	}
+	review := f.call(f.admin, "GET", "/settings/git-access", nil, 200)["builds_to_review"].([]any)
+	if len(review) != 1 || review[0].(map[string]any)["id"] != id || review[0].(map[string]any)["stopped"] != true {
+		t.Error("the stopped build is not listed for review", review)
+	}
+	// A changed configuration is still stopped. Nobody can set these fields.
+	changed := f.call(f.developer, "PUT", "/builds/"+id, f.build("shop", "acme/shop", map[string]any{"auto_build": true, "auto_deploy": true, "expected_config_revision": 1}), 200)
+	if changed["approval_ended_at"] == nil || changed["ignored_push_commit"] != gitOlder {
+		t.Error("an edit hid that the build is stopped", changed)
+	}
+	f.call(f.developer, "PUT", "/builds/"+id, f.build("shop", "acme/shop", map[string]any{"approval_ended_at": nil, "expected_config_revision": 2}), 400)
+	revision["expected_config_revision"] = 2
+	installed := f.call(f.admin, "POST", "/builds/"+id+"/install", revision, 200)["config"].(map[string]any)
+	if stored := f.call(f.developer, "GET", "/builds/"+id, nil, 200); installed["approval_ended_at"] != nil || stored["approval_ended_at"] != nil || stored["ignored_push_at"] != nil {
+		t.Error("the installation did not clear the notice", installed, stored)
+	}
+	if review = f.call(f.admin, "GET", "/settings/git-access", nil, 200)["builds_to_review"].([]any); len(review) != 0 {
+		t.Error("an installed build stayed in the list", review)
+	}
+	push(gitHead, "acme/shop")
+	if count("SELECT count(*) FROM build_runs") != 2 {
+		t.Error("the build did not start again")
+	}
+}
+
+func TestGitLabIgnoredPushIsVisible(t *testing.T) {
+	f := newGitAccessFixture(t)
+	ctx := context.Background()
+	f.s.gitlabTestCredentials = f.s.githubTestCredentials
+	id := f.call(f.admin, "POST", "/builds", f.build("shop", "acme/shop", map[string]any{"provider": "gitlab", "auto_build": true}), 201)["id"].(string)
+	body := store.JSON(map[string]any{"object_kind": "pipeline", "project": map[string]any{"path_with_namespace": "Acme/Shop"}, "object_attributes": map[string]any{"id": 9, "sha": gitHead, "ref": "main", "source": "push", "status": "success"}})
+	for range 2 {
+		if err := f.s.enqueueGitLabBuildWebhook(ctx, body, store.NewID()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if build := f.call(f.developer, "GET", "/builds/"+id, nil, 200); build["ignored_push_commit"] != gitHead {
+		t.Error("the ignored pipeline is not shown", build)
+	}
+	if _, err := f.s.Store.Pool.Exec(ctx, "UPDATE build_configs SET installed_revision=revision WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.enqueueGitLabBuildWebhook(ctx, body, store.NewID()); err != nil {
+		t.Fatal(err)
+	}
+	var runs, audited int
+	if err := f.s.Store.Pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM build_runs),(SELECT count(*) FROM audit_events WHERE action='build.push.ignored')").Scan(&runs, &audited); err != nil || runs != 1 || audited != 1 {
+		t.Error("runs, audit entries:", runs, audited, err)
+	}
+}

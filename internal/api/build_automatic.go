@@ -53,8 +53,11 @@ func (s *Server) enqueueBuildWebhook(ctx context.Context, event string, body []b
 	if err != nil {
 		return err
 	}
-	if c.ConnectionID != connectionID || c.Provider != "github" || !c.AutoBuild || c.InstalledRevision != c.Revision || !strings.EqualFold(payload.Repository.FullName, c.Repository) || payload.Run.HeadBranch != c.Branch {
+	if c.ConnectionID != connectionID || c.Provider != "github" || !c.AutoBuild || !strings.EqualFold(payload.Repository.FullName, c.Repository) || payload.Run.HeadBranch != c.Branch {
 		return nil
+	}
+	if c.InstalledRevision != c.Revision {
+		return s.recordIgnoredPush(ctx, c, payload.Run.HeadSHA)
 	}
 	runID := fmt.Sprintf("%032x", payload.Run.ID)
 	if connectionID != defaultGitConnection("github") {
@@ -63,6 +66,20 @@ func (s *Server) enqueueBuildWebhook(ctx context.Context, event string, body []b
 		delivery = connectionID + ":" + delivery
 	}
 	return s.enqueueAutomaticBuild(ctx, c, runID, payload.Run.HeadSHA, payload.Run.ID, "github-workflow-"+delivery, body)
+}
+
+// recordIgnoredPush keeps the last push that did not build because the saved
+// configuration is not installed. The build page and list show it. The audit log
+// gets the first one after each installation.
+func (s *Server) recordIgnoredPush(ctx context.Context, c buildConfig, commit string) error {
+	_, err := s.Store.Pool.Exec(ctx, `WITH before AS (
+			SELECT id,ignored_push_at FROM build_configs WHERE id=$1 AND installed_revision<>revision FOR UPDATE
+		), changed AS (
+			UPDATE build_configs b SET ignored_push_at=now(),ignored_push_commit=$2 FROM before WHERE b.id=before.id
+		)
+		INSERT INTO audit_events(identity_id,action,resource,metadata) SELECT 'system','build.push.ignored',id,$3 FROM before WHERE ignored_push_at IS NULL`,
+		c.ID, commit, store.JSON(map[string]string{"repository": c.Repository, "branch": c.Branch, "commit": commit}))
+	return err
 }
 func (s *Server) enqueueAutomaticBuild(ctx context.Context, c buildConfig, runID, commit string, remoteID int64, delivery string, body []byte) error {
 	hash := sha256.Sum256(body)
