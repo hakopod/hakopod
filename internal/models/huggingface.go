@@ -19,6 +19,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 // HuggingFacePrefix starts the catalog id of a model from Hugging Face. A
@@ -287,17 +289,11 @@ func hubFollows(u *url.URL) bool {
 // resolved, so DNS cannot send a request into a private network.
 func hubDialer() *net.Dialer {
 	return &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
-		if to, err := netip.ParseAddrPort(address); err != nil || !hubPublic(to.Addr()) {
+		if to, err := netip.ParseAddrPort(address); err != nil || !outbound.Public(to.Addr()) {
 			return errors.New("the name leads to an address that is not public")
 		}
 		return nil
 	}}
-}
-
-// hubPublic is the only address rule of this client.
-func hubPublic(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate()
 }
 
 // NewHubAt reads from another address, for tests. Downloads may continue only at

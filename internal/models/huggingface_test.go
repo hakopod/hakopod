@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hakopod/hakopod/internal/models/hubtest"
+	"github.com/hakopod/hakopod/internal/outbound/outboundtest"
 )
 
 const hubSecret = "hf_TestTokenThatMustNotLeak123"
@@ -331,12 +332,16 @@ func TestHubTokenGoesOnlyToHuggingFace(t *testing.T) {
 }
 
 func TestHubConnectsOnlyToPublicAddresses(t *testing.T) {
-	for address, public := range map[string]bool{
-		"127.0.0.1": false, "::1": false, "10.0.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
-		"::ffff:10.0.0.1": false, "fd00::1": false, "0.0.0.0": false, "8.8.8.8": true, "2606:4700::1111": true,
-	} {
-		err := hubDialer().Control("tcp", netip.AddrPortFrom(netip.MustParseAddr(address), 443).String(), nil)
-		if (err == nil) != public {
+	check := func(address string) error {
+		return hubDialer().Control("tcp", netip.AddrPortFrom(netip.MustParseAddr(address), 443).String(), nil)
+	}
+	for _, address := range slices.Concat(outboundtest.Never, outboundtest.Denied) {
+		if check(address) == nil {
+			t.Errorf("%s is accepted", address)
+		}
+	}
+	for _, address := range outboundtest.Public {
+		if err := check(address); err != nil {
 			t.Errorf("%s: %v", address, err)
 		}
 	}
