@@ -801,7 +801,9 @@ func (s *Server) gitHubAppWebhook(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.refuseWebhook(w, r, 413, "body_limit", "Webhook body exceeds 512 KiB")
+		if !slowBody(w, err) {
+			s.refuseWebhook(w, r, 413, "body_limit", "Webhook body exceeds 512 KiB")
+		}
 		return
 	}
 	var payload struct {
@@ -843,7 +845,10 @@ func decodeGitInput(w http.ResponseWriter, r *http.Request, out any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(out) != nil || decoder.Decode(&struct{}{}) != io.EOF {
+	if err := decodeOne(decoder, out); err != nil {
+		if slowBody(w, err) {
+			return false
+		}
 		problem(w, 400, "invalid_git_input", "Provide a valid Git connection request within the supported size limit")
 		return false
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	intstr "k8s.io/apimachinery/pkg/util/intstr"
 	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 const SupabaseUpstreamCommit = "d6c81b66c9999cb121dd8876f541313d484f157f"
@@ -724,16 +727,8 @@ func validateRuntimeIdentities(values map[string]RuntimeIdentity) error {
 	return nil
 }
 func publicEgressIP(ip net.IP) bool {
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
-		return false
-	}
-	for _, value := range []string{"100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"} {
-		_, denied, _ := net.ParseCIDR(value)
-		if denied.Contains(ip) {
-			return false
-		}
-	}
-	return true
+	address, ok := netip.AddrFromSlice(ip)
+	return ok && outbound.Public(address)
 }
 func validateSecretRotation(in SupabaseRenderInput) error {
 	if !in.DatabaseClaim.Observed {

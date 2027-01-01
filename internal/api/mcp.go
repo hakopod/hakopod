@@ -186,12 +186,14 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, routes http.Handler
 		r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&request); err != nil {
-			status := 400
+			status, message := 400, "Invalid JSON-RPC message"
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
 				status = 413
+			} else if errors.Is(err, errBodyTimeout) {
+				status, message = 408, "The request body did not arrive in time"
 			}
-			mcpRPCError(w, status, nil, -32700, "Invalid JSON-RPC message")
+			mcpRPCError(w, status, nil, -32700, message)
 			return
 		}
 		if decoder.Decode(new(any)) != io.EOF || request.JSONRPC != "2.0" || request.Method == "" || !mcpID(request.ID) {

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/hakopod/hakopod/internal/actions"
 	"github.com/hakopod/hakopod/internal/advisory"
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/spec"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -491,7 +491,7 @@ func registryTransport() *http.Transport {
 			return nil, fmt.Errorf("registry DNS resolution failed")
 		}
 		for _, ip := range ips {
-			if !publicAddress(ip) {
+			if !outbound.Public(ip) {
 				return nil, fmt.Errorf("registry endpoint must use public IP addresses")
 			}
 		}
@@ -509,19 +509,6 @@ func registryTransport() *http.Transport {
 		return nil, last
 	}
 	return transport
-}
-
-func publicAddress(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-		return false
-	}
-	for _, cidr := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "2001:db8::/32"} {
-		if netip.MustParsePrefix(cidr).Contains(ip) {
-			return false
-		}
-	}
-	return true
 }
 
 // Anonymous pulls avoid sending credentials for public images. On access denial,

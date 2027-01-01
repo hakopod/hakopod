@@ -36,7 +36,7 @@ test('the released entrypoint passes on the end of a long forwarded header', asy
   await writeFile(join(dir, 'package.json'), '{"type":"module"}')
   await writeFile(
     join(dir, 'dist/server/server.js'),
-    `export default { fetch: () => new Response('ok') }`,
+    `export default { secure: (response) => response, fetch: () => new Response('ok') }`,
   )
   const dashboard = spawn(process.execPath, [join(dir, 'serve.mjs')], {
     env: {

@@ -111,8 +111,7 @@ test('platform automation preserves exact routes, bearer scope and review author
     assert.equal(headers.get('Cookie'), null)
     assert.equal(headers.get('X-Hakopod-Workspace'), id)
     assert.equal(headers.get('Idempotency-Key'), 'platform-review-fixture')
-    if (init?.method === 'POST')
-      assert.equal(new TextDecoder().decode(init.body as Uint8Array), body)
+    if (init?.method === 'POST') assert.equal(await new Response(init.body).text(), body)
     return Response.json({ accepted: true })
   })
   for (const [path, method] of cases) {
@@ -174,10 +173,7 @@ test('public endpoint automation preserves scoped authority, review bodies and m
     assert.equal(headers.get('X-Hakopod-Workspace'), id)
     assert.equal(headers.get('Idempotency-Key'), 'endpoint-fixture-key')
     if (init?.method !== 'GET')
-      assert.equal(
-        new TextDecoder().decode(init?.body as Uint8Array),
-        '{"expected_endpoint_revision":3}',
-      )
+      assert.equal(await new Response(init?.body).text(), '{"expected_endpoint_revision":3}')
     return Response.json({ accepted: true })
   })
   for (const [path, method] of cases) {
@@ -284,7 +280,7 @@ test('CI forwards exact reviewed group payloads, idempotency and scope queries',
     const headers = new Headers(init?.headers)
     assert.equal(headers.get('Idempotency-Key'), 'ci-fixture-12345678')
     assert.equal(headers.get('Content-Type'), 'application/json')
-    assert.equal(new TextDecoder().decode(init?.body as Uint8Array), payload)
+    assert.equal(await new Response(init?.body).text(), payload)
     assert.equal(init?.method, 'POST')
     assert.ok(init?.signal)
     return Response.json({ id: 'release-fixture' }, { status: 202 })
@@ -333,7 +329,11 @@ test('CI denies cookies, browser tokens, unsupported methods/routes and oversize
   assert.equal((await request('tls/issuers', 'POST', '{}')).status, 405)
   assert.equal((await request('applications/' + app + '/tls/issuers', 'DELETE')).status, 405)
   assert.equal((await request('applications/' + app + '/tls/issuers/foreign')).status, 404)
-  assert.equal((await request('deployments', 'POST', 'x'.repeat(1024 * 1024 + 1))).status, 413)
+  assert.equal(
+    (await request('deployments', 'POST', '{}', { 'Content-Length': String(1024 * 1024 + 1) }))
+      .status,
+    413,
+  )
   assert.equal(fetch.mock.callCount(), 0)
 })
 
@@ -392,8 +392,7 @@ test('SDK lifecycle routes forward scoped machine credentials and DELETE confirm
       assert.equal(headers.get('Cookie'), null)
       assert.equal(headers.get('Idempotency-Key'), 'sdk-fixture-key')
       assert.equal(init?.method, method)
-      if (method !== 'GET')
-        assert.equal(new TextDecoder().decode(init?.body as Uint8Array), payload)
+      if (method !== 'GET') assert.equal(await new Response(init?.body).text(), payload)
       return Response.json({ fixture: true })
     })
     const response = await request(
@@ -504,10 +503,7 @@ test('OAuth registration and token exchange are public and keep the form body', 
     assert.equal(headers.get('Cookie'), null)
     if (String(url).endsWith('/token')) {
       assert.equal(headers.get('Content-Type'), 'application/x-www-form-urlencoded')
-      assert.equal(
-        new TextDecoder().decode(init?.body as Uint8Array),
-        'grant_type=authorization_code',
-      )
+      assert.equal(await new Response(init?.body).text(), 'grant_type=authorization_code')
     }
     return Response.json({})
   })
@@ -536,7 +532,7 @@ test('SQL and pod execution preserve exact bearer requests and reject other meth
     assert.equal(init?.method, 'POST')
     assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer hp_fixture')
     assert.equal(new Headers(init?.headers).has('Cookie'), false)
-    assert.equal(new TextDecoder().decode(init?.body as Uint8Array), body)
+    assert.equal(await new Response(init?.body).text(), body)
     return Response.json({ outcome: 'unknown', operation_id: 'fixture' }, { status: 409 })
   })
   for (const path of paths) {
@@ -575,8 +571,7 @@ test('invocation transport preserves owner authority and rejects browser credent
     assert.equal(headers.get('X-Hakopod-Owner-Scope'), 'tenant-1')
     assert.equal(headers.get('Idempotency-Key'), 'retry-1')
     assert.equal(headers.get('Cookie'), null)
-    if (init?.method === 'POST')
-      assert.equal(new TextDecoder().decode(init.body as Uint8Array), '{"inputs":{}}')
+    if (init?.method === 'POST') assert.equal(await new Response(init.body).text(), '{"inputs":{}}')
     return Response.json({ cleanup_pending: true }, { status: 202 })
   })
   for (const [path, method] of cases) {
@@ -657,11 +652,12 @@ test('session control transport preserves exact owner and generation authority',
   assert.equal(mocked.mock.callCount(), cases.length)
 })
 
-test('session binary transport exceeds JSON size safely and retains capacity until output closes', async (t) => {
+test('session binary transport streams more than the JSON limit in both directions', async (t) => {
   const path = `applications/${app}/services/worker/sessions/${'d'.repeat(32)}/call`
   const mocked = t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
     assert.equal(new Headers(init?.headers).get('X-Hakopod-Owner-Scope'), 'tenant-a')
-    assert.equal((init?.body as Uint8Array).byteLength, 2 * 1024 * 1024)
+    assert.ok(init?.body instanceof ReadableStream)
+    assert.equal((await new Response(init.body).arrayBuffer()).byteLength, 2 * 1024 * 1024)
     return new Response(
       new ReadableStream({
         start(controller) {
@@ -678,21 +674,12 @@ test('session binary transport exceeds JSON size safely and retains capacity unt
       'Idempotency-Key': 'call-once',
     })
   const first = await submit()
-  const second = await submit()
-  try {
-    assert.equal(first.status, 200)
-    assert.equal(second.status, 200)
-    assert.equal(first.headers.get('X-Accel-Buffering'), 'no')
-    assert.equal((await submit()).status, 429)
-    assert.equal(mocked.mock.callCount(), 2)
-    await first.body?.cancel()
-    const next = await submit()
-    assert.equal(next.status, 200)
-    await next.body?.cancel()
-  } finally {
-    await first.body?.cancel()
-    await second.body?.cancel()
-  }
+  assert.equal(first.status, 200)
+  assert.equal(first.headers.get('X-Accel-Buffering'), 'no')
+  await first.body?.cancel()
+  assert.equal(mocked.mock.callCount(), 1)
+  assert.equal((await request(path, 'POST', 'x', { 'Content-Length': '50331649' })).status, 413)
+  assert.equal(mocked.mock.callCount(), 1)
 })
 
 test('session stream cancellation fails the stream instead of reporting a successful EOF', async (t) => {

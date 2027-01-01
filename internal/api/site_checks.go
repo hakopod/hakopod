@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hakopod/hakopod/internal/cluster"
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -263,13 +264,6 @@ type siteCheckOverrides struct {
 
 var sitePrivateRanges = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fc00::/7")}
 
-// Cloud platform services: Alibaba and AWS metadata, and Azure's internal
-// address, which looks public.
-var siteMetadataAddresses = map[netip.Addr]bool{netip.MustParseAddr("100.100.100.200"): true, netip.MustParseAddr("fd00:ec2::254"): true, netip.MustParseAddr("168.63.129.16"): true}
-
-// Go calls these old site-local addresses global.
-var siteLocalRange = netip.MustParsePrefix("fec0::/10")
-
 // ParseCheckPrivateCIDRs reads HAKOPOD_CHECK_PRIVATE_CIDRS.
 func ParseCheckPrivateCIDRs(raw string) ([]netip.Prefix, error) {
 	if strings.TrimSpace(raw) == "" {
@@ -298,13 +292,10 @@ func (s *Server) siteAddressAllowed(ip netip.Addr) bool {
 	if ip.IsLoopback() {
 		return s.siteCheckTest.loopback
 	}
-	if ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast() || siteLocalRange.Contains(ip) || siteMetadataAddresses[ip] {
-		return false
-	}
-	if notificationPublicIP(ip) {
+	if outbound.Public(ip) {
 		return true
 	}
-	if s.Auth.DeploymentMode == cluster.DeploymentManagedCloud {
+	if !outbound.Grantable(ip) || s.Auth.DeploymentMode == cluster.DeploymentManagedCloud {
 		return false
 	}
 	for _, prefix := range s.CheckPrivateCIDRs {

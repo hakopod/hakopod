@@ -23,6 +23,9 @@ Changing the provider's name or kind also means entering it again, because both 
 bound into the credential's encryption. Moving a provider between scopes does not:
 the stored token carries forward.
 
+Hakopod calls the provider only at publicly routable addresses. See
+[outgoing requests](threat-model.md#outgoing-requests).
+
 ## Scoping a token
 
 Give the token the smallest reach that does the job, and then set the zone filter

@@ -195,6 +195,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm test:production
       - name: Test and inspect the @hakopod/cloud package
         working-directory: packages/cli
         run: |

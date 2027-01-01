@@ -440,7 +440,9 @@ func (s *Server) githubWebhook(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.refuseWebhook(w, r, 413, "body_limit", "webhook body exceeds 512 KiB")
+		if !slowBody(w, err) {
+			s.refuseWebhook(w, r, 413, "body_limit", "webhook body exceeds 512 KiB")
+		}
 		return
 	}
 	done, ok := s.checkWebhook(w, r)

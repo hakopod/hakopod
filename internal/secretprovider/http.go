@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 const maxResponseBytes = 1 << 20
@@ -28,17 +30,11 @@ func allowedAddress(ip netip.Addr, cidrs []string) bool {
 	ip = ip.Unmap()
 	// Metadata and cluster-local loopback/link-local access is never permitted,
 	// including when an operator explicitly grants a private subnet.
-	if !ip.IsGlobalUnicast() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip == netip.MustParseAddr("100.100.100.200") {
-		return false
-	}
-	if !ip.IsPrivate() {
-		// Shared carrier space and benchmark networks are not public providers.
-		for _, raw := range []string{"100.64.0.0/10", "198.18.0.0/15", "192.0.0.0/24", "240.0.0.0/4", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32"} {
-			if netip.MustParsePrefix(raw).Contains(ip) {
-				return false
-			}
-		}
+	if outbound.Public(ip) {
 		return true
+	}
+	if !ip.IsPrivate() || !outbound.Grantable(ip) {
+		return false
 	}
 	for _, raw := range cidrs {
 		prefix, err := netip.ParsePrefix(raw)

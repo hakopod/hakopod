@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/hakopod/hakopod/internal/cluster"
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -295,7 +296,7 @@ func validateNotificationDestination(kind, destination, secret string) error {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || !strings.Contains(host, ".") {
 		return errors.New("Webhook destinations must be public internet hosts.")
 	}
-	if ip, err := netip.ParseAddr(host); err == nil && !notificationPublicIP(ip) {
+	if ip, err := netip.ParseAddr(host); err == nil && !outbound.Public(ip) {
 		return errors.New("Webhook destinations must use public internet addresses.")
 	}
 	switch kind {
@@ -316,18 +317,6 @@ func validateNotificationDestination(kind, destination, secret string) error {
 	}
 	return nil
 }
-func notificationPublicIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-		return false
-	}
-	for _, cidr := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "2001:db8::/32", "::/96", "64:ff9b::/96", "64:ff9b:1::/48", "2001::/23", "2002::/16"} {
-		if netip.MustParsePrefix(cidr).Contains(ip) {
-			return false
-		}
-	}
-	return true
-}
 func notificationClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{
 		Proxy: nil, MaxIdleConns: 2, MaxIdleConnsPerHost: 1, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 5 * time.Second,
@@ -344,7 +333,7 @@ func notificationClient() *http.Client {
 				return nil, errors.New("no address")
 			}
 			for _, ip := range ips {
-				if !notificationPublicIP(ip) {
+				if !outbound.Public(ip) {
 					return nil, errors.New("private webhook address rejected")
 				}
 			}

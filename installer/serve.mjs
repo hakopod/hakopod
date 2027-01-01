@@ -98,9 +98,14 @@ const server = serve({
   port,
   tls: cert ? { cert, key } : undefined,
   gracefulShutdown: false,
-  middleware: [privateAccess, staticMiddleware({ dir: fileURLToPath(new URL('./dist/client', import.meta.url)) })],
+  middleware: [
+    // Static files and refusals get the protection headers that pages already have.
+    async (_request, next) => application.secure(await next()),
+    privateAccess,
+    staticMiddleware({ dir: fileURLToPath(new URL('./dist/client', import.meta.url)) }),
+  ],
   node: { maxHeaderSize: 16384, requestTimeout: 30000, headersTimeout: 15000, keepAliveTimeout: 5000 },
-  error: () => new Response('The dashboard could not complete this request.', { status: 500 }),
+  error: () => application.secure(new Response('The dashboard could not complete this request.', { status: 500 })),
 })
 await server.ready()
 

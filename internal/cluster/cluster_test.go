@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/spec"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -288,11 +289,11 @@ func TestImageReferenceParsing(t *testing.T) {
 
 func TestPublicRegistryAddressGate(t *testing.T) {
 	for _, address := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "172.16.0.1", "192.168.1.1", "100.64.0.1", "::1", "fc00::1", "::ffff:127.0.0.1", "224.0.0.1", "198.18.0.1"} {
-		if publicAddress(netip.MustParseAddr(address)) {
+		if outbound.Public(netip.MustParseAddr(address)) {
 			t.Fatalf("unsafe registry address accepted: %s", address)
 		}
 	}
-	if !publicAddress(netip.MustParseAddr("1.1.1.1")) {
+	if !outbound.Public(netip.MustParseAddr("1.1.1.1")) {
 		t.Fatal("public endpoint rejected")
 	}
 }

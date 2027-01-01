@@ -15,6 +15,7 @@
     "generate:api": "openapi-typescript ../api/openapi.json -o src/lib/api.generated.ts && node scripts/generate-editor-schema.mjs",
     "test": "node --experimental-strip-types --test src/server/*.test.ts src/lib/process-command.test.ts src/lib/proxy-settings.test.ts src/lib/wireguard.test.ts src/lib/app-attention.test.ts && node scripts/test-ui.mjs",
     "smoke": "node scripts/smoke-proxy.mjs",
+    "test:production": "node scripts/test-production.mjs",
     "format": "prettier --write src scripts vite.config.ts package.json tsconfig.json components.json",
     "format:check": "prettier --check src scripts vite.config.ts package.json tsconfig.json components.json"
   },

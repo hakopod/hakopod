@@ -50,6 +50,9 @@ func (s *Server) createInvocation(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&in); err != nil {
+		if slowBody(w, err) {
+			return
+		}
 		problem(w, 400, "invalid_request", "Request must contain one valid invocation object")
 		return
 	}

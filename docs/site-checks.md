@@ -109,6 +109,8 @@ at recently shows as unknown, never as working. If the installation admits only
 listed networks, visitors from other networks cannot open the page; the settings
 page says so.
 
+Other sites cannot show a status page in a frame. Link to it instead.
+
 ## Limits
 
 - 50 checks and 10 status pages in each environment, 20 checks on a page.

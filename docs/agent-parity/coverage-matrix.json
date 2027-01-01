@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "2584e7a2177983958ecc82961ae4951e0a292b176fbf01e371f5e2f1316d942d",
+  "contract_sha256": "bd3e8cbc4acc7d6a3417289d2bbecb3e6958fc1a9b0e4e7a8e39891bdb4283b7",
   "contract_operation_count": 459,
   "literal_dashboard_call_count": 496,
   "dashboard_contract_gaps": [],
@@ -4769,7 +4769,7 @@
       "path": "/installation/status",
       "dashboard_calls": [
         "web/src/components/installation.tsx:149",
-        "web/src/components/installation.tsx:283"
+        "web/src/components/installation.tsx:297"
       ],
       "current_interface": "separate installation invocation",
       "policy": {

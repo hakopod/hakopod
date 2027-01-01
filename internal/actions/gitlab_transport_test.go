@@ -180,7 +180,8 @@ func TestGitLabDNSChecksEveryAnswerAndPinsTheDial(t *testing.T) {
 		"loopback":       {"127.0.0.1"}, "mapped loopback": {"::ffff:127.0.0.1"}, "link local": {"fe80::1"},
 		"unspecified": {"0.0.0.0"}, "multicast": {"ff02::1"}, "unapproved private": {"10.3.1.1"},
 		"platform override": {"10.2.3.4"}, "public platform": {"8.8.4.4"}, "azure metadata": {"168.63.129.16"},
-		"aws ipv6 metadata": {"fd00:ec2::254"}, "carrier metadata": {"100.100.100.200"}, "translation": {"64:ff9b::808:808"},
+		"aws ipv6 metadata": {"fd00:ec2::254"}, "carrier metadata": {"100.100.100.200"}, "translated metadata": {"64:ff9b::a9fe:a9fe"},
+		"translated private": {"64:ff9b::a02:405"}, "translated public platform": {"64:ff9b::808:404"}, "other translation": {"64:ff9b:1::808:808"},
 		"empty": {},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -195,7 +196,7 @@ func TestGitLabDNSChecksEveryAnswerAndPinsTheDial(t *testing.T) {
 			}
 		})
 	}
-	for _, literal := range []string{"8.8.8.8", "10.2.4.5", "::ffff:8.8.8.8", "fd00::123"} {
+	for _, literal := range []string{"8.8.8.8", "10.2.4.5", "::ffff:8.8.8.8", "fd00::123", "64:ff9b::808:808"} {
 		lookups, dials := 0, 0
 		client, server := net.Pipe()
 		defer client.Close()

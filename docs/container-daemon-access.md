@@ -113,7 +113,8 @@ acceptance:
 - **No credentials, path, query or fragment**, and at most 128 characters.
 - **Not loopback and not `localhost`.** A daemon on the node running the pod is
   not a granted destination.
-- **Not link-local and not the instance metadata address** (`169.254.0.0/16`).
+- **Not link-local (`169.254.0.0/16`) and not another cloud metadata address**
+  (`168.63.129.16`, `100.100.100.200`).
 - **Not inside the supported installer's pod or Service networks**
   (`10.42.0.0/16`, `10.43.0.0/16`). An endpoint inside the cluster would aim this
   capability back at the platform.

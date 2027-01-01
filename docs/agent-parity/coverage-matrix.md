@@ -187,7 +187,7 @@ This is source coverage. It is not runtime verification. Dynamic and alternate t
 | getInstallationLogs | GET /installation/logs | separate installation invocation | No literal typed call |
 | getInstallationSMTP | GET /installation/smtp | separate installation invocation | web/src/components/smtp-settings.tsx:32 |
 | getInstallationSetup | GET /installation/setup | separate installation invocation | web/src/components/installation.tsx:42 |
-| getInstallationStatus | GET /installation/status | separate installation invocation | web/src/components/installation.tsx:149<br>web/src/components/installation.tsx:283 |
+| getInstallationStatus | GET /installation/status | separate installation invocation | web/src/components/installation.tsx:149<br>web/src/components/installation.tsx:297 |
 | getJobInvocation | GET /applications/{id}/services/{service}/invocations/{invocation} | dedicated workflow | No literal typed call |
 | getJobInvocationLogs | GET /applications/{id}/services/{service}/invocations/{invocation}/logs | dedicated workflow | No literal typed call |
 | getKubernetesPatchSettings | GET /settings/kubernetes-patches | separate installation invocation | web/src/components/kubernetes-patch-settings.tsx:19<br>web/src/components/kubernetes-patch-settings.tsx:58 |

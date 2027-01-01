@@ -12,6 +12,8 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 // Prober limits provider connections across observations and deployment
@@ -29,21 +31,6 @@ func NewProber() *Prober {
 
 var DefaultProber = NewProber()
 
-// PublicAddress excludes private, reserved, translation and metadata ranges.
-// The same check guards probes and application egress snapshots.
-func PublicAddress(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-		return false
-	}
-	for _, raw := range []string{"0.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20"} {
-		if netip.MustParsePrefix(raw).Contains(ip) {
-			return false
-		}
-	}
-	return true
-}
-
 func (p *Prober) safeDial(ctx context.Context, host string, port int) (net.Conn, []string, error) {
 	addresses, err := p.lookup(ctx, "ip", host)
 	if err != nil || len(addresses) == 0 || len(addresses) > 16 {
@@ -51,7 +38,7 @@ func (p *Prober) safeDial(ctx context.Context, host string, port int) (net.Conn,
 	}
 	verified := make([]string, 0, len(addresses))
 	for _, ip := range addresses {
-		if !PublicAddress(ip) {
+		if !outbound.Public(ip) {
 			return nil, nil, ErrUnavailable
 		}
 		verified = append(verified, ip.Unmap().String())
