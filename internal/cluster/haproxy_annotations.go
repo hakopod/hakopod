@@ -27,6 +27,8 @@ type haproxyType struct {
 	// An empty value normally means unset. Here it would hide the controller's
 	// default and leave HAProxy with a configuration it refuses.
 	required bool
+	// lines marks a value of one entry per line. Every other value is one line.
+	lines bool
 }
 
 var (
@@ -73,12 +75,12 @@ var haproxyAnnotations = map[string]haproxyType{
 	"rate-limit-size":               {name: "table size", check: checkHAProxyTableSize},
 	"rate-limit-status-code":        {name: "deny status", check: haproxyOneOf("200", "400", "401", "403", "404", "405", "407", "408", "410", "413", "421", "422", "425", "429", "500", "501", "502", "503", "504")},
 	"rate-limit-whitelist":          haproxyInlineList,
-	"request-capture":               {name: "expression per line", check: checkHAProxyCapture},
+	"request-capture":               {name: "expression per line", check: checkHAProxyCapture, lines: true},
 	"request-capture-len":           {name: "number", check: haproxyNumber(1, 8192), required: true},
 	"request-redirect":              {name: "redirect target", check: checkHAProxyRedirect},
 	"request-redirect-code":         haproxyRedirectCode,
-	"request-set-header":            {name: "request header per line", check: checkHAProxyRequestHeaders},
-	"response-set-header":           {name: "response header per line", check: checkHAProxyResponseHeaders},
+	"request-set-header":            {name: "request header per line", check: checkHAProxyRequestHeaders, lines: true},
+	"response-set-header":           {name: "response header per line", check: checkHAProxyResponseHeaders, lines: true},
 	// Every slot takes memory in the shared proxy.
 	"scale-server-slots":  {name: "number", check: haproxyNumber(1, 1000)},
 	"send-proxy-protocol": {name: "PROXY protocol version", check: checkHAProxyProxyProtocol},
@@ -140,6 +142,13 @@ func haproxyAnnotation(name, value string) string {
 			return "cannot be empty"
 		}
 		return ""
+	}
+	// The controller answers a line break in an address list with 403 for
+	// everybody, and replaces other values that have one with its default.
+	if !kind.lines && kind.name != haproxyIgnored.name {
+		if i := strings.IndexFunc(value, func(c rune) bool { return c < ' ' || c > '~' }); i >= 0 {
+			return fmt.Sprintf("has a value HAProxy cannot use: %q contains a line break or a character other than printable ASCII; in YAML, write the value on one line", value)
+		}
 	}
 	if reason := kind.check(value); reason != "" {
 		return "has a value HAProxy cannot use: " + reason
@@ -325,12 +334,7 @@ func checkHAProxyHeaderNames(value string) string {
 	if len(value) > haproxyLine {
 		return "it is longer than 1 KiB"
 	}
-	names := strings.Join(strings.Fields(value), "")
-	// The controller quotes the list unless it already is.
-	if inner, ok := strings.CutPrefix(names, `"`); ok && strings.HasSuffix(inner, `"`) {
-		names = strings.TrimSuffix(inner, `"`)
-	}
-	for _, name := range strings.Split(names, ",") {
+	for _, name := range strings.Split(strings.Join(strings.Fields(value), ""), ",") {
 		if name != "*" && !haproxyHeaderName.MatchString(name) {
 			return fmt.Sprintf("%q is not a header name", name)
 		}
@@ -378,6 +382,22 @@ func checkHAProxyOrigin(value string) string {
 	return ""
 }
 
+// The controller's own list of words that reach outside the request. It looks
+// for them in the whole value, also in plain text.
+var haproxyRestricted = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])(?:(?:env|map(?:_[a-z]+)*|set-var|unset-var)\(|dump_all_vars)`)
+
+// haproxyDropped names what makes the controller drop the whole annotation, and
+// with it every other line, without an error that reaches the user.
+func haproxyDropped(text string) string {
+	if strings.Contains(text, "#") {
+		return fmt.Sprintf("%q contains #, which is not allowed", text)
+	}
+	if word := haproxyRestricted.FindString(text); word != "" {
+		return fmt.Sprintf("%q contains %q, which is not allowed, not even in plain text", text, word)
+	}
+	return ""
+}
+
 func checkHAProxyLines(value string, check func(line string) string) string {
 	for _, line := range strings.Split(value, "\n") {
 		if line == "" {
@@ -390,6 +410,9 @@ func checkHAProxyLines(value string, check func(line string) string) string {
 			return fmt.Sprintf("the line %q contains a control character", line)
 		}
 		if reason := check(line); reason != "" {
+			return reason
+		}
+		if reason := haproxyDropped(line); reason != "" {
 			return reason
 		}
 	}
@@ -456,7 +479,7 @@ func checkHAProxyRedirect(value string) string {
 	if !haproxyRedirectText.MatchString(plain) {
 		return fmt.Sprintf("%q contains a character that is not allowed in a redirect", plain)
 	}
-	return ""
+	return haproxyDropped(value)
 }
 
 var haproxyInterpolation = regexp.MustCompile(`%\[[^\]]*\]`)
