@@ -148,11 +148,14 @@ export function ModelQuants({
   search,
   canDeploy,
   suggested,
+  named,
 }: {
   entry: ModelCatalogEntry
   search: { project: string; environment: string; revision?: string; commit?: string }
   canDeploy: boolean
   suggested?: string
+  /** The version that the user's link names. */
+  named?: string
 }) {
   return (
     <ul className="model-quants" aria-label={`Versions of ${entry.name}`}>
@@ -165,8 +168,10 @@ export function ModelQuants({
                 <code className="[overflow-wrap:anywhere]">{quant.name}</code>
                 <span>{formatBytes(quant.download_bytes)} download</span>
                 <FitBadge verdict={verdict} label={catalogFitLabel(quant)} />
-                {quant.name === suggested && (
-                  <span className="text-xs text-muted-foreground">Suggested</span>
+                {(quant.name === suggested || quant.name === named) && (
+                  <span className="text-xs text-muted-foreground">
+                    {quant.name === suggested ? 'Suggested' : 'From your link'}
+                  </span>
                 )}
               </span>
               {verdict !== 'fits' && reason && (

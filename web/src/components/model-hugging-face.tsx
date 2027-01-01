@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type Ref, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { APIError, message, timestamp } from '../lib/api'
 import { client, unwrap } from '../lib/client'
@@ -47,6 +47,10 @@ export function HuggingFacePage({
     revision: search.revision || '',
   })
   const field = useRef<HTMLInputElement>(null)
+  const result = useRef<HTMLHeadingElement>(null)
+  // What happened to the token, while the model is looked up again with it.
+  const [notice, setNotice] = useState('')
+  const focusResult = useRef(false)
   const allowed = (projects.data?.items || []).filter(
     (item) => item.name !== gatewayProject && canManageModels(identity, item.name),
   )
@@ -55,6 +59,12 @@ export function HuggingFacePage({
       .find((item) => item.name === value.project)
       ?.environments.some((item) => item.name === value.environment) || false
   const lookup = useHuggingFaceModel(search, Boolean(search.model && scoped(search)))
+  useEffect(() => {
+    if (!focusResult.current || lookup.isFetching) return
+    focusResult.current = false
+    // An error takes the focus itself.
+    if (!lookup.error) result.current?.focus()
+  }, [lookup.isFetching, lookup.error])
   const title = 'Deploy from Hugging Face'
   if (projects.isPending)
     return (
@@ -83,6 +93,7 @@ export function HuggingFacePage({
       </ModelPageState>
     )
   const find = (next: typeof draft) => {
+    setNotice('')
     const model = next.model.trim()
     const revision = next.revision.trim() || undefined
     if (
@@ -97,6 +108,30 @@ export function HuggingFacePage({
   const code = lookup.error instanceof APIError ? lookup.error.code : ''
   // The answer below belongs to the last lookup, not to what is typed now.
   const current = search.model && scoped(search)
+  const found = current && lookup.data && !lookup.error ? lookup.data : undefined
+  const needed =
+    Boolean(current && lookup.error && hubTokenHelps(code || '')) ||
+    (search.token === true && !notice)
+  const token = scoped(draft) && (
+    <HuggingFaceToken
+      key={`${draft.project}/${draft.environment}`}
+      project={draft.project}
+      environment={draft.environment}
+      needed={needed}
+      onChanged={(done) => {
+        if (
+          !current ||
+          draft.project !== search.project ||
+          draft.environment !== search.environment
+        )
+          return false
+        setNotice(done)
+        focusResult.current = true
+        void lookup.refetch()
+        return true
+      }}
+    />
+  )
   return (
     <FormPage
       title={title}
@@ -180,19 +215,7 @@ export function HuggingFacePage({
             ) : null}
           </FormError>
         )}
-        {scoped(draft) && (
-          <HuggingFaceToken
-            key={`${draft.project}/${draft.environment}`}
-            project={draft.project}
-            environment={draft.environment}
-            needed={
-              Boolean(current && lookup.error && hubTokenHelps(code || '')) || search.token === true
-            }
-            onSaved={() => {
-              if (current && draft.project === search.project) void lookup.refetch()
-            }}
-          />
-        )}
+        {needed && token}
         <div role="status" className="contents">
           {current && lookup.isFetching && !lookup.data && (
             <>
@@ -200,17 +223,19 @@ export function HuggingFacePage({
               <Loading rows={3} />
             </>
           )}
-          {current && lookup.data && (
+          {found && (
             <span className="sr-only">
-              {lookup.data.entry
-                ? `${lookup.data.entry.quants.length} versions of ${lookup.data.repository} found`
-                : `${lookup.data.repository} cannot run here`}
+              {found.entry
+                ? `${found.entry.quants.length} versions of ${found.repository} found`
+                : `${found.repository} cannot run here`}
             </span>
           )}
         </div>
-        {current && lookup.data && !lookup.error && (
+        {current && notice && !lookup.isFetching && <ReviewNotice title={notice} />}
+        {found && (
           <HubResult
-            model={lookup.data}
+            model={found}
+            headingRef={result}
             scope={{ project: search.project, environment: search.environment }}
             onLookup={(repository) => {
               const next = { ...draft, ...search, model: repository, revision: '' }
@@ -226,6 +251,7 @@ export function HuggingFacePage({
             }}
           />
         )}
+        {!needed && token}
       </div>
     </FormPage>
   )
@@ -234,41 +260,52 @@ export function HuggingFacePage({
 export function HubResult({
   model,
   scope,
+  headingRef,
   onLookup,
 }: {
   model: HuggingFaceModel
   scope: { project: string; environment: string }
+  headingRef?: Ref<HTMLHeadingElement>
   onLookup: (repository: string) => void
 }) {
-  const { entry, problem } = model
+  const { entry, problem, suggested_quant: suggested } = model
+  const named = model.selected_quant === suggested ? undefined : model.selected_quant
+  const details = (
+    <ReviewFacts
+      label="Details of this model"
+      facts={[
+        ['Publisher', model.publisher],
+        ['License', model.license || 'Not stated'],
+        ['Access', hubAccess(model)],
+        entry && [
+          'Type',
+          `${entry.kind === 'chat' ? 'Chat' : 'Embedding'} · ${entry.parameters} parameters · ${formatTokens(entry.context_length)} at most`,
+        ],
+        [
+          'Commit',
+          <span key="commit" className="inline-flex items-center gap-1">
+            <code title={model.commit}>{model.commit.slice(0, 12)}</code>
+            <CopyValue value={model.commit} what="commit" />
+          </span>,
+        ],
+        [
+          'Page',
+          <HubLink key="page" href={hubPage(model.repository)}>
+            huggingface.co
+          </HubLink>,
+        ],
+      ]}
+    />
+  )
   return (
     <>
-      <FormSection title={model.repository}>
-        <ReviewFacts
-          label="About this model"
-          facts={[
-            ['Publisher', model.publisher],
-            ['License', model.license || 'Not stated'],
-            ['Access', hubAccess(model)],
-            entry && [
-              'Type',
-              `${entry.kind === 'chat' ? 'Chat' : 'Embedding'} · ${entry.parameters} parameters · ${formatTokens(entry.context_length)} at most`,
-            ],
-            [
-              'Commit',
-              <span key="commit" className="inline-flex items-center gap-1">
-                <code title={model.commit}>{model.commit.slice(0, 12)}</code>
-                <CopyValue value={model.commit} what="commit" />
-              </span>,
-            ],
-            [
-              'Page',
-              <HubLink key="page" href={hubPage(model.repository)}>
-                huggingface.co
-              </HubLink>,
-            ],
-          ]}
-        />
+      <FormSection title={model.repository} headingRef={headingRef}>
+        {entry && (
+          <p className="m-0 [overflow-wrap:anywhere]">
+            Published by {model.publisher} · {model.license || 'No license stated'} ·{' '}
+            {hubAccess(model)}
+          </p>
+        )}
         {problem && <ReviewNotice tone="warn" title={problem.message} />}
         {entry && !model.chat_template && entry.kind === 'chat' && (
           <ReviewNotice tone="warn" title="This may be a base model">
@@ -280,27 +317,43 @@ export function HubResult({
             Hakopod could not read the servers in this installation. The review checks again.
           </ReviewNotice>
         )}
-      </FormSection>
-      {entry && (
-        <FormSection title="Versions">
-          <p className="field-help m-0">
-            Smaller versions need less memory and lose some answer quality.
-          </p>
-          <ModelQuants
-            entry={entry}
-            suggested={model.selected_quant}
-            search={{ ...scope, revision: model.revision, commit: model.commit }}
-            canDeploy
-          />
-          {model.unlisted_files > 0 && (
+        {entry && model.inventory_available && !suggested && (
+          <ReviewNotice tone="warn" title="No version is known to fit on a server here">
+            Free memory or disk space, or add a larger server. The review of a version shows what it
+            needs.
+          </ReviewNotice>
+        )}
+        {entry ? (
+          <>
             <p className="field-help m-0">
-              {model.unlisted_files === 1
-                ? '1 other GGUF file is not listed, because it is not a complete model that can run here.'
-                : `${model.unlisted_files} other GGUF files are not listed, because they are not complete models that can run here.`}
+              Choose a version. Smaller ones need less memory and lose some answer quality.
             </p>
-          )}
-        </FormSection>
-      )}
+            <ModelQuants
+              entry={{
+                ...entry,
+                // The likely choice first, then by size.
+                quants: [...entry.quants].sort(
+                  (a, b) => Number(b.name === suggested) - Number(a.name === suggested),
+                ),
+              }}
+              suggested={suggested}
+              named={named}
+              search={{ ...scope, revision: model.revision, commit: model.commit }}
+              canDeploy
+            />
+            {model.unlisted_files > 0 && (
+              <p className="field-help m-0">
+                {model.unlisted_files === 1
+                  ? '1 other GGUF file is not listed, because it is not a complete model that can run here.'
+                  : `${model.unlisted_files} other GGUF files are not listed, because they are not complete models that can run here.`}
+              </p>
+            )}
+          </>
+        ) : (
+          details
+        )}
+      </FormSection>
+      {entry && <FormSection title="Details">{details}</FormSection>}
       {!entry && model.conversions.length > 0 && (
         <FormSection title="GGUF conversions">
           <p className="field-help m-0">
@@ -340,17 +393,24 @@ export function HubResult({
   )
 }
 
+export function tokenSaved({ confirmed }: { confirmed?: boolean }) {
+  return confirmed
+    ? 'Hugging Face accepted the token. It is saved.'
+    : 'The token is saved, but Hugging Face could not confirm that it is valid. Look up a private or gated model to test it.'
+}
+
 /** The value leaves this form only to be saved. Nothing can read it back. */
 export function HuggingFaceToken({
   project,
   environment,
   needed,
-  onSaved,
+  onChanged,
 }: {
   project: string
   environment: string
   needed: boolean
-  onSaved: () => void
+  /** Returns true when the page shows the message and takes the focus. */
+  onChanged: (done: string) => boolean
 }) {
   const state = useHuggingFaceToken(project, environment)
   const cache = useQueryClient()
@@ -361,20 +421,32 @@ export function HuggingFaceToken({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
+  const outcome = useRef<HTMLParagraphElement>(null)
+  const remove = useRef<HTMLButtonElement>(null)
+  const keep = useRef<HTMLButtonElement>(null)
+  // The pressed button goes away in each of these steps.
+  const next = useRef<RefObject<HTMLElement | null>>(null)
+  useEffect(() => {
+    if (!next.current?.current) return
+    next.current.current.focus()
+    next.current = null
+  })
   const saved = state.data?.saved === true
   const query = { project, environment }
-  async function run(work: () => Promise<unknown>, result: string) {
+  async function run(work: () => Promise<string>) {
     if (busy) return
     setBusy(true)
     setError('')
     setDone('')
     try {
-      await work()
+      const result = await work()
       setValue('')
       setRemoving(false)
-      setDone(result)
       await cache.invalidateQueries({ queryKey: ['hugging-face-token', project, environment] })
-      onSaved()
+      if (!onChanged(result)) {
+        setDone(result)
+        next.current = outcome
+      }
     } catch (cause) {
       setError(message(cause))
     } finally {
@@ -400,15 +472,15 @@ export function HuggingFaceToken({
         className="grid min-w-0 gap-3 pt-3"
         onSubmit={(event) => {
           event.preventDefault()
-          void run(
-            () =>
-              unwrap(
+          void run(async () =>
+            tokenSaved(
+              await unwrap(
                 client.PUT('/models/hugging-face/token', {
                   params: { query },
                   body: { token: value.trim() },
                 }),
               ),
-            'Hugging Face accepted the token. It is saved.',
+            ),
           )
         }}
       >
@@ -448,9 +520,9 @@ export function HuggingFaceToken({
           </span>
         </label>
         {error && <FormError className="text-destructive">{error}</FormError>}
-        <span role="status" className="empty:hidden">
+        <p ref={outcome} role="status" tabIndex={-1} className="m-0 empty:hidden">
           {done}
-        </span>
+        </p>
         {removing ? (
           <ReviewNotice tone="warn" title="Remove the saved token?">
             <p>
@@ -458,7 +530,15 @@ export function HuggingFaceToken({
               downloaded yet needs a token again.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy} onClick={() => setRemoving(false)}>
+              <Button
+                ref={keep}
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  next.current = remove
+                  setRemoving(false)
+                }}
+              >
                 Keep token
               </Button>
               <Button
@@ -466,11 +546,10 @@ export function HuggingFaceToken({
                 variant="danger"
                 disabled={busy}
                 onClick={() =>
-                  void run(
-                    () =>
-                      unwrap(client.DELETE('/models/hugging-face/token', { params: { query } })),
-                    'The token is removed.',
-                  )
+                  void run(async () => {
+                    await unwrap(client.DELETE('/models/hugging-face/token', { params: { query } }))
+                    return 'The token is removed.'
+                  })
                 }
               >
                 Remove token
@@ -480,7 +559,15 @@ export function HuggingFaceToken({
         ) : (
           <div className="flex flex-wrap justify-end gap-2">
             {saved && (
-              <Button disabled={busy} onClick={() => setRemoving(true)}>
+              <Button
+                ref={remove}
+                disabled={busy}
+                onClick={() => {
+                  next.current = keep
+                  setDone('')
+                  setRemoving(true)
+                }}
+              >
                 Remove
               </Button>
             )}
