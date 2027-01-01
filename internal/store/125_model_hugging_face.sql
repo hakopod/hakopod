@@ -7,4 +7,4 @@ CREATE TABLE model_hugging_face_tokens (
  PRIMARY KEY(project,environment),
  FOREIGN KEY(project,environment) REFERENCES environments(project,name) ON DELETE CASCADE
 );
-INSERT INTO schema_migrations(version) VALUES(124);
+INSERT INTO schema_migrations(version) VALUES(125);

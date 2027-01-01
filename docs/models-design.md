@@ -327,7 +327,7 @@ Migration `116_models.sql`:
 - **`model_keys`**: kind (`application` or `access`), application ID, name, sealed
   key and its hash, allowed models, request limit.
 
-Migration `124_model_hugging_face.sql` adds `model_hugging_face_tokens`: one sealed token
+Migration `125_model_hugging_face.sql` adds `model_hugging_face_tokens`: one sealed token
 per project and environment.
 
 Keys are sealed like managed-database credentials. Hakopod's database is the
