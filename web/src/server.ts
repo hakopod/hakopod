@@ -15,6 +15,8 @@ const handle = createStartHandler(
       const nonce = context.router.options.ssr?.nonce
       if (!nonce) throw new Error('The page has no nonce for its scripts.')
       context.responseHeaders.set('Content-Security-Policy', pagePolicy(nonce))
+      // A stored page would repeat its nonce.
+      context.responseHeaders.set('Cache-Control', 'no-store')
     }
     return defaultStreamHandler(context)
   }),

@@ -252,6 +252,8 @@ def validate_manifest(manifest, installed, target):
         raise ValueError('Invalid upgrade source versions')
     for source in sources:
         version_key(source)
+    if installed == target:
+        raise ValueError(f'Hakopod {target} is installed already. If its upgrade was cut off, run: sudo sh installer.sh --update runtime')
     if installed not in sources:
         accepted = ', '.join(sources) if sources else 'none'
         raise UnsupportedUpgradeError(f'Upgrade from {installed} to {target} is not supported by this release. No services were stopped. Supported source versions: {accepted}. Use a release that explicitly supports your installed version; do not use --resume to upgrade.')
@@ -431,6 +433,7 @@ def perform_upgrade(target, install_lock):
             if shutil.disk_usage('/var/lib/hakopod').free < 3 << 30 or shutil.disk_usage('/opt/hakopod').free < 2 << 30:
                 raise ValueError('Upgrade needs 3 GiB free for backups and 2 GiB for release staging')
             staging = STATE / 'staging'; staging.mkdir(mode=0o700, exist_ok=True)
+            for path in staging.glob('stage-*'): shutil.rmtree(path, ignore_errors=True)  # left by a killed upgrade
             with tempfile.TemporaryDirectory(prefix='stage-', dir=staging) as tmp:
                 stage = Path(tmp)
                 manifest = json.loads(download(release, 'upgrade.json', checksums, stage, 65536).read_text())
@@ -451,8 +454,12 @@ def perform_upgrade(target, install_lock):
                 if not (dashboard / 'dist/server/server.js').is_file() or not (dashboard / 'serve.mjs').is_file():
                     raise ValueError('Dashboard runtime is missing')
                 destination = RELEASE_DIR / target
+                if destination.is_symlink() or destination.exists() and not destination.is_dir():
+                    raise ValueError(str(destination) + ' is not a release directory; remove it, then retry')
                 if destination.exists():
-                    raise ValueError('Target release directory already exists; inspect the previous attempt')
+                    # Not in use: validate_manifest refuses the installed release. A killed upgrade left it.
+                    print('Replacing ' + str(destination) + ', which an earlier attempt left behind.', flush=True)
+                    shutil.rmtree(destination)
                 shutil.move(str(dashboard), binary / 'dashboard')
                 # Copy onto the destination filesystem before the atomic switch.
                 shutil.copytree(binary, destination, symlinks=True)
@@ -472,8 +479,8 @@ def perform_upgrade(target, install_lock):
                 stops.check()
                 progress('restarting', 'Starting the new API and dashboard. Keep this page open.')
                 link = CURRENT.with_name('current.next')
-                if link.exists() or link.is_symlink():
-                    raise ValueError('Unexpected release switch file')
+                if link.is_symlink(): link.unlink()  # left by a killed upgrade
+                if link.exists(): raise ValueError('Unexpected release switch file')
                 link.symlink_to('releases/' + target)
                 link.replace(CURRENT)
                 switched = True

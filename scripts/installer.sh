@@ -332,7 +332,7 @@ def run_change(command, stdin):
     if status < 0:
         print('The change was cut off by signal ' + str(-status) + '. '
               + ('Run the same command again: it finishes or undoes the change.' if '--update' in command
-                 else 'Check the installed release and the API before you retry; see "Upgrades" in docs/installation-maintenance.md.'), file=sys.stderr)
+                 else 'Run the same command again. If it says that the new release is installed already, run: sudo sh installer.sh --update runtime'), file=sys.stderr)
         return 128 - status
     return status
 
@@ -478,6 +478,9 @@ def main(argv=None):
 if __name__ == '__main__':
     try:
         sys.exit(main())
+    except KeyboardInterrupt:
+        print('Hakopod installer: Cancelled', file=sys.stderr)
+        sys.exit(130)
     except (ValueError, OSError, tarfile.TarError, urllib.error.URLError) as error:
         # Download URLs are fixed, public release assets; no credentials are used.
         print('Hakopod installer: ' + str(error), file=sys.stderr)

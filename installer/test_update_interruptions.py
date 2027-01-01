@@ -373,7 +373,7 @@ class InterruptionTests(unittest.TestCase):
     def test_a_killed_helm_change_is_undone_and_repeated(self):
         def check(root, kill, at):
             server = self.with_runtime(root)
-            code, output = server.run('--update', 'ingress', '--yes', KILL=kill, AT=at, SLOW=0.5)
+            code, output = server.run('--update', 'ingress', '--yes', KILL=kill, AT=at, SLOW=5 if kill == 1 else 0.5)
             if kill == 1:  # Helm outlives the update, and still holds the lock.
                 code, output = server.run('--update', 'ingress', '--yes')
                 self.assertEqual(code, 1); self.assertIn('Another installer', output); server.settled()

@@ -97,6 +97,7 @@ for (const path of ['/', '/api/me']) {
   assert.equal(answer.headers.get('x-frame-options'), 'DENY', `the entry protects ${path}`)
   assert.equal(answer.headers.get('x-content-type-options'), 'nosniff')
   assert.match(answer.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+  if (answer.headers.get('content-type')?.startsWith('text/html')) assert.equal(answer.headers.get('cache-control'), 'no-store')
 }
 console.log('PASS: server entry without a launcher')
 

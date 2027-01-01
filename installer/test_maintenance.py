@@ -105,6 +105,7 @@ class MaintenanceTests(unittest.TestCase):
         m.validate_manifest(manifest,'0.1.0-alpha.4','0.1.0-alpha.5')
         for update in [{'from_versions':[]},{'runtime_pins_sha256':'wrong'},{'schema_version':2}]:
             with self.assertRaises(ValueError):m.validate_manifest(dict(manifest,**update),'0.1.0-alpha.4','0.1.0-alpha.5')
+        with self.assertRaisesRegex(ValueError,'installed already.*--update runtime'):m.validate_manifest(manifest,'0.1.0-alpha.5','0.1.0-alpha.5')
 
     def test_accepted_preflight_failure_is_terminal(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(m,'STATE',Path(tmp)),patch.object(m,'INSTALL_LOCK',Path(tmp)/'install.lock'),patch.object(m,'perform_upgrade',side_effect=ValueError('unsupported source')):
@@ -122,7 +123,7 @@ class MaintenanceTests(unittest.TestCase):
 
 
 class UpgradeLifecycleTests(unittest.TestCase):
-    def run_upgrade(self, failure=None, stop_at=None):
+    def run_upgrade(self, failure=None, stop_at=None, killed=False):
         import contextlib
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
@@ -135,6 +136,10 @@ class UpgradeLifecycleTests(unittest.TestCase):
             m.STATE.mkdir(); events=[]
             stack.enter_context(patch.object(m.stops,'requested',''));stack.enter_context(patch.object(m.stops,'say'))
             target='0.1.0-alpha.5'
+            leftover=m.STATE/'staging/stage-old'
+            if killed:
+                (releases/target).mkdir();(releases/target/'half').write_text('x')
+                leftover.mkdir(parents=True);(root/'current.next').symlink_to('releases/'+target)
             manifest={'schema_version':1,'version':target,'from_versions':[old.name],'runtime_pins_sha256':m.host.digest(Path(m.__file__).with_name('pins.json'))}
             release={'tag_name':'v'+target,'assets':[{'name':'SHA256SUMS','browser_download_url':'https://github.com/hakopod/hakopod/releases/download/v'+target+'/SHA256SUMS'}]}
             def fetch(url,limit):return json.dumps(release).encode() if '/tags/' in url else b'a'*64+b'  upgrade.json\n'
@@ -175,6 +180,7 @@ class UpgradeLifecycleTests(unittest.TestCase):
                 with self.assertRaises((ValueError,RuntimeError)):m.upgrade(target)
             else:m.upgrade(target)
             state=json.loads((m.STATE/'status.json').read_text())
+            self.assertFalse((releases/target/'half').exists() or leftover.exists() or (root/'current.next').is_symlink())
             self.assertEqual((releases/target).exists(), not failure or failure=='health')
             return state,current.resolve().name,events
 
@@ -184,6 +190,10 @@ class UpgradeLifecycleTests(unittest.TestCase):
         self.assertLess(events.index(['backup']),events.index(['systemctl','start','hakopod-api','hakopod-dashboard']))
         self.assertLess(events.index(['backup']),events.index(['repair-credentials']))
         self.assertLess(events.index(['repair-credentials']),events.index(['systemctl','start','hakopod-api','hakopod-dashboard']))
+
+    def test_the_same_command_finishes_a_killed_upgrade(self):
+        state,current,_=self.run_upgrade(killed=True)
+        self.assertEqual((state['status'],current),('succeeded','0.1.0-alpha.5'))
 
     def test_partial_stop_and_backup_failure_restart_old_version(self):
         for failure in ['stop','backup']:
