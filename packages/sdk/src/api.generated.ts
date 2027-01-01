@@ -9115,6 +9115,7 @@ export interface components {
             checked_at: string;
             check_error: string;
             operation: components["schemas"]["InstallationOperation"];
+            runtime_update_command?: string;
         };
         InstallationSetup: {
             readiness_image: string;
