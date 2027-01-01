@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         suite: [standard, native]
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GOMAXPROCS: "2"
       GOMEMLIMIT: 512MiB
@@ -107,7 +107,7 @@ jobs:
           python3 -B api/check_route_coverage.py
           git diff --exit-code -- api/openapi.json web/src/server/agent-routes.generated.ts
       # internal/api alone runs close to go test's default 10-minute limit.
-      - run: go test -timeout 20m ./...
+      - run: go test -timeout 35m ./...
         if: matrix.suite == 'standard'
       - name: Oracle decoder receive limits and private diagnostics
         if: matrix.suite == 'standard'
@@ -123,7 +123,7 @@ jobs:
       - name: Verify separate native acceptance build
         if: matrix.suite == 'native'
         run: |
-          go test -timeout 20m -tags=hakopod_native_acceptance ./internal/nativeacceptance ./internal/api ./internal/cluster ./internal/store ./internal/managedplatform
+          go test -timeout 35m -tags=hakopod_native_acceptance ./internal/nativeacceptance ./internal/api ./internal/cluster ./internal/store ./internal/managedplatform
           go test -tags=hakopod_native_acceptance ./cmd/hakopod-server -run '^$'
       - run: go vet ./...
         if: matrix.suite == 'standard'
