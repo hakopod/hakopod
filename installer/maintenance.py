@@ -26,6 +26,7 @@ import urllib.request
 import host
 import credentials
 import locks
+import stops
 
 STATE = Path('/var/lib/hakopod/maintenance')
 SOCKET = '/run/hakopod-maintenance/control.sock'
@@ -39,6 +40,15 @@ HELPER = Path('/opt/hakopod/maintenance')
 DOWNLOADS = Path('/var/lib/hakopod/downloads')
 # What this process was started with; an update replaces the file before it restarts the service.
 RUNNING_PINS = host.digest(Path(__file__).with_name('pins.json'))
+
+
+def helper_digest(directory):
+    """One checksum over the files of a helper that it runs from."""
+    files = sorted([*Path(directory).glob('*.py'), Path(directory) / 'pins.json'])
+    return hashlib.sha256(''.join(path.name + host.digest(path) for path in files).encode()).hexdigest()
+
+
+RUNNING_HELPER = helper_digest(Path(__file__).parent)
 LOCK = threading.Lock()
 CACHE = None
 CACHE_AT = 0
@@ -189,6 +199,7 @@ def download(release, name, checksums, directory, limit):
             raise ValueError('Release download requires HTTPS')
         deadline = time.monotonic() + 300
         while True:
+            stops.check()
             chunk = response.read(1 << 20)
             if not chunk:
                 break
@@ -288,7 +299,8 @@ def cached_tool(name, pins, arch):
 
 
 def command(args, **kwargs):
-    return subprocess.run(args, check=True, timeout=kwargs.pop('timeout', 120), stderr=subprocess.DEVNULL, **kwargs)
+    # In its own session, a Ctrl-C in the terminal does not end it halfway.
+    return subprocess.run(args, check=True, start_new_session=True, timeout=kwargs.pop('timeout', 120), stderr=subprocess.DEVNULL, **kwargs)
 
 
 class ReadinessError(ValueError):
@@ -445,6 +457,7 @@ def perform_upgrade(target, install_lock):
                 # Copy onto the destination filesystem before the atomic switch.
                 shutil.copytree(binary, destination, symlinks=True)
                 staged_destination = destination
+                stops.check()
                 progress('backing_up', 'Stopping management services and backing up PostgreSQL and configuration. Applications keep running.')
                 stopped = True
                 command(['systemctl', 'stop', 'hakopod-dashboard', 'hakopod-api'])
@@ -455,6 +468,8 @@ def perform_upgrade(target, install_lock):
                 enable()
                 host.upgrade_historic_logs(command)
                 host.prompt_node_reports()
+                # The last point where the old release can simply start again.
+                stops.check()
                 progress('restarting', 'Starting the new API and dashboard. Keep this page open.')
                 link = CURRENT.with_name('current.next')
                 if link.exists() or link.is_symlink():
@@ -690,7 +705,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.command == 'GET' and self.path == '/status':
                 result = status()
             elif self.command == 'GET' and self.path == '/health':
-                result = {'status': 'ok', 'runtime_pins_sha256': RUNNING_PINS}
+                result = {'status': 'ok', 'runtime_pins_sha256': RUNNING_PINS, 'helper_sha256': RUNNING_HELPER}
             elif self.command == 'GET' and self.path == '/logs':
                 result = logs()
             elif self.command == 'GET' and self.path == '/cleanup/preview':
@@ -822,10 +837,12 @@ if __name__ == '__main__':
     elif args.upgrade:
         if os.geteuid() != 0: raise SystemExit('Run the upgrade as root')
         os.umask(0o077); STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        stops.install()
         try:
             upgrade(args.upgrade)
         except ValueError as error:
-            raise SystemExit('Hakopod upgrade: ' + str(error)) from None
+            unchanged = '. The installed release stays in use' if isinstance(error, stops.Interrupted) else ''
+            raise SystemExit('Hakopod upgrade: ' + str(error) + unchanged) from None
         import updates
         updates.after_upgrade()
     elif args.update:

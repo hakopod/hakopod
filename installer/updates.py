@@ -5,7 +5,11 @@
 command-line upgrade. K3s, HAProxy, cert-manager and PostgreSQL are separate,
 because each briefly interrupts something. Every update downloads and checks
 first, then changes one thing, checks it again and puts the old one back if
-that fails. No update restarts an application itself.
+that fails or somebody stops it. No update restarts an application itself.
+
+An update can also be killed, for example by a power cut. So "already up to
+date" always means that the new version is running: the next run starts what
+is stopped and finishes or undoes what was cut off.
 """
 import contextlib
 import ctypes
@@ -15,7 +19,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -28,6 +31,7 @@ import host
 import locks
 import maintenance
 import modules
+import stops
 
 KIT = Path(__file__).resolve().parents[1]
 TOOLS = Path('/opt/hakopod/tools')
@@ -44,7 +48,7 @@ PLANS = {
     'k3s': 'Update K3s on this server. Kubernetes and the parts of Hakopod that use it do not answer for about a minute. '
            'Running applications keep serving; nothing new starts until K3s is back. On a slow or busy server public traffic can '
            'stop until then, and Kubernetes can restart applications that do not answer it in time. Choose a quiet moment.',
-    'ingress': 'Update HAProxy. Public HTTP, HTTPS and TCP traffic to your applications stops for up to about a minute while its pod is replaced, '
+    'ingress': 'Update HAProxy. Public HTTP, HTTPS and TCP traffic to your applications stops while its pod is replaced, usually for less than a minute and longer on a busy server, '
                'and open connections close. The applications are not restarted.',
     'cert-manager': 'Update cert-manager. Certificates in use stay valid; new ones wait until it is back.',
     'database': 'Update the PostgreSQL pod that stores Hakopod\'s own data. The API and dashboard do not work for up to a minute. '
@@ -52,11 +56,12 @@ PLANS = {
 }
 
 
-class Interrupted(KeyboardInterrupt):
-    """A closed terminal or a stop request."""
+# Commands inherit the lock, so that one which outlives a killed update still keeps others out.
+LOCK_FILES = ()
 
 
-STOPS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+class Undone(ValueError):
+    """A failed update after which the previous version is back."""
 
 
 class NotUndone(ValueError):
@@ -67,14 +72,36 @@ def pins():
     return json.loads((KIT / 'installer/pins.json').read_text())
 
 
-def run(*args, timeout=240, **kwargs):
-    """Run a command; its error output is part of the reason when it fails."""
-    result = subprocess.run([str(item) for item in args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, timeout=timeout, **kwargs)
-    if result.returncode:
-        lines = maintenance.redact_log(result.stderr.strip()[-600:]).splitlines()
-        raise ValueError(Path(str(args[0])).name + ' failed' + (': ' + lines[-1].strip(' \t*') if lines else ''))
-    return result.stdout
+def run(*args, timeout=240):
+    """Run a command; its error output is part of the reason when it fails.
+
+    It gets its own session, because a Ctrl-C reaches the whole terminal. A stop
+    request ends it, except inside stops.held(). Files instead of pipes let it
+    finish when this process is killed.
+    """
+    name = Path(str(args[0])).name
+    stops.check()
+    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen([str(item) for item in args], stdin=subprocess.DEVNULL, stdout=output, stderr=errors,
+                                   start_new_session=True, pass_fds=LOCK_FILES)
+        try:
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    process.wait(0.2)
+                    break
+                except subprocess.TimeoutExpired: pass
+                stops.check()
+                if time.monotonic() > deadline: raise ValueError(f'{name} did not finish within {timeout} seconds')
+        except BaseException:
+            process.kill()
+            process.wait()
+            raise
+        for stream in (output, errors): stream.seek(0)
+        if process.returncode:
+            lines = maintenance.redact_log(errors.read().decode(errors='replace').strip()[-600:]).splitlines()
+            raise ValueError(name + ' failed' + (': ' + lines[-1].strip(' \t*') if lines else ''))
+        return output.read().decode()
 
 
 def read(*args):
@@ -85,6 +112,7 @@ def read(*args):
 def wait_for(what, check, seconds):
     deadline = time.monotonic() + seconds
     while True:
+        stops.check()
         try:
             if check(): return
             reason = ''
@@ -92,6 +120,14 @@ def wait_for(what, check, seconds):
             reason = ' (' + str(error)[:300] + ')'
         if time.monotonic() > deadline: raise ValueError(what + ' did not become ready in time' + reason)
         time.sleep(2)
+
+
+def answers(check):
+    """Whether a check passes, without hiding a stop request."""
+    try: check()
+    except stops.Interrupted: raise
+    except ValueError: return False
+    return True
 
 
 class HTTPSOnly(urllib.request.HTTPRedirectHandler):
@@ -110,6 +146,7 @@ def download(url, digest, destination, limit=256 << 20):
         deadline, total = time.monotonic() + 600, 0
         with urllib.request.build_opener(HTTPSOnly()).open(request, timeout=30) as source, partial.open('xb') as target:
             while chunk := source.read(1 << 20):
+                stops.check()
                 total += len(chunk)
                 if total > limit or time.monotonic() > deadline: raise ValueError('Download exceeded its size or time limit')
                 target.write(chunk)
@@ -127,11 +164,20 @@ def exchange(first, second):
         if renameat2(-100, os.fsencode(first), -100, os.fsencode(second), 2) == 0: return
         code = ctypes.get_errno()
         if code not in (errno.ENOSYS, errno.EINVAL): raise OSError(code, os.strerror(code), str(first))
-    # Filesystems without an atomic exchange.
+    # Filesystems without an atomic exchange; finish_exchange() covers a kill in between.
     aside = second.with_name(second.name + '.swap')
     first.rename(aside)
     second.rename(first)
     aside.rename(second)
+
+
+def finish_exchange(installed):
+    aside = installed.with_name(installed.name + '.swap')
+    if aside.exists() and not installed.exists(): aside.rename(installed)
+
+
+def previous_of(installed):
+    return installed.with_name(installed.name + '.previous')
 
 
 def discard(path):
@@ -140,14 +186,21 @@ def discard(path):
 
 
 class Steps:
-    """Changes in order; a failure undoes the finished ones, newest first, and removes the prepared files."""
+    """Changes in order; a failure or stop request undoes the finished ones, newest first, and removes the prepared files."""
     def __init__(self, *prepared):
-        self.undo, self.prepared = [], prepared
+        self.undo, self.prepared = [], list(prepared)
         for path in prepared: discard(path)
 
     def replace(self, new, installed):
-        exchange(new, installed)
-        self.undo.append(lambda: exchange(new, installed))
+        """Swap in a prepared file or directory; the old one keeps its place beside it as NAME.previous."""
+        previous = previous_of(installed)
+        stops.check()
+        discard(previous)
+        # Renamed before the exchange, so that a kill cannot leave the old version under a name that gets discarded.
+        new.rename(previous)
+        self.prepared.append(previous)
+        exchange(previous, installed)
+        self.undo.append(lambda: exchange(previous, installed))
 
     def write(self, path, text):
         previous = path.read_text()
@@ -160,19 +213,24 @@ class Steps:
 
     def __exit__(self, kind, error, _):
         if kind is None: return False
-        # Finish putting things back even if the terminal goes away.
-        for number in STOPS: signal.signal(number, signal.SIG_IGN)
+        if isinstance(error, (Undone, NotUndone)) and not self.undo:
+            for path in self.prepared: discard(path)
+            return False
         failures = []
-        for action in reversed(self.undo):
-            try: action()
-            except Exception as failure: failures.append(str(failure))
-        reason = str(error).rstrip('.') if isinstance(error, (ValueError, OSError, Interrupted)) else kind.__name__
+        # Finish putting things back, however often somebody asks to stop and even if the terminal is gone.
+        with stops.held():
+            reason = str(error).rstrip('.') if isinstance(error, (ValueError, OSError)) else kind.__name__
+            if self.undo: stops.say(reason + '. Putting the previous version back. This can take a few minutes; please wait.')
+            for action in reversed(self.undo):
+                try: action()
+                except Exception as failure: failures.append(str(failure).rstrip('.'))
         if failures:
             raise NotUndone(reason + '. Putting the previous version back also failed: ' + '; '.join(failures)
-                            + '. The previous files are kept beside the installed ones, ending in .new or .previous.') from error
+                            + '. The other version is kept beside the installed one, with a name ending in .previous. Run the same command again to repair it.') from error
         with contextlib.suppress(OSError):
             for path in self.prepared: discard(path)
-        raise ValueError(reason + ('. The previous version is back in use.' if self.undo else '. Nothing was changed.')) from error
+        if self.undo: raise Undone(reason + '. The previous version is back in use.') from error
+        raise ValueError(reason + '. Nothing was changed.') from error
 
 
 def free_space(need, *paths):
@@ -206,6 +264,7 @@ def certificate_unit(text):
 
 def prepare_runtime(wanted, arch, node, helm, new_helper):
     """Download, check and start each new part beside the installed one."""
+    for path in TOOLS.glob('.update-*'): discard(path)  # left by a kill
     with tempfile.TemporaryDirectory(prefix='.update-', dir=TOOLS) as temporary:
         stage = Path(temporary)
         for name in ('node', 'helm'):
@@ -225,52 +284,85 @@ def prepare_runtime(wanted, arch, node, helm, new_helper):
     run('/usr/bin/python3', '-E', '-s', '-B', new_helper / 'maintenance.py', '--help', timeout=30)
 
 
+def running_node():
+    """The checksum of the Node that the dashboard process runs, which an exchange on disk does not change."""
+    process = run('systemctl', 'show', '--property=MainPID', '--value', 'hakopod-dashboard', timeout=30).strip()
+    try: return host.digest(Path('/proc') / process / 'exe')
+    except OSError: return ''  # not running
+
+
 def runtime(config):
     wanted, arch = pins(), host.architecture()
+    helper = locks.HELPER
+    for path in (TOOLS / 'node', TOOLS / 'helm', helper): finish_exchange(path)
     if not maintenance.accepted_k3s(wanted, arch, TOOLS / 'k3s'):
         raise ValueError('This release does not know the installed K3s, so its helper could not upgrade this server. Nothing was changed')
-    wait_for('The dashboard, which must work before the update,', lambda: maintenance.dashboard_health(config), 10)
     free_space(1 << 30, '/opt/hakopod', '/var/lib/hakopod')
     maintenance.DOWNLOADS.mkdir(mode=0o700, parents=True, exist_ok=True)
-    helper = locks.HELPER
     node, helm, new_helper = TOOLS / 'node.new', TOOLS / 'helm.new', helper.with_name('maintenance.new')
     unit, certificate = UNITS / 'hakopod-maintenance.service', UNITS / 'hakopod-dashboard-certificate.service'
     def restart(name): run('systemctl', 'restart', name)
-    def dashboard(): wait_for('The dashboard', lambda: maintenance.dashboard_health(config), 90)
-    kept = []
+    def dashboard(seconds=90): wait_for('The dashboard', lambda: maintenance.dashboard_health(config), seconds)
+    def restart_dashboard():
+        restart('hakopod-dashboard')
+        dashboard()
+    def restart_helper():
+        run('systemctl', 'daemon-reload')
+        restart('hakopod-maintenance')
+    def helper_runs(digest):
+        try: return helper_health().get('helper_sha256') == digest
+        except (OSError, ValueError, http.client.HTTPException): return False
+    changed = False
     with Steps(node, helm, new_helper) as steps:
         prepare_runtime(wanted, arch, node, helm, new_helper)
-        if host.digest(node / 'bin/node') != host.digest(TOOLS / 'node/bin/node'):
+        def node_digest(directory): return host.digest(directory / 'bin/node')
+        installed, previous = TOOLS / 'node', previous_of(TOOLS / 'node')
+        if node_digest(node) != node_digest(installed):
+            if not answers(lambda: dashboard(10)):
+                print('The dashboard does not answer. Restarting it first.', flush=True)
+                restart_dashboard()
             # Undone in reverse: the old Node returns first, then the dashboard restarts with it.
-            steps.undo.append(lambda: (restart('hakopod-dashboard'), dashboard()))
-            steps.replace(node, TOOLS / 'node')
-            kept.append(node)
-            restart('hakopod-dashboard')
-            dashboard()
+            steps.undo.append(restart_dashboard)
+            steps.replace(node, installed)
+            changed = True
+            restart_dashboard()
+        elif running_node() != node_digest(installed) or not answers(lambda: dashboard(10)):
+            print('The dashboard does not run with the installed Node. Restarting it.', flush=True)
+            # The update that installed this Node was cut off. Return to the old one only if this one does not work.
+            with Steps() as repair, stops.held():
+                if (previous / 'bin/node').is_file() and node_digest(previous) != node_digest(installed):
+                    repair.undo += [restart_dashboard, lambda: exchange(previous, installed)]
+                restart_dashboard()
+            changed = True
         if host.digest(helm) != host.digest(TOOLS / 'helm'):
             steps.replace(helm, TOOLS / 'helm')
-            kept.append(helm)
+            changed = True
         service = (KIT / 'installer/hakopod-maintenance.service').read_text()
-        if not same_files(new_helper, helper) or unit.read_text() != service:
-            steps.undo.append(lambda: (run('systemctl', 'daemon-reload'), restart('hakopod-maintenance'),
-                                       run('systemctl', 'is-active', 'hakopod-maintenance')))
+        timer_service = certificate_unit(certificate.read_text()) if certificate.is_file() else None
+        digest = maintenance.helper_digest(new_helper)
+        if not same_files(new_helper, helper) or unit.read_text() != service or timer_service and certificate.read_text() != timer_service:
+            steps.undo.append(lambda: (restart_helper(), run('systemctl', 'is-active', 'hakopod-maintenance')))
             steps.write(unit, service)
-            if certificate.is_file(): steps.write(certificate, certificate_unit(certificate.read_text()))
-            steps.replace(new_helper, helper)
-            kept.append(new_helper)
-            run('systemctl', 'daemon-reload')
-            restart('hakopod-maintenance')
-            digest = host.digest(KIT / 'installer/pins.json')
-            wait_for('The maintenance helper', lambda: helper_health().get('runtime_pins_sha256') == digest, 60)
-    for path in (node, helm, new_helper):
-        if path in kept:
-            previous = path.with_suffix('.previous')
-            discard(previous)
-            path.rename(previous)
-        else: discard(path)
+            if timer_service: steps.write(certificate, timer_service)
+            if not same_files(new_helper, helper): steps.replace(new_helper, helper)
+            restart_helper()
+            changed = True
+        elif not helper_runs(digest):
+            print('The maintenance helper that runs is not the installed one. Restarting it.', flush=True)
+            lock = locks.Lock()
+            try:
+                # An older one only knows the lock in /run/lock. Do not end an upgrade that it is running.
+                locks.take_legacy(lock, locks.LEGACY_LOCK)
+                restart_helper()
+            except BlockingIOError: raise ValueError('The maintenance helper is running an upgrade; retry when it finishes') from None
+            finally: lock.close()
+            changed = True
+        wait_for('The maintenance helper', lambda: helper_runs(digest), 60)
+        run('systemctl', 'start', 'hakopod-api')  # not part of this update, but it can have stopped; see start_api()
+    for path in (node, helm, new_helper): discard(path)
     try: prune_downloads(wanted, arch)
     except (OSError, ValueError, KeyError) as error: print('Could not remove older downloads: ' + str(error))
-    print(f'Node {wanted["node"]["version"]}, Helm {wanted["helm"]["version"]} and the maintenance helper are up to date.' if kept
+    print(f'Node {wanted["node"]["version"]}, Helm {wanted["helm"]["version"]} and the maintenance helper are up to date.' if changed
           else 'Node, Helm and the maintenance helper are already up to date.')
 
 
@@ -305,29 +397,46 @@ def start_api():
 
 def k3s(config):
     require_runtime()
-    wanted, arch = pins(), host.architecture()
-    pin, version, node = wanted['k3s'][arch], wanted['k3s']['version'], config['node_name']
+    wanted, arch, node = pins(), host.architecture(), config['node_name']
+    pin, version = wanted['k3s'][arch], wanted['k3s']['version']
     binary, new = TOOLS / 'k3s', TOOLS / 'k3s.new'
-    if host.digest(binary) == pin['sha256']: return print('K3s ' + version + ' is already installed.')
-    if not maintenance.accepted_k3s(wanted, arch, binary): raise ValueError('The installed K3s is not one this release can update')
+    previous = previous_of(binary)
+    versions = {pin['sha256']: version, **{item[arch]: item['version'] for item in wanted['k3s'].get('also_accepted', [])}}
+    finish_exchange(binary)
+    installed = versions.get(host.digest(binary))
+    if installed is None: raise ValueError('The installed K3s is not one this release can update')
+
+    def stop(): run('systemctl', 'stop', 'hakopod-k3s')
+    def start(expected):
+        # The unit reports ready only after K3s does, and gives up after five minutes.
+        with contextlib.suppress(ValueError): run('systemctl', 'reset-failed', 'hakopod-k3s', timeout=30)
+        run('systemctl', 'start', 'hakopod-k3s', timeout=360)
+        wait_for('K3s', lambda: kubernetes_ready(node, expected), 300)
+        start_api()
+
+    if not answers(lambda: wait_for('K3s', lambda: kubernetes_ready(node, installed), 20)):
+        print('K3s ' + installed + ' is installed but not running. Starting it.', flush=True)
+        # A stop request waits: the server needs K3s. Return to the old version only if this one does not start.
+        with Steps() as steps, stops.held():
+            old = versions.get(host.digest(previous)) if installed == version and previous.is_file() else None
+            if old: steps.undo += [lambda: start(old), lambda: exchange(previous, binary), stop]
+            # Running, but with another version than the installed one.
+            if answers(lambda: wait_for('K3s', lambda: kubernetes_ready(node), 0)): stop()
+            start(installed)
+    start_api()
+    if installed == version: return print('K3s ' + version + ' is installed and running.')
+
     load = os.getloadavg()[0]
     if load > 2 * os.cpu_count():
         # K3s takes over the running containers at its start and restarts those that do not answer within seconds.
         raise ValueError(f'The server is too busy to restart K3s safely (load {load:.0f} on {os.cpu_count()} processors). Nothing was changed; retry at a quieter moment')
-    wait_for('K3s, which must work before the update,', lambda: kubernetes_ready(node), 10)
-    installed = read('get', 'node', node)['status']['nodeInfo']['kubeletVersion']
     datastore = K3S_DATA / 'server/db'
     size = sum(path.stat().st_size for path in datastore.rglob('*') if path.is_file())
+    for path in maintenance.STATE.glob('backup-k3s-*.partial'): discard(path)
     free_space((1 << 30) + size, '/opt/hakopod', '/var/lib/hakopod')
     backup = maintenance.STATE / ('backup-k3s-' + time.strftime('%Y%m%d%H%M%S'))
-
-    def start(expected):
-        # The unit reports ready only after K3s does, and gives up after five minutes.
-        subprocess.run(['systemctl', 'reset-failed', 'hakopod-k3s'], stderr=subprocess.DEVNULL, timeout=30)
-        run('systemctl', 'start', 'hakopod-k3s', timeout=360)
-        wait_for('K3s', lambda: kubernetes_ready(node, expected), 300)
-        start_api()
-    with Steps(new) as steps:
+    partial = backup.with_name(backup.name + '.partial')
+    with Steps(new, partial) as steps:
         print('Downloading K3s ' + version, flush=True)
         download(pin['url'], pin['sha256'], new)
         new.chmod(0o755)
@@ -335,12 +444,12 @@ def k3s(config):
         host.prompt_node_reports(K3S_DATA / 'agent/etc/kubelet.conf.d')  # read at the start below
         print('Stopping K3s; applications keep serving', flush=True)
         steps.undo.append(lambda: start(installed))
-        run('systemctl', 'stop', 'hakopod-k3s')
-        shutil.copytree(datastore, backup)
+        stop()
+        shutil.copytree(datastore, partial)
+        partial.rename(backup)
         steps.replace(new, binary)
-        steps.undo.append(lambda: run('systemctl', 'stop', 'hakopod-k3s'))
+        steps.undo.append(stop)
         start(version)
-    new.replace(binary.with_name('k3s.previous'))
     print('K3s ' + version + ' is running. A copy of its datastore from before the update is in ' + str(backup) + '.')
 
 
@@ -352,14 +461,23 @@ def pull(image):
     run(TOOLS / 'k3s', 'crictl', '--config', K3S_DATA / 'agent/etc/crictl.yaml', 'pull', image, timeout=600)
 
 
-def helm_release(name, namespace):
-    raw = run(*HELM, '-n', namespace, 'list', '--filter', '^' + name + '$', '-o', 'json', timeout=60)
-    return bool(json.loads(raw or '[]'))
+def helm_output(command, **_):
+    return run(*command, timeout=60)
+
+
+def helm_change(*command):
+    """Let Helm finish or undo its own work. If it is ended halfway, it refuses every later change."""
+    with stops.held(): run(*command, timeout=1500 if command[0] == HELM[0] else 60)
 
 
 def upgrade_chart(name, namespace, chart, values):
     print('Updating ' + name, flush=True)
-    run(*HELM, 'upgrade', name, chart, '--namespace', namespace, '--values', values, '--atomic', '--wait', '--timeout', '4m', timeout=600)
+    helm_change(*HELM, 'upgrade', name, chart, '--namespace', namespace, '--values', values, '--atomic', '--wait', '--timeout', '4m')
+
+
+def rollout(namespace, deployment, seconds):
+    run(*[item for item in KUBE if not item.startswith('--request-timeout')], '-n', namespace, 'rollout', 'status',
+        'deployment/' + deployment, f'--timeout={seconds}s', timeout=seconds + 30)
 
 
 def container_image(namespace, deployment, container):
@@ -378,26 +496,54 @@ def chart_images(name, namespace, chart, values):
             for item in items if item['kind'] == 'Deployment'}
 
 
-def update_chart(label, name, namespace, chart, values):
-    if not helm_release(name, namespace): raise ValueError(label + ' is not installed by Hakopod on this server')
+def update_chart(label, name, namespace, chart, values, change, settle):
+    """Update a release with change(), unless the wanted images already run.
+
+    settle() finishes what an interrupted or failed change of the release left behind."""
     wanted = chart_images(name, namespace, chart, values)
     def current(): return {deployment: {part: container_image(namespace, deployment, part) for part in parts} for deployment, parts in wanted.items()}
-    if current() == wanted: return print(label + ' is already up to date.')
+    def ready():
+        for deployment in wanted: rollout(namespace, deployment, 120)
+    if current() == wanted:
+        ready()
+        return print(label + ' is already up to date.')
     for image in sorted({image for parts in wanted.values() for image in parts.values()}): pull(image)
-    try: upgrade_chart(name, namespace, chart, values)
-    except ValueError as error: raise ValueError(str(error) + '. Helm put the previous version back; check it with: sudo /opt/hakopod/tools/helm --kubeconfig /etc/hakopod/admin-kubeconfig -n ' + namespace + ' history ' + name) from None
-    if current() != wanted: raise ValueError(label + ' does not run the expected version')
+    try: change()
+    except stops.Interrupted: raise
+    except ValueError as error:
+        # Helm returns to the old version itself; make sure, also when Helm was ended.
+        settle()
+        raise ValueError(str(error).rstrip('.') + '. The previous version is back in use.') from None
+    # The update is complete now, so a stop request came too late to matter.
+    with stops.held():
+        if current() != wanted: raise ValueError(label + ' does not run the expected version')
+        ready()
     print(label + ' is up to date.')
 
 
 def ingress(config):
     require_runtime()
+    chart = KIT / 'deploy/charts/hakopod-platform'
+    def settle():
+        with stops.held(): modules.settle_ingress(read, helm_change, helm_output)
+    settle()
     with tempfile.TemporaryDirectory(prefix='hakopod-update-') as temporary:
         values = Path(temporary) / 'haproxy.json'
-        merged, live = modules.ingress_values(read, lambda command, **_: run(*command, timeout=30))
-        values.write_text(json.dumps(merged))
-        try: update_chart('HAProxy', 'hakopod-ingress', 'haproxy-controller', KIT / 'deploy/charts/hakopod-platform', values)
-        finally: modules.keep_ingress_config(live, read, run)
+        def write():
+            merged, live = modules.ingress_values(read, helm_output)
+            values.write_text(json.dumps(merged))
+            return live
+        def change():
+            # Read again after the download, so settings saved meanwhile are included.
+            live, succeeded = write(), False
+            try:
+                upgrade_chart('hakopod-ingress', 'haproxy-controller', chart, values)
+                succeeded = True
+            finally:
+                with stops.held(): modules.keep_ingress_config(live, read, helm_change, succeeded)
+        write()
+        modules.INGRESS_COPY.unlink()  # nothing changes yet
+        update_chart('HAProxy', 'hakopod-ingress', 'haproxy-controller', chart, values, change, settle)
 
 
 def cert_manager(config):
@@ -405,27 +551,50 @@ def cert_manager(config):
     folder = KIT / 'deploy/cert-manager'
     digest, name = (folder / 'checksums.sha256').read_text().split()
     if host.digest(folder / name) != digest: raise ValueError('The cert-manager chart does not match its checksum')
-    update_chart('cert-manager', 'hakopod-cert-manager', 'cert-manager', folder / name, folder / 'values.yaml')
+    chart, values = folder / name, folder / 'values.yaml'
+    def settle():
+        with stops.held(): modules.settle_release('cert-manager', 'hakopod-cert-manager', 'cert-manager', helm_change, helm_output)
+    settle()
+    update_chart('cert-manager', 'hakopod-cert-manager', 'cert-manager', chart, values,
+                 lambda: upgrade_chart('hakopod-cert-manager', 'cert-manager', chart, values), settle)
+
+
+def previous_postgres():
+    """The accepted image that the PostgreSQL deployment ran last, for an update that was cut off."""
+    sets = [item for item in read(*SYSTEM, 'get', 'replicasets')['items']
+            if any(owner['kind'] == 'Deployment' and owner['name'] == 'postgres' for owner in item['metadata'].get('ownerReferences', []))]
+    sets.sort(key=lambda item: int(item['metadata'].get('annotations', {}).get('deployment.kubernetes.io/revision', 0)), reverse=True)
+    images = [part['image'] for item in sets for part in item['spec']['template']['spec']['containers'] if part['name'] == 'postgres']
+    return next((image for image in images if image in pins()['postgres_also_accepted']), None)
 
 
 def database(config):
     require_runtime()
     if config.get('database_mode', 'managed') != 'managed': raise ValueError('This installation uses its own PostgreSQL server; update that one yourself')
     image, installed = pins()['postgres'], container_image('hakopod-system', 'postgres', 'postgres')
-    if installed == image: return print('PostgreSQL is already up to date.')
-    if installed not in pins()['postgres_also_accepted']: raise ValueError('The installed PostgreSQL image is not one this release can update')
-    pull(image)
-    backup = maintenance.STATE / ('backup-' + str(time.time_ns()))
-    backup.mkdir(mode=0o700, parents=True)
-    maintenance.backup(config, backup)
+
+    if installed not in (image, *pins()['postgres_also_accepted']): raise ValueError('The installed PostgreSQL image is not one this release can update')
 
     def switch(value):
         run('systemctl', 'stop', 'hakopod-api')
         try:
             run(*KUBE, *SYSTEM, 'set', 'image', 'deployment/postgres', 'postgres=' + value, '--field-manager=hakopod-installer')
-            run(*[item for item in KUBE if not item.startswith('--request-timeout')], *SYSTEM, 'rollout', 'status', 'deployment/postgres', '--timeout=180s')
-        finally: start_api()
+            rollout('hakopod-system', 'postgres', 180)
+        finally: run('systemctl', 'start', 'hakopod-api')
+        start_api()
+    if not answers(lambda: rollout('hakopod-system', 'postgres', 180)):
+        with Steps() as steps:
+            old = previous_postgres() if installed == image else None
+            if old: steps.undo.append(lambda: switch(old))
+            raise ValueError('PostgreSQL does not become ready')
+    start_api()
+    if installed == image: return print('PostgreSQL is already up to date.')
+    pull(image)
+    backup = maintenance.STATE / ('backup-' + str(time.time_ns()))
+    backup.mkdir(mode=0o700, parents=True)
+    maintenance.backup(config, backup)
     with Steps() as steps:
+        stops.check()
         steps.undo.append(lambda: switch(installed))
         switch(image)
     print('PostgreSQL is up to date. A backup from before the update is in ' + str(backup) + '.')
@@ -445,14 +614,17 @@ def remaining(config):
     wanted, commands = pins(), []
     if host.digest(TOOLS / 'k3s') != wanted['k3s'][host.architecture()]['sha256']: commands.append(('K3s ' + wanted['k3s']['version'], 'k3s'))
     values = (KIT / 'deploy/charts/hakopod-platform/values.yaml').read_text()
-    if container_image('haproxy-controller', 'hakopod-ingress-kubernetes-ingress', 'kubernetes-ingress-controller').rsplit('@', 1)[-1] not in values:
+    def cut_off(name, namespace): return modules.release_status(name, namespace, helm_output) not in ('', 'deployed')
+    if (container_image('haproxy-controller', 'hakopod-ingress-kubernetes-ingress', 'kubernetes-ingress-controller').rsplit('@', 1)[-1] not in values
+            or cut_off('hakopod-ingress', 'haproxy-controller')):
         commands.append(('HAProxy', 'ingress'))
     installed = container_image('cert-manager', 'hakopod-cert-manager', 'cert-manager-controller')
-    if installed and installed.rsplit('@', 1)[-1] not in (KIT / 'deploy/cert-manager/values.yaml').read_text(): commands.append(('cert-manager', 'cert-manager'))
+    if installed and (installed.rsplit('@', 1)[-1] not in (KIT / 'deploy/cert-manager/values.yaml').read_text()
+                      or cut_off('hakopod-cert-manager', 'cert-manager')): commands.append(('cert-manager', 'cert-manager'))
     if config.get('database_mode', 'managed') == 'managed' and container_image('hakopod-system', 'postgres', 'postgres') != wanted['postgres']:
         commands.append(('PostgreSQL ' + wanted['postgres'].split(':')[1].split('@')[0], 'database'))
     if commands:
-        print('\nNewer versions of these parts are ready to install. Each command says what it interrupts and asks first:')
+        print('\nThese parts have a newer version or an unfinished update. Each command says what it interrupts and asks first:')
         for label, component in commands: print('  ' + label.ljust(28) + COMMAND + component)
 
 
@@ -467,18 +639,21 @@ def configuration():
 
 def apply(component):
     config = configuration()
-    def stopped(number, _): raise Interrupted('Interrupted by ' + signal.Signals(number).name)
-    for number in STOPS: signal.signal(number, stopped)
+    global LOCK_FILES
+    stops.install()
     try: lock = locks.acquire(maintenance.INSTALL_LOCK)
     except BlockingIOError: raise ValueError('Another installer, module or upgrade is running; retry when it finishes') from None
-    with lock: UPDATES[component](config)
+    with lock:
+        LOCK_FILES = tuple(getattr(lock, 'descriptors', ()))
+        try: UPDATES[component](config)
+        finally: LOCK_FILES = ()
     return config
 
 
 def after_upgrade():
     """The upgrade itself succeeded; a failure here leaves the old runtime in use and says so."""
     try: config = apply('runtime')
-    except (ValueError, KeyError, OSError, subprocess.SubprocessError, Interrupted) as error:
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         raise SystemExit('Hakopod was upgraded and is running, but its runtime was not updated: ' + str(error)
                          + '\nRetry with: ' + COMMAND + 'runtime') from None
     print_remaining(config)
@@ -500,5 +675,7 @@ def cli(component, yes=False, dry_run=False):
             if sys.stdin.readline().strip() != 'update ' + component: raise ValueError('Cancelled; nothing was changed')
         config = apply(component)
         if component == 'runtime': print_remaining(config)
-    except (ValueError, KeyError, OSError, subprocess.SubprocessError, Interrupted) as error:
+    except KeyboardInterrupt: raise SystemExit('Hakopod update: Cancelled; nothing was changed') from None
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
+        if isinstance(error, stops.Interrupted): error = str(error) + '. The installed versions did not change.'
         raise SystemExit('Hakopod update: ' + (str(error) or type(error).__name__)) from None

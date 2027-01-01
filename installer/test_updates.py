@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import host
 import maintenance
+import stops
 import updates as u
 
 HERE = Path(__file__).resolve().parent
@@ -58,16 +59,16 @@ class Host(unittest.TestCase):
             pins[name] = {'version': 'v2', 'arm64': {'url': 'https://example.test/' + file, 'sha256': archive(self.remote / file, member, tool('v2'))}}
         for path in HERE.glob('*.py'): shutil.copyfile(path, self.kit / 'installer' / path.name)
         (self.kit / 'installer/pins.json').write_text(json.dumps(pins)); (self.kit / 'installer/hakopod-maintenance.service').write_text('new unit')
-        self.calls, self.fail, self.running = [], None, 'old helper'
+        self.calls, self.fail, self.running, self.node = [], None, 'old helper', host.digest(self.tools / 'node/bin/node')
         self.config = {'node_name': 'server', 'database_mode': 'managed'}
         patches = [(u, 'KIT', self.kit), (u, 'TOOLS', self.tools), (u, 'UNITS', self.units), (u, 'K3S_DATA', root / 'k3s'), (u, 'run', self.run_command), (u, 'read', self.read),
-                   (u, 'download', self.download), (u, 'helper_health', lambda: {'runtime_pins_sha256': self.running}), (u, 'free_space', lambda *_: None),
+                   (u, 'download', self.download), (u, 'helper_health', lambda: {'helper_sha256': self.running}), (u, 'running_node', lambda: self.node), (u, 'free_space', lambda *_: None),
                    (u.locks, 'HELPER', self.helper), (u.time, 'sleep', lambda _: None), (host, 'architecture', lambda *_: 'arm64'), (host, 'write', self.write),
                    (maintenance, 'HELPER', self.helper), (maintenance, 'DOWNLOADS', self.downloads), (maintenance, 'STATE', root / 'state'), (maintenance, '__file__', str(self.kit / 'installer/maintenance.py')),
-                   (maintenance, 'dashboard_health', self.dashboard), (maintenance, 'api_health', lambda: True), (maintenance, 'backup', lambda *_: self.calls.append('backup')), (u.subprocess, 'run', lambda *_, **__: None)]
+                   (maintenance, 'dashboard_health', self.dashboard), (maintenance, 'api_health', lambda: True), (maintenance, 'backup', lambda *_: self.calls.append('backup')), (u.locks, 'LEGACY_LOCK', root / 'legacy.lock'), (u.locks, 'OWNER_UID', os.getuid()), (stops, 'requested', ''), (stops, 'say', lambda _: None)]
         for target, name, value in patches: stack.enter_context(patch.object(target, name, value))
         stack.enter_context(patch.object(u.os, 'getloadavg', return_value=(0, 0, 0)))
-        previous = {number: signal.getsignal(number) for number in u.STOPS}
+        previous = {number: signal.getsignal(number) for number in stops.SIGNALS}
         self.addCleanup(lambda: [signal.signal(number, handler) for number, handler in previous.items()])
         self.k3s_running, self.image = 'v1+k3s1', OLD_IMAGE
         clock = iter(range(0, 10 ** 7, 20)); stack.enter_context(patch.object(u.time, 'monotonic', lambda: next(clock)))
@@ -87,8 +88,9 @@ class Host(unittest.TestCase):
         args = [str(item) for item in args]
         self.calls.append(' '.join(args[:3]) if args[0] == 'systemctl' else ' '.join(args)[-160:])
         if args[0] == 'systemctl':
-            if args[1:] == ['restart', 'hakopod-maintenance'] and self.fail != 'helper': self.running = host.digest(self.helper / 'pins.json')
-            if args[1] == 'start':
+            if args[1:] == ['restart', 'hakopod-maintenance'] and self.fail != 'helper': self.running = maintenance.helper_digest(self.helper)
+            if args[1:] == ['restart', 'hakopod-dashboard']: self.node = host.digest(self.tools / 'node/bin/node')
+            if args[1:] == ['start', 'hakopod-k3s']:
                 self.k3s_running = 'v2+k3s1' if b'v2' in (self.tools / 'k3s').read_bytes() else 'v1+k3s1'
                 if self.fail == 'k3s' and self.k3s_running == 'v2+k3s1': raise ValueError('systemctl failed: Job for hakopod-k3s.service failed')
             return ''
@@ -126,7 +128,7 @@ class RuntimeTests(Host):
         self.assertIn(b'v1', (self.tools / 'node.previous/bin/node').read_bytes())
         self.assertEqual((self.helper.with_name('maintenance.previous') / 'maintenance.py').read_text(), 'old helper')
         restarted = {call.split()[-1] for call in self.calls if call.startswith('systemctl') and 'daemon-reload' not in call}
-        self.assertEqual(restarted, {'hakopod-dashboard', 'hakopod-maintenance'})
+        self.assertEqual(restarted, {'hakopod-dashboard', 'hakopod-maintenance', 'hakopod-api'})
         # The new helper must be able to upgrade this server: K3s is still the old one.
         pins = json.loads((self.helper / 'pins.json').read_text())
         self.assertTrue(maintenance.accepted_k3s(pins, 'arm64', self.tools / 'k3s'))
@@ -134,7 +136,7 @@ class RuntimeTests(Host):
         self.assertEqual((self.helper.stat().st_mode & 0o777, (self.tools / 'node').stat().st_mode & 0o777), (0o755, 0o755))
         self.calls.clear()
         self.assertIn('already up to date', self.run_quietly(u.runtime))
-        self.assertFalse([call for call in self.calls if call.startswith('systemctl')])
+        self.assertEqual([call for call in self.calls if call.startswith('systemctl')], ['systemctl start hakopod-api'])
 
     def test_a_failure_at_any_point_restores_everything(self):
         before = self.snapshot()
@@ -158,10 +160,11 @@ class RuntimeTests(Host):
 
     def test_unknown_k3s_and_a_broken_dashboard_stop_before_any_change(self):
         before = self.snapshot()
-        with patch.object(maintenance, 'dashboard_health', side_effect=ConnectionRefusedError('refused')), self.assertRaisesRegex(ValueError, 'must work before the update'):
+        with patch.object(maintenance, 'dashboard_health', side_effect=ConnectionRefusedError('refused')), self.assertRaisesRegex(ValueError, 'dashboard did not become ready.*Nothing was changed'):
             self.run_quietly(u.runtime)
-        self.assertEqual(self.snapshot(), before)
-        (self.tools / 'k3s').write_bytes(b'k3s custom')
+        after = self.snapshot()
+        self.assertEqual({name: after.get(name) for name in before}, before)
+        self.calls.clear(); (self.tools / 'k3s').write_bytes(b'k3s custom')
         with self.assertRaisesRegex(ValueError, 'Nothing was changed'): self.run_quietly(u.runtime)
         self.assertEqual(self.calls, [])
 
@@ -169,7 +172,7 @@ class RuntimeTests(Host):
         before = self.snapshot()
         def interrupted(config):
             if b'v2' in (self.tools / 'node/bin/node').read_bytes() and not self.fail:
-                self.fail = 'stopped'; raise u.Interrupted('Interrupted by SIGHUP')
+                self.fail = 'stopped'; stops.note(signal.SIGHUP)
             return True
         with patch.object(maintenance, 'dashboard_health', side_effect=interrupted), self.assertRaisesRegex(ValueError, 'Interrupted by SIGHUP. The previous version is back'):
             self.run_quietly(u.runtime)
@@ -203,19 +206,19 @@ class ComponentTests(Host):
         self.assertEqual((self.tools / 'k3s.previous').read_bytes(), b'k3s 1')
         backup, = (self.root / 'state').glob('backup-k3s-*'); self.assertEqual((backup / 'state.db').read_text(), 'datastore')
         self.assertEqual(self.calls[-1], 'systemctl start hakopod-api')  # it stops for good when it loses its database
-        self.assertIn('already installed', self.run_quietly(u.k3s))
+        self.assertIn('installed and running', self.run_quietly(u.k3s))
 
     def test_k3s_is_not_restarted_on_an_overloaded_server(self):
-        self.installed_runtime(); before = list(self.calls)
+        self.installed_runtime()
         with patch.object(u.os, 'getloadavg', return_value=(2 * u.os.cpu_count() + 1, 0, 0)), self.assertRaisesRegex(ValueError, 'too busy.*Nothing was changed'):
             self.run_quietly(u.k3s)
-        self.assertEqual((self.calls, self.k3s_running), (before, 'v1+k3s1'))
+        self.assertEqual(([call for call in self.calls if 'hakopod-k3s' in call], self.k3s_running), ([], 'v1+k3s1'))
 
     def test_k3s_returns_to_the_old_version_when_the_new_one_does_not_start(self):
         self.installed_runtime(); self.fail = 'k3s'
         with self.assertRaisesRegex(ValueError, 'The previous version is back in use'): self.run_quietly(u.k3s)
         self.assertEqual(((self.tools / 'k3s').read_bytes(), self.k3s_running), (b'k3s 1', 'v1+k3s1'))
-        self.assertEqual([call for call in self.calls if 'hakopod-k3s' in call], ['systemctl stop hakopod-k3s', 'systemctl start hakopod-k3s'] * 2)
+        self.assertEqual([call for call in self.calls if 'hakopod-k3s' in call], ['systemctl stop hakopod-k3s', 'systemctl reset-failed hakopod-k3s', 'systemctl start hakopod-k3s'] * 2)
 
     def test_database_update_backs_up_and_returns_on_failure(self):
         self.installed_runtime(); self.fail = 'database'
@@ -226,7 +229,7 @@ class ComponentTests(Host):
         self.assertEqual(self.calls.count('backup'), 2)
         # The API stops for good when its database goes away, so every switch stops and starts it.
         switches = [name for call in self.calls for name in ('stop hakopod-api', 'set image', 'start hakopod-api') if name in call]
-        self.assertEqual(switches, ['stop hakopod-api', 'set image', 'start hakopod-api'] * 3)
+        self.assertEqual([name for name, following in zip(switches, [*switches[1:], '']) if name != following], ['start hakopod-api', *['stop hakopod-api', 'set image', 'start hakopod-api'] * 3][0 if switches[0] == 'start hakopod-api' else 1:])
         self.image = 'postgres:custom'
         with self.assertRaisesRegex(ValueError, 'not one this release can update'): self.run_quietly(u.database)
 
@@ -269,6 +272,17 @@ class CommandTests(Host):
             with patch.object(maintenance, 'current', return_value='0.1.0-alpha.105'), self.assertRaisesRegex(ValueError, 'kit of the installed release'): u.configuration()
             config.write_text('{"deployment_mode": "managed-cloud"}')
             with self.assertRaisesRegex(ValueError, 'self-hosted'): u.configuration()
+
+    def test_downloads_never_follow_a_redirect_to_plain_http(self):
+        handler, request = u.HTTPSOnly(), u.urllib.request.Request('https://get.helm.sh/a')
+        for address in ('http://get.helm.sh/a', 'ftp://get.helm.sh/a', 'file:///etc/passwd'):
+            with self.assertRaisesRegex(ValueError, 'outside HTTPS'): handler.redirect_request(request, None, 302, '', {}, address)
+        self.assertEqual(handler.redirect_request(request, None, 302, '', {}, 'https://cdn.helm.sh/a').full_url, 'https://cdn.helm.sh/a')
+        # And download() uses it.
+        with tempfile.TemporaryDirectory() as directory, patch.object(u.urllib.request, 'build_opener', side_effect=OSError('stop')) as opener:
+            self.doCleanups()
+            with self.assertRaises(OSError): u.download('https://get.helm.sh/a', 'a' * 64, Path(directory) / 'a')
+            self.assertIsInstance(opener.call_args.args[0], u.HTTPSOnly)
 
     def test_downloads_only_come_from_the_pinned_projects(self):
         self.doCleanups()
