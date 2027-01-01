@@ -174,6 +174,7 @@ const hubModel = (
   unlisted_files: 0,
   inventory_available: inventory,
   selected_quant: 'Q4_K_M',
+  suggested_quant: 'Q4_K_M',
   architecture: 'qwen3',
   chat_template: true,
   entry: entry({
@@ -195,11 +196,42 @@ function hubAnswer(name: string) {
   switch (name) {
     case 'example/Notes-8B-GGUF':
       return { data: hubModel(name, { unlisted_files: 2 }) }
+    // The usual version is too large here, and the link named another one.
+    case 'example/Notes-14B-GGUF':
+      return {
+        data: hubModel(name, {
+          selected_quant: 'Q8_0',
+          suggested_quant: 'Q3_K_M',
+          entry: {
+            ...hubModel(name).entry!,
+            parameters: '14B',
+            default_quant: 'Q3_K_M',
+            quants: [
+              quant('Q3_K_M', 6.8, fits({ required_memory_bytes: 8.9 * gib })),
+              quant('Q4_K_M', 8.38, misfit()),
+              quant('Q8_0', 14.62, misfit()),
+            ],
+          },
+        }),
+      }
+    case 'example/Notes-120B-GGUF':
+      return {
+        data: hubModel(name, {
+          selected_quant: undefined,
+          suggested_quant: undefined,
+          entry: {
+            ...hubModel(name).entry!,
+            parameters: '120B',
+            quants: [quant('Q2_K', 42.1, misfit()), quant('Q4_K_M', 68.9, misfit())],
+          },
+        }),
+      }
     case 'example/Notes-8B':
       return {
         data: hubModel(name, {
           entry: undefined,
           selected_quant: undefined,
+          suggested_quant: undefined,
           chat_template: false,
           problem: {
             code: 'hugging_face_no_gguf',
@@ -227,6 +259,7 @@ function hubAnswer(name: string) {
         data: hubModel(name, {
           entry: undefined,
           selected_quant: undefined,
+          suggested_quant: undefined,
           problem: {
             code: 'hugging_face_unsupported',
             message:
@@ -743,7 +776,12 @@ function answer(
       )
     hubToken =
       method === 'PUT' ? { saved: true, updated_at: new Date().toISOString() } : { saved: false }
-    return { data: method === 'PUT' ? hubToken : { deleted: true } }
+    return {
+      data:
+        method === 'PUT'
+          ? { ...hubToken, confirmed: !body.token.includes('unconfirmed') }
+          : { deleted: true },
+    }
   }
   if (method === 'POST' && path === '/api/models/plan') return { data: plan(body) }
   if (method === 'POST' && path === '/api/models') {

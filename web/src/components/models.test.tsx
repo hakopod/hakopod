@@ -42,7 +42,7 @@ import { ModelConnect } from './model-connect'
 import { DeleteModelFields } from './model-delete'
 import { SelectedFit } from './model-deploy'
 import { ModelAttention, ModelEndpoint } from './model-detail'
-import { HubResult, HuggingFaceToken } from './model-hugging-face'
+import { HubResult, HuggingFaceToken, tokenSaved } from './model-hugging-face'
 import { GatewayExposure } from './model-gateway'
 import { ModelKeyRows, NewModelKey } from './model-keys'
 import { ModelCard } from './model-list'
@@ -666,6 +666,7 @@ test('a repository without GGUF offers conversions with their publisher and depl
     ...found,
     problem: undefined,
     selected_quant: 'Q4_K_M',
+    suggested_quant: 'Q4_K_M',
     entry: {
       id: 'hf.co/maker/Notes-8B',
       name: 'Notes-8B',
@@ -680,11 +681,74 @@ test('a repository without GGUF offers conversions with their publisher and depl
   assert.match(link, /no chat template/)
 })
 
+test('a version is suggested only when it fits, and comes before everything else', () => {
+  const show = (patch: Partial<HuggingFaceModel>) =>
+    render(
+      <HubResult
+        model={
+          {
+            repository: 'maker/Notes-8B',
+            publisher: 'maker',
+            revision: 'main',
+            commit: hubCommit,
+            license: 'mit',
+            gated: 'no',
+            unlisted_files: 0,
+            inventory_available: true,
+            chat_template: true,
+            conversions: [],
+            entry: {
+              id: 'hf.co/maker/Notes-8B',
+              name: 'Notes-8B',
+              kind: 'chat',
+              parameters: '8B',
+              context_length: 40960,
+              quants: ['Q3_K_M', 'Q4_K_M', 'Q8_0'].map((name) => ({
+                name,
+                download_bytes: 5 * gib,
+                fit: fit(),
+              })),
+            },
+            ...patch,
+          } as unknown as HuggingFaceModel
+        }
+        scope={{ project: 'shop', environment: 'staging' }}
+        onLookup={() => {}}
+      />,
+    )
+  const smaller = show({ suggested_quant: 'Q3_K_M', selected_quant: 'Q8_0' })
+  assert.match(smaller, /Q3_K_M[^Q]*Suggested/)
+  assert.match(smaller, /Q8_0[^Q]*From your link/)
+  assert.equal(smaller.match(/Suggested/g)?.length, 1)
+  assert.equal(smaller.includes('No version is known to fit'), false)
+  assert.ok(smaller.indexOf('quant=Q3_K_M') < smaller.indexOf(hubCommit.slice(0, 12) + '</code>'))
+
+  const none = show({})
+  assert.match(none, /No version is known to fit on a server here/)
+  assert.equal(/Suggested|From your link/.test(none), false)
+  const unknown = show({ inventory_available: false })
+  assert.match(unknown, /Fit is unknown right now/)
+  assert.equal(unknown.includes('No version is known to fit'), false)
+})
+
+test('a saved token is called accepted only when Hugging Face said so', () => {
+  assert.match(tokenSaved({ confirmed: true }), /^Hugging Face accepted the token/)
+  for (const answer of [{ confirmed: false }, {}]) {
+    assert.match(tokenSaved(answer), /could not confirm that it is valid/)
+    assert.equal(tokenSaved(answer).includes('accepted'), false)
+  }
+})
+
 test('the token field stays closed until it is needed and never shows a value', () => {
   const token = (needed: boolean) =>
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <HuggingFaceToken project="shop" environment="staging" needed={needed} onSaved={() => {}} />
+        <HuggingFaceToken
+          project="shop"
+          environment="staging"
+          needed={needed}
+          onChanged={() => false}
+        />
       </QueryClientProvider>,
     )
   assert.equal(/<details[^>]* open/.test(token(false)), false)
