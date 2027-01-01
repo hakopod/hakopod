@@ -1,5 +1,5 @@
 {
-  "contract_sha256": "f3ec3bd9d3e23b414231065a7e5a99f3e56f24ee044da0a7e30d9b2d33e16cc1",
+  "contract_sha256": "26c509a3099b541a0ab6e2abe9fdd521704c5aae613d1d90d32f02a61c94d22a",
   "contract_operation_count": 463,
   "literal_dashboard_call_count": 500,
   "dashboard_contract_gaps": [],
@@ -148,7 +148,7 @@
       "method": "POST",
       "path": "/settings/git-access/repositories",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:200"
+        "web/src/components/git-access.tsx:203"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -472,7 +472,7 @@
       "method": "POST",
       "path": "/settings/actions-capacity/{name}/build-image",
       "dashboard_calls": [
-        "web/src/components/actions-capacity-settings.tsx:262"
+        "web/src/components/actions-capacity-settings.tsx:264"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -790,7 +790,7 @@
       "method": "POST",
       "path": "/git/github/install/complete",
       "dashboard_calls": [
-        "web/src/components/git-app-setup.tsx:233"
+        "web/src/components/git-app-setup.tsx:235"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -814,7 +814,7 @@
       "method": "POST",
       "path": "/git/github/complete",
       "dashboard_calls": [
-        "web/src/components/git-app-setup.tsx:244"
+        "web/src/components/git-app-setup.tsx:246"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -838,7 +838,7 @@
       "method": "POST",
       "path": "/git/oauth/complete",
       "dashboard_calls": [
-        "web/src/components/git-oauth.tsx:107"
+        "web/src/components/git-oauth.tsx:109"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -1488,7 +1488,7 @@
       "method": "POST",
       "path": "/git/connections",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:437"
+        "web/src/components/git-connections.tsx:439"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -1520,7 +1520,7 @@
       "method": "POST",
       "path": "/installation/access/vpn-peers",
       "dashboard_calls": [
-        "web/src/components/vpn-settings.tsx:1082"
+        "web/src/components/vpn-settings.tsx:1086"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -1884,7 +1884,7 @@
       "method": "POST",
       "path": "/builds",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:446"
+        "web/src/components/build-form.tsx:449"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2455,7 +2455,7 @@
       "method": "DELETE",
       "path": "/git/connections/{id}",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:802"
+        "web/src/components/git-connections.tsx:804"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2485,7 +2485,7 @@
       "method": "DELETE",
       "path": "/models/hugging-face/token",
       "dashboard_calls": [
-        "web/src/components/model-hugging-face.tsx:471"
+        "web/src/components/model-hugging-face.tsx:550"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -2641,7 +2641,7 @@
       "method": "DELETE",
       "path": "/admin/private-egress-bindings/{name}",
       "dashboard_calls": [
-        "web/src/components/private-destinations.tsx:246"
+        "web/src/components/private-destinations.tsx:248"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3081,7 +3081,7 @@
       "method": "POST",
       "path": "/applications/{id}/source/deploy",
       "dashboard_calls": [
-        "web/src/components/application-source.tsx:232"
+        "web/src/components/application-source.tsx:233"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -3129,7 +3129,7 @@
       "method": "POST",
       "path": "/sources/deploy",
       "dashboard_calls": [
-        "web/src/routes/applications.import.tsx:78"
+        "web/src/routes/applications.import.tsx:80"
       ],
       "current_interface": "dedicated workflow",
       "policy": {
@@ -3202,7 +3202,7 @@
       "method": "POST",
       "path": "/builds/detect",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:212"
+        "web/src/components/build-form.tsx:215"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -3255,7 +3255,7 @@
       "method": "DELETE",
       "path": "/settings/git-access/repositories/{id}",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:277"
+        "web/src/components/git-access.tsx:280"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3359,7 +3359,7 @@
       "method": "POST",
       "path": "/admin/private-egress-bindings/discover",
       "dashboard_calls": [
-        "web/src/components/private-destinations.tsx:322"
+        "web/src/components/private-destinations.tsx:324"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -3629,7 +3629,7 @@
       "method": "GET",
       "path": "/settings/actions-capacity",
       "dashboard_calls": [
-        "web/src/components/actions-capacity-settings.tsx:134",
+        "web/src/components/actions-capacity-settings.tsx:135",
         "web/src/components/managed-actions-form.tsx:180"
       ],
       "current_interface": "separate installation invocation",
@@ -3831,7 +3831,7 @@
         "web/src/components/backend-certificate-form.tsx:79",
         "web/src/components/shell.tsx:240",
         "web/src/components/model-connect.tsx:135",
-        "web/src/components/build-form.tsx:114",
+        "web/src/components/build-form.tsx:115",
         "web/src/components/service-environment-form.tsx:72",
         "web/src/components/move-service-dialog.tsx:63",
         "web/src/components/virtual-network-connect.tsx:96",
@@ -4504,7 +4504,7 @@
       "method": "GET",
       "path": "/settings/git-access",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:31"
+        "web/src/components/git-access.tsx:32"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4529,7 +4529,7 @@
       "method": "GET",
       "path": "/git/connections/{id}",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:154"
+        "web/src/components/git-connections.tsx:155"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -4740,7 +4740,7 @@
       "method": "GET",
       "path": "/installation/login-providers/{provider}",
       "dashboard_calls": [
-        "web/src/components/login-provider-settings.tsx:40"
+        "web/src/components/login-provider-settings.tsx:41"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4789,7 +4789,7 @@
       "method": "GET",
       "path": "/installation/smtp",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:32"
+        "web/src/components/smtp-settings.tsx:33"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4814,7 +4814,7 @@
       "method": "GET",
       "path": "/installation/setup",
       "dashboard_calls": [
-        "web/src/components/installation.tsx:42"
+        "web/src/components/installation.tsx:43"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -4840,8 +4840,8 @@
       "method": "GET",
       "path": "/installation/status",
       "dashboard_calls": [
-        "web/src/components/installation.tsx:149",
-        "web/src/components/installation.tsx:297"
+        "web/src/components/installation.tsx:150",
+        "web/src/components/installation.tsx:299"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5370,8 +5370,8 @@
       "method": "GET",
       "path": "/settings/haproxy",
       "dashboard_calls": [
-        "web/src/components/proxy-settings.tsx:38",
-        "web/src/components/proxy-settings.tsx:251"
+        "web/src/components/proxy-settings.tsx:39",
+        "web/src/components/proxy-settings.tsx:253"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -5446,7 +5446,7 @@
       "method": "GET",
       "path": "/secret-providers/{name}",
       "dashboard_calls": [
-        "web/src/components/secret-provider-form.tsx:121",
+        "web/src/components/secret-provider-form.tsx:123",
         "web/src/components/secret-provider-editor.tsx:15"
       ],
       "current_interface": "separate installation invocation",
@@ -5708,7 +5708,7 @@
       "method": "GET",
       "path": "/applications/{id}/source",
       "dashboard_calls": [
-        "web/src/components/application-source.tsx:36",
+        "web/src/components/application-source.tsx:37",
         "web/src/routes/applications.$applicationId.source.tsx:26"
       ],
       "current_interface": "generic scoped invocation",
@@ -6840,7 +6840,7 @@
       "method": "GET",
       "path": "/installation/access/vpn-peers",
       "dashboard_calls": [
-        "web/src/components/vpn-settings.tsx:205"
+        "web/src/components/vpn-settings.tsx:207"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -7241,7 +7241,7 @@
       "method": "GET",
       "path": "/admin/private-egress-bindings",
       "dashboard_calls": [
-        "web/src/components/private-destinations.tsx:44"
+        "web/src/components/private-destinations.tsx:45"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -7365,7 +7365,7 @@
       "method": "GET",
       "path": "/registries",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:156",
+        "web/src/components/build-form.tsx:159",
         "web/src/components/deploy-dialog.tsx:134",
         "web/src/components/registry-settings.tsx:28",
         "web/src/components/registry-editor-page.tsx:14"
@@ -8366,7 +8366,7 @@
       "method": "POST",
       "path": "/applications/{id}/source/plan",
       "dashboard_calls": [
-        "web/src/components/application-source.tsx:132"
+        "web/src/components/application-source.tsx:133"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8416,7 +8416,7 @@
       "method": "POST",
       "path": "/sources/plan",
       "dashboard_calls": [
-        "web/src/routes/applications.import.tsx:90"
+        "web/src/routes/applications.import.tsx:92"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -8753,7 +8753,7 @@
       "method": "PUT",
       "path": "/settings/actions-capacity",
       "dashboard_calls": [
-        "web/src/components/actions-capacity-settings.tsx:169"
+        "web/src/components/actions-capacity-settings.tsx:171"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8893,7 +8893,7 @@
       "method": "PUT",
       "path": "/settings/git-access",
       "dashboard_calls": [
-        "web/src/components/git-access.tsx:72"
+        "web/src/components/git-access.tsx:74"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8947,7 +8947,7 @@
       "method": "PUT",
       "path": "/installation/login-providers/{provider}",
       "dashboard_calls": [
-        "web/src/components/login-provider-settings.tsx:225"
+        "web/src/components/login-provider-settings.tsx:227"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -8979,7 +8979,7 @@
       "method": "PUT",
       "path": "/installation/smtp",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:197"
+        "web/src/components/smtp-settings.tsx:199"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -9038,7 +9038,7 @@
       "method": "PUT",
       "path": "/admin/private-egress-bindings/{name}",
       "dashboard_calls": [
-        "web/src/components/private-destinations.tsx:186"
+        "web/src/components/private-destinations.tsx:188"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -9073,7 +9073,7 @@
       "method": "PUT",
       "path": "/secret-providers/{name}",
       "dashboard_calls": [
-        "web/src/components/secret-provider-form.tsx:86"
+        "web/src/components/secret-provider-form.tsx:88"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -9798,7 +9798,7 @@
       "method": "POST",
       "path": "/git/connections/{id}/github/setup",
       "dashboard_calls": [
-        "web/src/components/git-app-setup.tsx:102"
+        "web/src/components/git-app-setup.tsx:104"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -10397,7 +10397,7 @@
       "method": "DELETE",
       "path": "/installation/access/vpn-peers/{id}",
       "dashboard_calls": [
-        "web/src/components/vpn-settings.tsx:225"
+        "web/src/components/vpn-settings.tsx:227"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -10633,7 +10633,7 @@
       "method": "PUT",
       "path": "/models/hugging-face/token",
       "dashboard_calls": [
-        "web/src/components/model-hugging-face.tsx:406"
+        "web/src/components/model-hugging-face.tsx:478"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -10782,7 +10782,7 @@
       "method": "PATCH",
       "path": "/settings/haproxy",
       "dashboard_calls": [
-        "web/src/components/proxy-settings.tsx:214"
+        "web/src/components/proxy-settings.tsx:216"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -10871,7 +10871,7 @@
       "method": "PUT",
       "path": "/applications/{id}/source",
       "dashboard_calls": [
-        "web/src/components/application-source.tsx:306"
+        "web/src/components/application-source.tsx:308"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11066,7 +11066,7 @@
       "method": "POST",
       "path": "/git/github/start",
       "dashboard_calls": [
-        "web/src/components/git-app-setup.tsx:108"
+        "web/src/components/git-app-setup.tsx:110"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -11090,7 +11090,7 @@
       "method": "POST",
       "path": "/git/connections/{id}/authorize",
       "dashboard_calls": [
-        "web/src/components/git-oauth.tsx:56"
+        "web/src/components/git-oauth.tsx:58"
       ],
       "current_interface": "human or protocol prerequisite",
       "policy": {
@@ -11404,7 +11404,7 @@
       "method": "POST",
       "path": "/settings/actions-capacity/{name}/test",
       "dashboard_calls": [
-        "web/src/components/actions-capacity-settings.tsx:402"
+        "web/src/components/actions-capacity-settings.tsx:404"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -11483,7 +11483,7 @@
       "method": "POST",
       "path": "/installation/smtp/test",
       "dashboard_calls": [
-        "web/src/components/smtp-settings.tsx:97"
+        "web/src/components/smtp-settings.tsx:98"
       ],
       "current_interface": "separate installation invocation",
       "policy": {
@@ -11708,7 +11708,7 @@
       "method": "PUT",
       "path": "/git/connections/{id}",
       "dashboard_calls": [
-        "web/src/components/git-connections.tsx:432"
+        "web/src/components/git-connections.tsx:434"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11856,7 +11856,7 @@
       "method": "PUT",
       "path": "/builds/{id}",
       "dashboard_calls": [
-        "web/src/components/build-form.tsx:444"
+        "web/src/components/build-form.tsx:447"
       ],
       "current_interface": "generic scoped invocation",
       "policy": {
@@ -11977,7 +11977,7 @@
       "method": "POST",
       "path": "/installation/upgrade",
       "dashboard_calls": [
-        "web/src/components/installation.tsx:171"
+        "web/src/components/installation.tsx:173"
       ],
       "current_interface": "separate installation invocation",
       "policy": {

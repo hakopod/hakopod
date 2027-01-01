@@ -174,6 +174,7 @@ DELETE /databases/{id}
 DELETE /databases/{id}/public-endpoints/{endpoint}
 DELETE /external-databases/{id}
 DELETE /git/connections/{id}
+DELETE /models/hugging-face/token
 DELETE /models/{id}
 DELETE /models/{id}/keys/{key_id}
 DELETE /previews/{preview}
@@ -308,6 +309,7 @@ PUT /applications/{id}/services/{service}/name
 PUT /backup-imports/{id}/archive
 PUT /external-databases/{id}
 PUT /migrations/{id}/variables
+PUT /models/hugging-face/token
 PUT /projects/{id}/name
 PUT /registries/{name}
 PUT /secrets/{name}

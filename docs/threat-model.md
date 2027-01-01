@@ -216,7 +216,7 @@ places for the whole process, and one authorized caller can use both.
 Requests to an address that a user, a project or DNS supplies go through one shared
 address rule. It covers image registries, DNS providers, deployment notifications, site
 checks, external databases, secret providers, backup storage of a project, object
-storage and mail servers of managed platforms, and GitLab and Bitbucket. Every address
+storage and mail servers of managed platforms, GitLab and Bitbucket, and Hugging Face. Every address
 a name resolves to is checked, and the checked address is the one that is dialed. The rule accepts only
 publicly routable addresses. It refuses private and shared ranges, loopback, link-local,
 multicast, documentation and reserved ranges, 6to4 and Teredo addresses, and the
