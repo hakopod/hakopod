@@ -60,9 +60,14 @@ The 128 bounds the memory and connections of the gateway. A project gets half of
 each limit, so one project cannot take what the others need, and a single service
 can still use the highest `max_concurrency` of 64. Waiting requests get half of the
 total, so any number of services that never become ready leaves room for services
-that are awake. A third service of the same project waits for one of the two
-starts to end, but other projects do not wait for it. Two projects at their limit
-use the whole gateway.
+that are awake. They can still block cold starts: one project can hold 32 of the 64
+waiting requests, so never-ready services in two projects can stop every other
+sleeping service from starting until their requests time out. A third service of the
+same project waits for one of the two starts to end, but other projects do not wait
+for it. Two projects at their limit use the whole gateway.
+
+A burst to sleeping services is cut at the same numbers: once 32 requests of a
+project wait for a start, its next ones get 503 until a service is ready.
 
 A service or project at its concurrency limit returns
 429 at once, also while the service is still starting. Exhausted installation
