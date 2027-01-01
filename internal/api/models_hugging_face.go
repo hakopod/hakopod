@@ -270,7 +270,7 @@ func (s *Server) huggingFaceModel(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	token, err := s.Store.HuggingFaceToken(ctx, project, environment)
 	if err != nil {
-		failure(w, err)
+		modelFailure(w, err)
 		return
 	}
 	done, err := s.hubLookup(ctx)

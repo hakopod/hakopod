@@ -93,5 +93,10 @@ func (s *Store) HuggingFaceToken(ctx context.Context, project, environment strin
 	if err != nil {
 		return "", err
 	}
-	return models.OpenHubToken(s.ModelKeySecret, project, environment, sealed)
+	token, err := models.OpenHubToken(s.ModelKeySecret, project, environment, sealed)
+	if err != nil {
+		// For example after a restore with another encryption key. A retry never helps.
+		return "", &models.HubError{Code: models.HubTokenRefused, Message: "The saved Hugging Face token cannot be read on this server. Save it again, or remove it to use public models only."}
+	}
+	return token, nil
 }

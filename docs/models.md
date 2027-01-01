@@ -294,6 +294,13 @@ Nobody at Hakopod has tested these models. Read the license on the model's page:
 plan shows what the publisher states and warns when it is missing or not a known
 open-source license.
 
+### If you go back to an earlier release
+
+Releases before alpha.107 do not serve models from Hugging Face. Do not retry or change
+such a model there, because that removes the record of its files. After you upgrade
+again, choose **Retry**. If a model was retried or changed on the earlier release, delete
+it and deploy it again.
+
 ### What does not work
 
 - A server that reaches the internet only through an HTTP proxy. Hakopod connects to

@@ -213,6 +213,13 @@ func TestHuggingFaceTokenAPI(t *testing.T) {
 	if !slices.Equal(hub.tokens, []string{apiHubToken}) {
 		t.Fatalf("downloaded with %q", hub.tokens)
 	}
+	// A token sealed with another key, as after a restore, says what to do.
+	_, err = f.db.Pool.Exec(f.ctx, "UPDATE model_hugging_face_tokens SET sealed=set_byte(sealed,20,get_byte(sealed,20)#1)")
+	f.must(err)
+	if text := f.refused(writer, "GET", inspectPath("maker/tiny"), "", nil, 409, "hugging_face_token_refused"); !strings.Contains(text, "Save it again, or remove it") {
+		t.Fatal(text)
+	}
+	f.refused(writer, "POST", "/models/plan", "", hubRequest("unreadable", "maker/gated"), 409, "hugging_face_token_refused")
 	if out := f.callAs(writer, "DELETE", path, "", nil, 200); out["deleted"] != true {
 		t.Fatalf("%+v", out)
 	}
