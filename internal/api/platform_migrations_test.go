@@ -105,6 +105,8 @@ type migrationFixture struct {
 	cluster *migrationClusterFake
 	pulls   int
 	notes   int
+	// onBranch runs when GitHub has created the branch of a pull request.
+	onBranch func()
 }
 
 func newMigrationFixture(t *testing.T) *migrationFixture {
@@ -137,6 +139,9 @@ func newMigrationFixture(t *testing.T) *migrationFixture {
 		case r.Method == "GET" && r.URL.Path == "/repos/acme/shop/git/ref/heads/main":
 			w.Write([]byte(`{"object":{"sha":"` + strings.Repeat("a", 40) + `"}}`))
 		case r.Method == "POST" && r.URL.Path == "/repos/acme/shop/git/refs":
+			if f.onBranch != nil {
+				f.onBranch()
+			}
 			w.WriteHeader(201)
 			w.Write([]byte(`{}`))
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/repos/acme/shop/contents/.github/workflows/"):

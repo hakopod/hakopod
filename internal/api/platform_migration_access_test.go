@@ -129,3 +129,32 @@ func TestPlatformMigrationFollowsTheInstallationSetting(t *testing.T) {
 		t.Fatal("the migration wrote after the permission was gone", f.pulls)
 	}
 }
+
+// Opening a pull request takes several requests. Each one reads the rights of the
+// planner again.
+func TestPlatformMigrationStopsWritingWhenThePermissionEnds(t *testing.T) {
+	for name, end := range map[string]string{
+		"no longer an administrator": "UPDATE identities SET admin=false,permissions=ARRAY['deployments:write'] WHERE id=(SELECT identity_id FROM api_keys WHERE id=$1)",
+		"grant revoked":              "UPDATE api_keys SET revoked_at=now() WHERE id=$1",
+		"account disabled":           "UPDATE identities SET disabled=true WHERE id=(SELECT identity_id FROM api_keys WHERE id=$1)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMigrationFixture(t)
+			id := f.plan("shop")
+			branches := 0
+			f.onBranch = func() {
+				branches++
+				if _, err := f.db.Pool.Exec(context.Background(), end, id); err != nil {
+					t.Error(err)
+				}
+			}
+			f.call("POST", "/migrations/"+id+"/start", "start-key-0001", nil, 200)
+			if !f.s.runNextPlatformMigration(context.Background()) {
+				t.Fatal("nothing claimed")
+			}
+			if branches != 1 || f.notes != 0 || f.pulls != 0 || f.count("SELECT count(*) FROM build_configs WHERE installed_revision>0") != 0 {
+				t.Fatal("the worker kept writing", branches, f.notes, f.pulls)
+			}
+		})
+	}
+}

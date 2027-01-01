@@ -552,9 +552,10 @@ func (s *Server) deleteGitConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 // connectionCredentials is the only way to a provider token for repository work.
-// It asks the shared rule for every request, so a permission that is taken away
-// stops the next request of a handler or a background worker. repository is the
-// one that the endpoint names.
+// It asks the shared rule for every request, and authorizeGit reads the rights of
+// background work again. A permission that is taken away, or a connection that is
+// disabled, therefore stops the next request of a worker. repository is the one
+// that the endpoint names.
 func (s *Server) connectionCredentials(ctx context.Context, use store.GitUse, level gitLevel, repository string, permissions map[string]string) (map[string][]byte, error) {
 	if !strings.EqualFold(repository, use.Repository) || use.Project == "" {
 		return nil, fmt.Errorf("%w: the request does not match its approved repository", store.ErrForbidden)

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -61,12 +62,24 @@ func gitRequestAccess(method, endpoint string) gitLevel {
 	return gitWrite
 }
 
-// authorizeGit applies the shared rule to the principal in ctx.
+// authorizeGit applies the shared rule to the principal in ctx. Background work
+// runs for a long time, so the rights of its grant are read again each time.
 func (s *Server) authorizeGit(ctx context.Context, use store.GitUse, level gitLevel) error {
 	if s.Store == nil {
 		return store.ErrForbidden
 	}
-	access, err := s.Store.GitAccess(ctx, s.Store.Pool, principalOf(ctx), use)
+	p := principalOf(ctx)
+	if p != nil && p.CredentialType == "integration" {
+		current, err := s.Store.KeyPrincipal(ctx, p.KeyID)
+		if errors.Is(err, store.ErrUnauthorized) {
+			return fmt.Errorf("%w: the person this runs for no longer has access", store.ErrForbidden)
+		}
+		if err != nil {
+			return err
+		}
+		p = &current
+	}
+	access, err := s.Store.GitAccess(ctx, s.Store.Pool, p, use)
 	if err != nil {
 		return err
 	}
