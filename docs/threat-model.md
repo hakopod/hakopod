@@ -350,12 +350,13 @@ inside the provider's zones can still be taken by the first application that ask
 
 ## Serverless capacity
 
-One [activation gateway](serverless.md) serves the public serverless services of
-the whole installation, and anyone on the internet can send requests to them. A
-project can use at most half of the gateway's requests, a service at most its own
+One [activation gateway](serverless.md) serves the public serverless services of the
+whole installation, and anyone on the internet can send requests to them. A project
+can use at most half of the gateway's requests, a service at most its own
 `max_concurrency`, and requests that wait for a cold start at most half of the
-total, so a service that never becomes ready does not stop other projects. Two
-projects at their limit can still use the whole gateway between them. This is
+total, so services of one project that never become ready do not stop other
+projects. Two projects at their limit can still use the whole gateway between them,
+and never-ready services in two projects can block cold starts for everyone. This is
 fairness between projects, not protection against a flood of traffic.
 
 ## Container daemon access
