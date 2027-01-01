@@ -1,6 +1,8 @@
 module github.com/hakopod/hakopod
 
-go 1.26.12
+// Builds use the newer toolchain that .go-version names. This line stays, because the
+// qualified MyDuck runtime was built with it; see release/runtime-source-compatibility.py.
+go 1.26.8
 
 require (
 	filippo.io/age v1.3.2
