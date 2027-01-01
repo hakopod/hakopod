@@ -18,7 +18,8 @@ import tarfile
 from datetime import datetime, timezone
 
 ROOT=Path(__file__).resolve().parents[1]
-ENV=dict(os.environ,GOMAXPROCS='2',GOMEMLIMIT='256MiB',CGO_ENABLED='0',GOWORK='off')
+ENV=dict(os.environ,GOMAXPROCS='2',GOMEMLIMIT='256MiB',CGO_ENABLED='0',GOWORK='off',
+         GOTOOLCHAIN='go'+(ROOT/'.go-version').read_text().strip())
 TARGETS=[('linux','amd64'),('linux','arm64'),('darwin','amd64'),('darwin','arm64'),('windows','amd64'),('windows','arm64')]
 PUBLIC_BUILD_TAG='hakopod_selfhosted'
 

@@ -91,6 +91,13 @@ preserved. Checksums over HTTPS establish consistency with the repository releas
 they are not independent release signatures. Releases must be published by the
 trusted Hakopod maintainers.
 
+After a kill, a power cut or a crash during `installer.sh --upgrade`, the API and dashboard
+can stay stopped. Run the same command again. If it says that the release is installed
+already, the switch has happened: run `sudo sh installer.sh --update runtime`, which also
+starts the API and dashboard. Do the same after a crash during an upgrade from the
+dashboard. To return to the old release before the switch instead, run
+`sudo systemctl start hakopod-api hakopod-dashboard`.
+
 If failure happens before the switch, the updater attempts to restart the old
 management services. After the switch, new migrations may already have committed:
 it reports that administrator recovery is needed and does not automatically run
@@ -163,6 +170,10 @@ runtime update list the ones that have a newer version or an unfinished update:
 | `sudo sh installer.sh --update cert-manager` | New certificates wait. Certificates in use stay valid. |
 | `sudo sh installer.sh --update database` | The API and dashboard stop for up to a minute. Only for the PostgreSQL pod that Hakopod manages; application databases are not touched. |
 
+These are the times when all goes well. If the new version does not start, the command
+waits before it returns to the old one: in tests public traffic then stopped for about four
+minutes with HAProxy, and the API for about three with PostgreSQL.
+
 Run `runtime` first; the others need its helper. Each command:
 
 - uses the installer kit of the installed release, checked against `SHA256SUMS`, and
@@ -179,7 +190,7 @@ minutes. Pressing Ctrl-C again does not shorten that. Two exceptions finish the 
 instead: HAProxy and cert-manager once Helm has started, because Helm refuses every later
 change when it is cut off, and `--upgrade` once the new release starts.
 
-**After a kill, a power cut or a crash**, run the same command again. It looks at what
+**After a kill, a power cut or a crash** during an update, run the same command again. It looks at what
 really runs, not only at the files: it starts K3s, the API, the dashboard or the helper
 if they are stopped or still run the old version, returns an unfinished Helm change to
 its last working version, and then completes the update. If the new version does not
@@ -196,10 +207,10 @@ datastore from before it. A database update keeps a backup in
 Files edited by hand in `/opt/hakopod/maintenance` or `hakopod-maintenance.service`
 are replaced; use systemd drop-ins for your own settings.
 
-HAProxy settings saved in the dashboard are kept, also when you save them while HAProxy
-is being updated. Only if that update fails and is undone, settings saved during it are
-lost; save them again. After a kill, the next run puts back the settings from before the
-update, unless they were changed since. The new controller reads some
+HAProxy settings saved in the dashboard before the update are kept. Do not save any while
+HAProxy is being updated: they can be lost, and the command then says so. Save them again. A
+default that you removed can also come back. After a kill, the next run puts back the
+settings from before the update, unless somebody changed them since. The new controller reads some
 application annotations more strictly; see [HAProxy](haproxy.md#stricter-annotations).
 K3s updates cover this server only. Update workers that you joined yourself with the
 same K3s version afterwards.

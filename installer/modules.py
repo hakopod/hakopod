@@ -15,6 +15,7 @@ from database_controllers import ENGINES
 import locks
 import stops
 
+LOCK_FILES = ()
 KUBE = ['/opt/hakopod/tools/kubectl', '--kubeconfig=/etc/hakopod/admin-kubeconfig', '--request-timeout=15s']
 
 def documents(text):
@@ -30,7 +31,9 @@ def read(*args):
 
 def run(*args):
     # In its own session, a Ctrl-C in the terminal does not end Helm halfway.
-    subprocess.run(args,check=True,timeout=240,start_new_session=args[:1]==(HELM[0],))
+    # It also keeps the installation lock when this process is killed while Helm works.
+    helm=args[:1]==(HELM[0],)
+    subprocess.run(args,check=True,timeout=240,start_new_session=helm,pass_fds=LOCK_FILES if helm else ())
 
 AGENT=Path('/opt/hakopod/vpn/hakopod-vpn')
 UNITS=Path('/etc/systemd/system')
@@ -130,20 +133,31 @@ def refuse_harmful_annotations(read_json):
             'Take the annotation out of the Kubernetes patch of the application, then remove it here:\n'
             +'\n'.join('  sudo '+' '.join(KUBE[:2])+' annotate ingress '+name+' haproxy.org/rate-limit-requests- haproxy.com/rate-limit-requests-' for name in found))
 
-def ingress_config(read_json):
-    return read_json('-n','haproxy-controller','get','configmap',INGRESS).get('data') or {}
+def ingress_state(read_json, *args):
+    """The HAProxy settings with Hakopod's own record of them, and the metadata they come from.
+    The API refuses settings that do not match that record, so both are always put back together."""
+    item=read_json('-n','haproxy-controller','get','configmap',INGRESS,*args)
+    meta=item.get('metadata') or {}
+    return {'data':item.get('data') or {},
+            'annotations':{key:value for key,value in (meta.get('annotations') or {}).items() if key.startswith('hakopod.io/')}},meta
 
-def ingress_changed(read_json):
-    """Whether somebody other than Helm wrote the settings after the copy was made."""
-    meta=read_json('-n','haproxy-controller','get','configmap',INGRESS,'--show-managed-fields').get('metadata') or {}
-    copied=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(INGRESS_COPY.stat().st_mtime))
-    return any(item.get('manager')!='helm' and item.get('time','')>copied for item in meta.get('managedFields',[]))
+def ingress_revision(state):
+    return state['annotations'].get('hakopod.io/proxy-revision')
+
+def ingress_changed(saved, read_json):
+    """Whether a person changed the settings after the copy was made and Helm did not overwrite that.
+    The API also writes its log format there by itself, so its writes count only with a new revision."""
+    state,meta=ingress_state(read_json,'--show-managed-fields')
+    last=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(INGRESS_COPY.stat().st_mtime))
+    writes=[(item.get('manager'),item.get('time','')) for item in meta.get('managedFields',[])]
+    last=max([last]+[moment for name,moment in writes if name=='helm'])
+    return any(moment>last and (name!='hakopod' or ingress_revision(state)!=ingress_revision(saved)) for name,moment in writes if name!='helm')
 
 def settle_ingress(read_json, run_command, output):
     """Finish what an interrupted HAProxy change left behind: its settings and its Helm release."""
     if INGRESS_COPY.exists():
         saved=json.loads(INGRESS_COPY.read_text())
-        if ingress_config(read_json)!=saved and ingress_changed(read_json):
+        if ingress_state(read_json)[0]!=saved and ingress_changed(saved,read_json):
             kept=INGRESS_COPY.with_suffix('.old')
             INGRESS_COPY.replace(kept)
             print('HAProxy settings were changed after an interrupted update, so they stay as they are. The settings from before that update are in '+str(kept)+'.',flush=True)
@@ -161,18 +175,26 @@ def ingress_values(read_json, output):
     values=json.loads(output([*HELM,'-n','haproxy-controller','get','values','hakopod-ingress','-o','json'],timeout=30,text=True)) or {}
     controller=values.setdefault('kubernetes-ingress',{}).setdefault('controller',{})
     controller['replicaCount']=read_json('-n','haproxy-controller','get','deployment',INGRESS)['spec']['replicas']
-    controller['config']=live=ingress_config(read_json)
+    live=ingress_state(read_json)[0]
+    controller['config']=live['data']
     host.write(INGRESS_COPY,json.dumps(live))
     return values,live
 
 def keep_ingress_config(live, read_json, run_command, succeeded=False):
     """Put the settings back after Helm ran. Helm adds missing defaults, and a
     rollback removes everything it did not install, traffic rules included.
-    After a success, settings saved in the dashboard while Helm waited stay."""
-    if ingress_config(read_json)!=live and not (succeeded and ingress_changed(read_json)):
+    After a success, settings saved in the dashboard after Helm wrote its own stay."""
+    current=ingress_state(read_json)[0]
+    if current!=live and not (succeeded and ingress_changed(live,read_json)):
+        path=lambda key:'/metadata/annotations/'+key.replace('~','~0').replace('/','~1')
+        change=[{'op':'add','path':'/data','value':live['data']}]
+        change+=[{'op':'add','path':path(key),'value':value} for key,value in live['annotations'].items() if current['annotations'].get(key)!=value]
+        change+=[{'op':'remove','path':path(key)} for key in current['annotations'] if key not in live['annotations']]
         with tempfile.TemporaryDirectory(prefix='hakopod-ingress-') as tmp:
-            patch=Path(tmp)/'patch.json';patch.write_text(json.dumps([{'op':'add','path':'/data','value':live}]))
+            patch=Path(tmp)/'patch.json';patch.write_text(json.dumps(change))
             run_command(*KUBE,'-n','haproxy-controller','patch','configmap',INGRESS,'--type=json','--patch-file',str(patch))
+        if ingress_revision(current)!=ingress_revision(live):
+            print('HAProxy settings that were saved in the dashboard during this change are lost. Check them under Settings > Hakopod Edge and save them again.',flush=True)
     INGRESS_COPY.unlink(missing_ok=True)
 
 def set_public_tcp_ports(requested, config_path=CONFIG, api_env=API_ENV, chart=None, run_command=None, read_json=None, port_free=None, output=None):
@@ -231,9 +253,12 @@ def main(module, workspace_profile=None, *, engines=None, plan_path=None, review
     os.umask(0o077)
     # This broader lock also covers the ordinary qualification probe, after
     # runtime installation hands off its separate local maintenance lock.
-    with locks.acquire():
+    global LOCK_FILES
+    with locks.acquire() as lock:
+        LOCK_FILES=tuple(getattr(lock,'descriptors',()))
         options = {key: value for key, value in {'engines': engines, 'plan_path': plan_path, 'review_path': review_path, 'runtime_class_only': runtime_class_only or None, 'adopt_node': adopt_node, 'ports': ports}.items() if value is not None}
-        return apply_module(module, workspace_profile, **options)
+        try:return apply_module(module, workspace_profile, **options)
+        finally:LOCK_FILES=()
 
 def apply_module(module, workspace_profile=None, *, engines=None, plan_path=None, review_path=None, runtime_class_only=False, adopt_node=None, ports=None):
     if (workspace_profile is not None or runtime_class_only or adopt_node) and module != 'managed-actions':

@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import subprocess
 import tempfile
@@ -20,12 +22,12 @@ class PublicTCPModuleTest(unittest.TestCase):
         self.chart.mkdir()
         (self.chart / 'Chart.yaml').write_text('name: hakopod-platform\n')
         self.commands = []
-        self.status, self.changed_at = 'deployed', ''
+        self.status, self.changed_at, self.helm_at, self.notes = 'deployed', '', '', {'hakopod.io/proxy-revision': '4'}
         for target, name, value in ((modules, 'INGRESS_COPY', root / 'haproxy-settings.json'), (modules.stops, 'install', lambda: None)):
             patcher = patch.object(target, name, value); patcher.start(); self.addCleanup(patcher.stop)
         self.claims, self.ingresses = [], []
         self.live = {'maxconn': '4096', 'frontend-config-snippet': 'traffic rules'}
-        self.after_helm, self.helm_fails, self.patched = None, False, None
+        self.after_helm, self.after_notes, self.helm_fails, self.patched = None, None, False, None
         self.values = {'kubernetes-ingress': {'controller': {'service': {'type': 'ClusterIP', 'tcpPorts': []}}}}
 
     def tearDown(self):
@@ -35,7 +37,7 @@ class PublicTCPModuleTest(unittest.TestCase):
         if 'configmaps' in args: return {'items': [{'metadata': {'name': 'hakopod-tcp-port-' + str(p)}} for p in self.claims]}
         if 'ingresses' in args: return {'items': [{'metadata': {'name': 'web', 'namespace': 'shop', 'annotations': item}} for item in self.ingresses]}
         if 'deployment' in args: return {'spec': {'replicas': 2}}
-        return {'data': self.live, 'metadata': {'managedFields': [{'manager': 'helm', 'time': '2999-01-01T00:00:00Z'}, {'manager': 'hakopod-server', 'time': self.changed_at}]}}
+        return {'data': self.live, 'metadata': {'annotations': {**self.notes, 'meta.helm.sh/release-name': 'x'}, 'managedFields': [{'manager': 'helm', 'time': self.helm_at}, {'manager': 'hakopod', 'time': self.changed_at}]}}
 
     def output(self, command, **_):
         if 'list' in command: return json.dumps([{'name': 'hakopod-ingress', 'status': self.status}] if self.status and '--all' in command else [])
@@ -49,6 +51,7 @@ class PublicTCPModuleTest(unittest.TestCase):
             if 'upgrade' in args:
                 self.uploaded = json.loads(Path(args[args.index('--values') + 1]).read_text())
                 if self.after_helm is not None: self.live = self.after_helm
+                if self.after_notes is not None: self.notes = self.after_notes
                 if self.helm_fails: raise subprocess.CalledProcessError(1, 'helm')
             if '--patch-file' in args:
                 self.patched = json.loads(Path(args[args.index('--patch-file') + 1]).read_text())
@@ -109,20 +112,35 @@ class PublicTCPModuleTest(unittest.TestCase):
             modules.settle_release('HAProxy', 'hakopod-ingress', 'haproxy-controller', run, self.output)
 
     def test_settings_of_an_interrupted_update_come_back_unless_changed_since(self):
-        saved = {'maxconn': '2000', 'frontend-config-snippet': 'rules'}
+        data, body = {'maxconn': '2000', 'frontend-config-snippet': 'rules'}, 'hakopod.io/max-content-length'
+        saved = {'data': data, 'annotations': {'hakopod.io/proxy-revision': '4', body: '1024'}}
+        # The API wrote its own log format after the kill. That is no change by a person.
+        self.changed_at, self.notes = '2999-01-01T00:00:00Z', {'hakopod.io/proxy-revision': '4', 'hakopod.io/new': 'x'}
         modules.INGRESS_COPY.write_text(json.dumps(saved))
         self.apply([465, 587])
-        self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': saved}])
-        self.patched, self.changed_at = None, '2999-01-01T00:00:00Z'
+        self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': data}, {'op': 'add', 'path': '/metadata/annotations/hakopod.io~1max-content-length', 'value': '1024'},
+                                        {'op': 'remove', 'path': '/metadata/annotations/hakopod.io~1new'}])
+        self.patched, self.notes = None, {'hakopod.io/proxy-revision': '5'}
         modules.INGRESS_COPY.write_text(json.dumps(saved))
         self.apply([465, 993])
         self.assertIsNone(self.patched)
         self.assertEqual(json.loads(modules.INGRESS_COPY.with_suffix('.old').read_text()), saved)
 
     def test_settings_saved_while_helm_runs_are_kept(self):
-        self.after_helm, self.changed_at = dict(self.live, maxconn='9000'), '2999-01-01T00:00:00Z'
+        live, self.changed_at, self.after_notes = dict(self.live), '2999-01-01T00:00:02Z', {'hakopod.io/proxy-revision': '5'}
+        self.after_helm, self.helm_at = dict(live, maxconn='9000'), '2999-01-01T00:00:01Z'
         self.apply([465, 587])
         self.assertIsNone(self.patched)
+        # Helm wrote after the dashboard, so its record no longer matches the settings.
+        self.live, self.notes, self.helm_at = live, {'hakopod.io/proxy-revision': '4'}, '2999-01-01T00:00:03Z'
+        with contextlib.redirect_stdout(io.StringIO()) as output: self.apply([465, 587, 993])
+        self.assertEqual(self.patched, [{'op': 'add', 'path': '/data', 'value': live}, {'op': 'add', 'path': '/metadata/annotations/hakopod.io~1proxy-revision', 'value': '4'}])
+        self.assertIn('are lost', output.getvalue())
+
+    def test_helm_keeps_the_installation_lock(self):
+        with patch.object(modules, 'LOCK_FILES', (7,)), patch.object(modules.subprocess, 'run') as run:
+            modules.run(modules.HELM[0], 'upgrade'); modules.run('systemctl', 'restart', 'x')
+        self.assertEqual([call.kwargs['pass_fds'] for call in run.call_args_list], [(7,), ()])
 
     def test_a_port_that_haproxy_already_opened_is_not_busy(self):
         read = self.read
