@@ -3,9 +3,12 @@ import type {} from '@tanstack/react-start'
 import { routeTree } from './routeTree.gen'
 import { ErrorState } from './components/shared'
 import { APIError } from './lib/api'
+import { newNonce } from './server/security-headers'
 export function getRouter() {
   return createRouter({
     routeTree,
+    // Made once for each request. The router reads it before server.ts runs.
+    ssr: import.meta.env.SSR && !import.meta.env.DEV ? { nonce: newNonce() } : undefined,
     scrollRestoration: true,
     defaultPreload: false,
     defaultErrorComponent: ({ error, reset }) => (

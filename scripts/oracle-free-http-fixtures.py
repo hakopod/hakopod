@@ -13,7 +13,7 @@ import tempfile
 import time
 from urllib.parse import quote
 
-POSTGRES_IMAGE = "docker.io/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+POSTGRES_IMAGE = "docker.io/library/postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73"
 S3_IMAGE = "chrislusf/seaweedfs:4.06@sha256:a064c6923daf4451c943cec2f437a67523d7792ee589089bc4d4c27a61d78dea"
 IDENTITY = re.compile(r"^[a-f0-9]{64}$")
 
