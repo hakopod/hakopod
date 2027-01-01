@@ -122,7 +122,8 @@ and the part that is wrong. An empty value means unset, except where noted.
 
 | Annotation | Value |
 | --- | --- |
-| `abortonclose`, `check`, `cors-allow-credentials`, `cors-enable`, `cors-respond-to-options`, `forwarded-for`, `server-ssl`, `ssl-redirect` | `true` or `false` (also `on`, `off`, `enabled`, `disabled`) |
+| `abortonclose`, `check`, `cors-enable`, `forwarded-for`, `server-ssl`, `ssl-redirect` | `true` or `false` (also `on`, `off`, `enabled`, `disabled`) |
+| `cors-allow-credentials`, `cors-respond-to-options` | `true` or `false` |
 | `timeout-check`, `timeout-server` | A time such as `500ms`, `30s`, `5m`, `1h` or `2d`, at most about 24 days |
 | `check-interval`, `rate-limit-period` | The same, above zero. An empty `rate-limit-period` is refused |
 | `cors-max-age` | The same, or `-1s` |
@@ -134,7 +135,7 @@ and the part that is wrong. An empty value means unset, except where noted.
 | `rate-limit-whitelist` | The same, at most 40 |
 | `load-balance` | `roundrobin`, `static-rr`, `leastconn`, `first`, `source`, `random`, `rdp-cookie`, `hdr(name)`, `uri` or `url_param name`, with their usual options |
 | `check-http` | A path, or a method, a path and optionally `HTTP/1.0` or `HTTP/1.1` |
-| `cookie-persistence`, `cookie-persistence-no-dynamic` | A cookie name |
+| `cookie-persistence`, `cookie-persistence-no-dynamic` | A cookie name; set only one of the two |
 | `send-proxy-protocol` | `proxy`, `proxy-v1`, `proxy-v2`, `proxy-v2-ssl` or `proxy-v2-ssl-cn` |
 | `server-proto` | `h1` or `h2` |
 | `cors-allow-headers` | Header names separated by commas, or `*` |
@@ -277,7 +278,10 @@ a type. These values may have worked before and are refused now:
 - `request-set-header` for `Host`, `X-Real-IP` or another header Hakopod Edge reads;
 - `patterns/` files in address lists, and more than 40 addresses in
   `rate-limit-whitelist`;
-- `rate-limit-requests` without `rate-limit-period`, which never limited anything;
+- `rate-limit-requests` without `rate-limit-period`. **Remove this one before you update
+  HAProxy or restart the server**; see below;
+- `cors-allow-credentials` and `cors-respond-to-options` with `on`, `1` or `enabled`, which
+  had no effect, and both cookie annotations together, which set no cookie;
 - a `rate-limit-size` below `100k` or above `1m`, and a `scale-server-slots` above
   1000;
 - a `cors-allow-origin` that uses spaces, quotes, `#`, look-around or other
@@ -291,3 +295,22 @@ annotation stays on the object in the cluster. Its next release, restart or
 rollback fails with the name of the annotation. New custom hostnames of that
 service wait; hostnames you remove are still taken out of the routing at once.
 Change or remove the annotation in the patch and deploy.
+
+**A rate limit without a period can stop all public traffic.** With such an annotation in
+the cluster, HAProxy refuses the settings of every application. A running controller keeps
+its last good settings, but a controller that starts again never becomes ready. This is also
+so in earlier releases. `installer.sh --update ingress` and the public TCP module check for it
+and refuse to continue. Check yourself before you restart a server:
+
+```sh
+sudo /opt/hakopod/tools/kubectl --kubeconfig=/etc/hakopod/admin-kubeconfig get ingress -A \
+  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,REQUESTS:.metadata.annotations.haproxy\.org/rate-limit-requests,PERIOD:.metadata.annotations.haproxy\.org/rate-limit-period'
+```
+
+Every row with a number under `REQUESTS` needs a time under `PERIOD`. If it says `<none>`,
+take the annotation out of the patch of the application, then remove it from the cluster:
+
+```sh
+sudo /opt/hakopod/tools/kubectl --kubeconfig=/etc/hakopod/admin-kubeconfig \
+  annotate ingress -n NAMESPACE NAME haproxy.org/rate-limit-requests-
+```

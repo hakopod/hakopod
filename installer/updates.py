@@ -523,6 +523,7 @@ def update_chart(label, name, namespace, chart, values, change, settle):
 
 def ingress(config):
     require_runtime()
+    modules.refuse_harmful_annotations(read)
     chart = KIT / 'deploy/charts/hakopod-platform'
     def settle():
         with stops.held(): modules.settle_ingress(read, helm_change, helm_output)

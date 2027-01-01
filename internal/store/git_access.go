@@ -122,20 +122,29 @@ func (s *Store) GitAccess(ctx context.Context, q gitQuerier, principal *Principa
 	return access, nil
 }
 
-// RequireApprovalProof asks for the second factor before the approval of p opens
-// a repository to a project that may not use it yet. Everybody who deploys there
-// can read it from then on, also after the password of p was reset. A migration
-// grant passes, because planning the migration asked for the proof.
-func (s *Store) RequireApprovalProof(ctx context.Context, q rowQuerier, p Principal, use GitUse) error {
+// RepositoryApprover returns whom to record as the one who approved a repository for
+// a project. Everybody who deploys there can read it from then on, also after the
+// password of p was reset, so a session must have proven its second factor. Without
+// that proof p can still use a repository that the project may use already, which
+// records nobody and ends with the earlier approval. A migration grant passes,
+// because planning the migration asked for the proof.
+func (s *Store) RepositoryApprover(ctx context.Context, q rowQuerier, p Principal, use GitUse) (string, error) {
 	if p.CredentialType == "integration" {
-		return nil
+		return p.ID, nil
 	}
 	var approved bool
 	err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+approvedRepositories+` r WHERE r.connection_id=$2 AND r.repository=$3)`, use.Project, use.connection(), strings.ToLower(use.Repository)).Scan(&approved)
-	if err != nil || approved {
-		return err
+	if err != nil {
+		return "", err
 	}
-	return s.RequireProvenSession(ctx, q, p)
+	err = s.RequireProvenSession(ctx, q, p)
+	if approved && (errors.Is(err, ErrFactorUnproven) || errors.Is(err, ErrUnauthorized)) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return p.ID, nil
 }
 
 func (p Principal) approvesGit(use GitUse, connectionProject string, own, projectsMayConnect bool) bool {

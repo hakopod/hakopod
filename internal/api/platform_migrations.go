@@ -388,8 +388,11 @@ func (s *Server) approveMigrationBuilds(ctx context.Context, project, environmen
 			return err
 		}
 		if p := principalOf(ctx); p != nil {
-			if err := s.Store.RequireApprovalProof(ctx, s.Store.Pool, *p, migrationGitUse(b, project, environment, application)); err != nil {
+			// The worker records the planner as approver, so there must be one.
+			if approver, err := s.Store.RepositoryApprover(ctx, s.Store.Pool, *p, migrationGitUse(b, project, environment, application)); err != nil {
 				return err
+			} else if approver == "" {
+				return store.ErrFactorUnproven
 			}
 		}
 	}

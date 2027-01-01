@@ -242,11 +242,10 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 	}
 	approver := ""
 	if access.Approve {
-		if err = s.Store.RequireApprovalProof(r.Context(), tx, who(r), b.gitUse(environmentImportScope{Project: a.Project, Environment: a.Environment, Application: a.Name})); err != nil {
+		if approver, err = s.Store.RepositoryApprover(r.Context(), tx, who(r), b.gitUse(environmentImportScope{Project: a.Project, Environment: a.Environment, Application: a.Name})); err != nil {
 			failure(w, err)
 			return
 		}
-		approver = who(r).ID
 	}
 	_, err = tx.Exec(r.Context(), `INSERT INTO application_sources(application_id,repository,branch,path,auto_deploy,grant_id,provider,connection_id,repository_approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(application_id) DO UPDATE SET connection_id=EXCLUDED.connection_id,provider=EXCLUDED.provider,repository=EXCLUDED.repository,branch=EXCLUDED.branch,path=EXCLUDED.path,auto_deploy=EXCLUDED.auto_deploy,grant_id=EXCLUDED.grant_id,revision=application_sources.revision+1,updated_at=now(),
 		repository_approved_by=CASE WHEN $9<>'' OR $10 THEN $9 ELSE application_sources.repository_approved_by END`, a.ID, b.Repository, b.Branch, b.Path, b.AutoDeploy, grant, b.Provider, b.ConnectionID, approver, repositoryChanged)
@@ -256,7 +255,7 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, err = tx.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'source.configure',$3)", who(r).ID, who(r).KeyID, a.ID)
 	}
-	if err == nil && repositoryChanged && access.Approve {
+	if err == nil && repositoryChanged && approver != "" {
 		_, err = tx.Exec(r.Context(), "INSERT INTO audit_events(identity_id,key_id,action,resource) VALUES($1,$2,'source.repository.approve',$3)", who(r).ID, who(r).KeyID, a.ID+":"+b.Repository)
 	}
 	if err == nil {

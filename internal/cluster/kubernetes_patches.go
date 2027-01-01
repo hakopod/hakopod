@@ -416,6 +416,9 @@ func guardService(generated, patched *corev1.Service) error {
 	if err := guardMetadata("metadata", generated.ObjectMeta, patched.ObjectMeta, serviceAnnotation, never); err != nil {
 		return err
 	}
+	if err := haproxyCookieRule(patched.Annotations); err != nil {
+		return err
+	}
 	// type, selector, clusterIP, externalIPs, loadBalancerIP and every other
 	// field that could expose the service outside the cluster stay generated.
 	if err := sameExcept("spec", generated.Spec, patched.Spec, serviceSpecPatchable...); err != nil {
