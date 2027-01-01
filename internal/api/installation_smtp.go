@@ -136,6 +136,9 @@ func decodeSMTP(w http.ResponseWriter, r *http.Request, value any) bool {
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(value); err != nil {
+		if slowBody(w, err) {
+			return false
+		}
 		problem(w, 400, "invalid_request", "SMTP settings require a valid JSON object with known fields")
 		return false
 	}

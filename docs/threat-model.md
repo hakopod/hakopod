@@ -171,6 +171,68 @@ have to start again. With fewer networks, people who share a large network with 
 waiting sign-ins are affected first. People who are signed in are not affected. If this
 happens, limit who can reach the dashboard with the network access policy.
 
+## Dashboard
+
+Every dashboard response tells the browser not to show it in a frame, so another
+site cannot lay its own page over a dashboard button. This includes public status
+pages. Pages also carry a content security policy: they run only the dashboard's own
+scripts, load data only from the dashboard, and send forms only to the dashboard or
+github.com, which GitHub App setup needs. Inline styles stay allowed because the code
+editor and the terminal need them. A proxy in front of the dashboard that adds its own
+inline script to pages will find that script blocked.
+
+The dashboard passes request bodies for API keys, CLI sessions, MCP and session calls
+to the API as they arrive. The API checks the credential first, so a request with an
+unknown key costs little dashboard memory and takes no session call place. Routes that
+need no login accept at most 64 KiB within 15 seconds, except repository webhooks, which
+keep their provider limits and have the same 15 seconds. Bodies
+the dashboard has to hold are limited to 32 MiB in total for requests without a login
+and 32 MiB for signed-in people, and one sender or session to 8 MiB of that. When this
+is full, the upload that has been open longest is dropped first.
+
+When the API answers before an upload ends, the dashboard passes the answer on at once.
+It then keeps reading and drops what it reads, because some clients read the answer only
+after they have sent everything. It does this for at most 15 seconds, up to the size
+limit of the route, for 32 uploads at a time and at 64 MiB per second for all of them
+together. Beyond that it closes the connection, and the client may not see the answer.
+
+The API handles 64 requests at a time. At most 32 of them may wait for a slow request
+body, so slow uploads leave places for sign-in, health checks and pages. When there are
+more, the person with the most waiting uploads loses one: the oldest of their API key or
+session that has the most. An API key counts for the person who created it, so one busy
+key gives way before that person's other keys and sessions. Uploads without a login count
+by address. This also protects an API that clients reach without the dashboard. After the
+credential is checked, a body has 30 seconds to arrive. Session call input has 15 seconds.
+A dropped or late body receives 408 `body_timeout`, and nothing was started.
+
+A sender is one IPv4 address or one IPv6 /64 network. Behind a proxy, the dashboard
+sees one sender. These limits protect memory. They do not replace a rate limit or
+connection limit in front of a public dashboard. The API still has two session call
+places for the whole process, and one authorized caller can use both.
+
+## Outgoing requests
+
+Requests to an address that a user, a project or DNS supplies go through one shared
+address rule. It covers image registries, DNS providers, deployment notifications, site
+checks, external databases, secret providers, backup storage of a project, object
+storage and mail servers of managed platforms, and GitLab and Bitbucket. Every address
+a name resolves to is checked, and the checked address is the one that is dialed. The rule accepts only
+publicly routable addresses. It refuses private and shared ranges, loopback, link-local,
+multicast, documentation and reserved ranges, 6to4 and Teredo addresses, and the
+metadata addresses `169.254.169.254`, `168.63.129.16`, `100.100.100.200` and
+`fd00:ec2::254`. A NAT64 address in `64:ff9b::/96` is judged by the IPv4 address inside
+it, so a network with DNS64 can use these features, and a NAT64 form of a private or
+metadata address stays refused. Other NAT64 prefixes are refused.
+
+Where a feature lets an administrator allow a private network, that permission cannot
+open loopback, link-local or metadata addresses. An installation-wide backup destination
+is the exception: only an administrator can save one, and it may use any address.
+
+Two more clients do not use this rule on purpose: the sign-in providers and the mail
+server of the installation. Only an installation administrator or the server
+configuration can set them, and both often run in a private network. Hakopod connects to
+the address they give, including a private one.
+
 ## Workload boundaries
 
 Containers run without service-account token mounts, privilege escalation,

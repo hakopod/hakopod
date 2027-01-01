@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/hakopod/hakopod/internal/externaldatabase"
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/spec"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -21,7 +22,7 @@ import (
 
 func externalDatabaseAddressAllowed(t Target, raw string) bool {
 	ip, err := netip.ParseAddr(raw)
-	if err != nil || ip != ip.Unmap() || !externaldatabase.PublicAddress(ip) {
+	if err != nil || ip != ip.Unmap() || !outbound.Public(ip) {
 		return false
 	}
 	if t.policy != nil {
@@ -30,7 +31,7 @@ func externalDatabaseAddressAllowed(t Target, raw string) bool {
 			if err != nil {
 				return false
 			}
-			if prefix.Contains(ip) {
+			if outbound.Within(prefix, ip) {
 				return false
 			}
 			if prefix.Addr().Is4In6() {
@@ -38,7 +39,7 @@ func externalDatabaseAddressAllowed(t Target, raw string) bool {
 					return false
 				}
 				normalized := netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
-				if normalized.Contains(ip) {
+				if outbound.Within(normalized, ip) {
 					return false
 				}
 			}

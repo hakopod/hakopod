@@ -1,4 +1,17 @@
-import { apiURL, boundedBytes, privateHeaders } from './session.ts'
+import {
+  apiTimeout,
+  copyLength,
+  jsonAnswer,
+  streamedBody,
+  type StreamedBody,
+} from './request-body.ts'
+import { apiURL, privateHeaders } from './session.ts'
+
+const bodyLimit = () =>
+  Response.json(
+    { error: { code: 'body_limit', message: 'MCP request exceeds 512 KiB.' } },
+    { status: 413, headers: privateHeaders },
+  )
 
 // External MCP clients supply their own scoped key. Never substitute a browser
 // session or forward its cookies, workspace headers or arbitrary upstream headers.
@@ -14,6 +27,7 @@ export async function forwardMCP(request: Request) {
   // challenge for this connection, so only the method and query go upstream.
   const authorization = request.headers.get('Authorization')
   const bearer = authorization?.startsWith('Bearer ') ? authorization : null
+  let upload: StreamedBody | undefined
   try {
     const headers = new Headers(bearer ? { Authorization: bearer } : {})
     for (const name of [
@@ -27,18 +41,17 @@ export async function forwardMCP(request: Request) {
       if (value !== null) headers.set(name, value)
     }
     const body =
-      bearer && request.method === 'POST' ? await boundedBytes(request, 512 * 1024) : undefined
-    if (body === null)
-      return Response.json(
-        { error: { code: 'body_limit', message: 'MCP request exceeds 512 KiB.' } },
-        { status: 413, headers: privateHeaders },
-      )
+      bearer && request.method === 'POST'
+        ? await streamedBody(request, 512 * 1024, headers)
+        : undefined
+    if (body === null) return bodyLimit()
+    upload = body
     const response = await fetch(apiURL('mcp') + new URL(request.url).search, {
+      ...body?.init,
       method: request.method,
       headers,
-      body,
       redirect: 'error',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(35000)]),
+      signal: apiTimeout(request.signal, upload),
     })
     const returned = new Headers(privateHeaders)
     for (const name of [
@@ -52,14 +65,19 @@ export async function forwardMCP(request: Request) {
       const value = response.headers.get(name)
       if (value !== null) returned.set(name, value)
     }
-    return new Response(response.body, { status: response.status, headers: returned })
+    copyLength(response, returned)
+    const answer = new Response(response.body, { status: response.status, headers: returned })
+    return upload ? await upload.answer(answer) : answer
   } catch {
-    return Response.json(
+    if (upload?.exceeded) return bodyLimit()
+    const answer = jsonAnswer(
       {
         error: { code: 'mcp_unavailable', message: 'The MCP endpoint is temporarily unavailable.' },
       },
-      { status: 503, headers: privateHeaders },
+      503,
+      privateHeaders,
     )
+    return upload ? upload.answer(answer) : answer
   }
 }
 

@@ -208,6 +208,9 @@ func decodeDatabaseQuery(w http.ResponseWriter, r *http.Request, q *database.Que
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
 	if err := decoder.Decode(q); err != nil {
+		if slowBody(w, err) {
+			return false
+		}
 		problem(w, 400, "invalid_request", "Submit one JSON query object with known fields.")
 		return false
 	}

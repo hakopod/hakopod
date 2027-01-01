@@ -14,6 +14,18 @@ assert.ok(stylesheet, 'SSR document includes a stylesheet')
 const css = await request(stylesheet[1])
 assert.equal(css.status, 200)
 assert.match(css.headers.get('content-type'), /text\/css/)
+for (const answer of [html, css, unauthorized]) {
+  assert.equal(answer.headers.get('x-frame-options'), 'DENY')
+  assert.equal(answer.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(answer.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+}
+const nonce = html.headers.get('content-security-policy').match(/script-src 'self' 'nonce-([^']+)'/)
+assert.ok(nonce, 'pages accept only scripts with their own nonce')
+for (const [tag] of source.matchAll(/<script\b[^>]*>/g))
+  assert.ok(
+    tag.includes(` src="`) || tag.includes(`nonce="${nonce[1]}"`),
+    'inline scripts carry it',
+  )
 
 for (const provider of ['github', 'gitlab']) {
   const webhookMethod = await request(`/api/v1/webhooks/${provider}`)
@@ -34,7 +46,7 @@ const oversizedSignIn = await request('/session', {
 assert.equal(oversizedSignIn.status, 413)
 if (process.argv.includes('--public-only')) {
   console.log(
-    'PASS: production SSR/static assets; unauthorized access; cross-origin rejection; sign-in body bound. Backend authentication intentionally not exercised.',
+    'PASS: production SSR/static assets and protection headers; unauthorized access; cross-origin rejection; sign-in body bound. Backend authentication intentionally not exercised.',
   )
   process.exit(0)
 }

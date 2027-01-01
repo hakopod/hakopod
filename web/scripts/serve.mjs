@@ -14,6 +14,8 @@ serve({
   fetch: application.fetch,
   gracefulShutdown: true,
   middleware: [
+    // Static files get the protection headers that pages already have.
+    async (_request, next) => application.secure(await next()),
     staticMiddleware({ dir: fileURLToPath(new URL('../dist/client/', import.meta.url)) }),
   ],
 })

@@ -353,7 +353,9 @@ func (s *Server) gateAgentAccess(w http.ResponseWriter, r *http.Request, p store
 	}
 	body, tooLarge, err := gateBody(r)
 	if err != nil {
-		problem(w, 400, "invalid_body", "The request body could not be read.")
+		if !slowBody(w, err) {
+			problem(w, 400, "invalid_body", "The request body could not be read.")
+		}
 		return false
 	}
 	var fields gateFields

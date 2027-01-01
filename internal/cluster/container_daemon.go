@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/pelletier/go-toml/v2"
 	appsv1 "k8s.io/api/apps/v1"
@@ -107,16 +108,16 @@ func ValidateContainerDaemonEndpoint(endpoint, apiHost string) error {
 	if address.IsLoopback() {
 		return fmt.Errorf("endpoint must not be loopback or localhost; a daemon on this node is not a granted destination")
 	}
-	if address.IsLinkLocalUnicast() || address.IsLinkLocalMulticast() || netip.MustParsePrefix("169.254.0.0/16").Contains(address) {
-		return fmt.Errorf("endpoint must not be link-local or the instance metadata address")
+	if address.IsUnspecified() || address.IsMulticast() {
+		return fmt.Errorf("endpoint must be a single routable unicast address")
+	}
+	if !outbound.Grantable(address) {
+		return fmt.Errorf("endpoint must not be link-local or a cloud metadata address")
 	}
 	for _, reserved := range containerDaemonReservedNetworks {
 		if netip.MustParsePrefix(reserved).Contains(address) {
 			return fmt.Errorf("endpoint must not be inside the cluster pod or Service networks")
 		}
-	}
-	if address.IsUnspecified() || address.IsMulticast() {
-		return fmt.Errorf("endpoint must be a single routable unicast address")
 	}
 	if apiHost != "" && containerDaemonMatchesAPIServer(address, apiHost) {
 		return fmt.Errorf("endpoint must not be the Kubernetes API server address")

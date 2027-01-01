@@ -339,7 +339,10 @@ func decodeLoginProvider(w http.ResponseWriter, r *http.Request, value any) bool
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(value) != nil || decoder.Decode(&struct{}{}) != io.EOF {
+	if err := decodeOne(decoder, value); err != nil {
+		if slowBody(w, err) {
+			return false
+		}
 		problem(w, 400, "invalid_request", "Login settings require one valid JSON object with known fields")
 		return false
 	}

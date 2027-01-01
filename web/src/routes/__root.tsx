@@ -1,6 +1,13 @@
 import { dashboardEdition } from '../lib/dashboard-edition'
 import { useState } from 'react'
-import { createRootRoute, HeadContent, Outlet, Scripts, useLocation } from '@tanstack/react-router'
+import {
+  createRootRoute,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useLocation,
+  useRouter,
+} from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DashboardShell } from '../components/shell'
 import { APIError } from '../lib/api'
@@ -47,6 +54,7 @@ const publicPage = /^\/status\/[^/]+\/?$/
 
 function Root() {
   const visitor = publicPage.test(useLocation().pathname)
+  const nonce = useRouter().options.ssr?.nonce
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -73,6 +81,8 @@ function Root() {
       <head>
         <HeadContent />
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
               "(()=>{let t='dark';if(/^\\/status\\//.test(location.pathname)&&matchMedia('(prefers-color-scheme: light)').matches)t='light';try{const s=localStorage.getItem('hakopod-theme');if(s==='light'||s==='dark')t=s}catch{}const r=document.documentElement;r.dataset.theme=t;r.classList.remove('dark','light');r.classList.add(t)})()",

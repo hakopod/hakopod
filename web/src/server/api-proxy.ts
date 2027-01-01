@@ -2,6 +2,7 @@ import { forwardAutomationAPI } from './automation-api.ts'
 import { forwardMCP } from './mcp.ts'
 import { editionHeaders, editionRequestError, editionResponseHeaders } from './dashboard-edition.ts'
 import { authenticatedResponse, connectProvider, oauth } from './auth.ts'
+import { publicBodyLimit } from './request-body.ts'
 import { forwardNamedGitWebhook } from './git-webhook.ts'
 import { forwardGitHubWebhook } from './github-webhook.ts'
 import { forwardGitLabWebhook } from './gitlab-webhook.ts'
@@ -258,10 +259,16 @@ export async function proxy({
       headers.set('Content-Type', 'application/octet-stream')
       if (length !== null) headers.set('Content-Length', length)
     } else if (!['GET', 'HEAD'].includes(request.method)) {
-      const payload = await boundedBody(request, 1024 * 1024)
+      const payload = await boundedBody(
+        request,
+        token ? 1024 * 1024 : publicBodyLimit,
+        token || undefined,
+      )
       if (payload === null)
         return Response.json(
-          { error: { message: 'Request too large. Maximum size is 1 MiB.' } },
+          {
+            error: { message: `Request too large. Maximum size is ${token ? '1 MiB' : '64 KiB'}.` },
+          },
           { status: 413 },
         )
       body = payload

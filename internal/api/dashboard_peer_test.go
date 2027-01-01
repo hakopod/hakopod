@@ -37,7 +37,7 @@ func startDashboard(t *testing.T, api string) string {
 		"serve.mjs":             string(entry),
 		"package.json":          `{"type":"module"}`,
 		"dist/client/empty.txt": "",
-		"dist/server/server.js": `export default { fetch: async () => {
+		"dist/server/server.js": `export default { secure: (response) => response, fetch: async () => {
 			const answer = await fetch(process.env.HAKOPOD_API_URL + '/api/v1/auth/status')
 			return new Response(await answer.text(), { status: answer.status })
 		} }`,

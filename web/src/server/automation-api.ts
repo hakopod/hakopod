@@ -1,4 +1,12 @@
 import { generatedAgentRoute } from './agent-routes.ts'
+import {
+  apiTimeout,
+  copyLength,
+  jsonAnswer,
+  publicBodyLimit,
+  streamedBody,
+  type StreamedBody,
+} from './request-body.ts'
 import { apiURL, boundedBytes, privateHeaders } from './session.ts'
 
 // Public machine API: keep browser cookie authentication on /api/* separate.
@@ -140,6 +148,7 @@ export async function forwardAutomationAPI(request: Request) {
       { error: { code: 'unauthorized', message: 'A CLI session or machine API key is required.' } },
       { status: 401, headers: privateHeaders },
     )
+  let upload: StreamedBody | undefined
   try {
     const headers = new Headers({ Accept: 'application/json' })
     if (!deviceExchange && authorization) headers.set('Authorization', authorization)
@@ -168,87 +177,69 @@ export async function forwardAutomationAPI(request: Request) {
       if (generation !== null) headers.set('X-Hakopod-Session-Generation', generation)
       if (path.endsWith('/call')) return forwardSessionCall(request, path, headers)
     }
-    const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
-      ? await boundedBytes(request, 1024 * 1024)
-      : undefined
-    if (body === null)
-      return Response.json(
-        { error: { code: 'body_limit', message: 'Request exceeds 1 MiB.' } },
-        { status: 413, headers: privateHeaders },
-      )
+    let init: RequestInit = {}
+    if (deviceExchange) {
+      // No credential to check first, so read a small body here.
+      const body = await boundedBytes(request, publicBodyLimit)
+      if (body === null) return bodyLimit('Request exceeds 64 KiB.')
+      init = { body }
+    } else if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+      const body = await streamedBody(request, 1024 * 1024, headers)
+      if (body === null) return bodyLimit('Request exceeds 1 MiB.')
+      upload = body
+      init = body.init
+    }
     const response = await fetch(apiURL(path) + url.search, {
+      ...init,
       method: request.method,
       headers,
-      body,
       redirect: 'error',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(35000)]),
+      signal: apiTimeout(request.signal, upload),
     })
     const returned = new Headers(privateHeaders)
     for (const name of ['Content-Type', 'Retry-After', 'WWW-Authenticate', 'Allow']) {
       const value = response.headers.get(name)
       if (value !== null) returned.set(name, value)
     }
-    return new Response(response.body, { status: response.status, headers: returned })
+    copyLength(response, returned)
+    const answer = new Response(response.body, { status: response.status, headers: returned })
+    return upload ? await upload.answer(answer) : answer
   } catch {
-    return Response.json(
+    if (upload?.exceeded) return bodyLimit('Request exceeds 1 MiB.')
+    const answer = jsonAnswer(
       {
         error: {
           code: 'api_unavailable',
           message: 'The automation API is temporarily unavailable.',
         },
       },
-      { status: 503, headers: privateHeaders },
+      503,
+      privateHeaders,
     )
+    return upload ? upload.answer(answer) : answer
   }
 }
 
-let activeSessionCalls = 0
+const bodyLimit = (message: string) =>
+  Response.json(
+    { error: { code: 'body_limit', message } },
+    { status: 413, headers: privateHeaders },
+  )
 
-// Keep the slot until output is consumed or cancelled, not merely until headers arrive.
+// The API checks the credential, limits concurrent calls and stops slow input
+// before it starts a call. Holding a place or the 48 MiB input here first would
+// let requests with an unknown key keep everybody else out.
 async function forwardSessionCall(request: Request, path: string, headers: Headers) {
-  if (activeSessionCalls >= 2)
-    return Response.json(
-      {
-        error: {
-          code: 'capacity',
-          message: 'Session transport capacity is full. No call started. Retry this request later.',
-        },
-      },
-      { status: 429, headers: privateHeaders },
-    )
-  activeSessionCalls++
-  let released = false
-  const release = () => {
-    if (!released) {
-      released = true
-      activeSessionCalls--
-    }
-  }
+  let upload: StreamedBody | undefined
   try {
-    const inputAbort = new AbortController()
-    const inputTimer = setTimeout(() => inputAbort.abort(), 15000)
-    let body: Uint8Array<ArrayBuffer> | null
-    try {
-      const input =
-        request.body?.pipeThrough(new TransformStream(), {
-          signal: AbortSignal.any([request.signal, inputAbort.signal]),
-        }) ?? null
-      body = await boundedBytes({ headers: request.headers, body: input }, 48 * 1024 * 1024)
-    } finally {
-      clearTimeout(inputTimer)
-    }
-    if (body === null) {
-      release()
-      return Response.json(
-        { error: { code: 'body_limit', message: 'Session input exceeds 48 MiB.' } },
-        { status: 413, headers: privateHeaders },
-      )
-    }
+    const body = await streamedBody(request, 48 * 1024 * 1024, headers)
+    if (body === null) return bodyLimit('Session input exceeds 48 MiB.')
+    upload = body
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(170000)])
     const response = await fetch(apiURL(path), {
+      ...body.init,
       method: 'POST',
       headers,
-      body,
       redirect: 'error',
       signal,
     })
@@ -258,10 +249,9 @@ async function forwardSessionCall(request: Request, path: string, headers: Heade
       if (value !== null) returned.set(name, value)
     }
     returned.set('X-Accel-Buffering', 'no')
-    if (!response.body) {
-      release()
-      return new Response(null, { status: response.status, headers: returned })
-    }
+    copyLength(response, returned)
+    if (!response.body)
+      return await body.answer(new Response(null, { status: response.status, headers: returned }))
     const reader = response.body.getReader()
     let used = 0
     let finished = false
@@ -269,7 +259,6 @@ async function forwardSessionCall(request: Request, path: string, headers: Heade
     const finish = () => {
       finished = true
       signal.removeEventListener('abort', abort)
-      release()
     }
     const abort = () => {
       if (finished) return
@@ -311,17 +300,19 @@ async function forwardSessionCall(request: Request, path: string, headers: Heade
         }
       },
     })
-    return new Response(stream, { status: response.status, headers: returned })
+    return await body.answer(new Response(stream, { status: response.status, headers: returned }))
   } catch {
-    release()
-    return Response.json(
+    if (upload?.exceeded) return bodyLimit('Session input exceeds 48 MiB.')
+    const answer = jsonAnswer(
       {
         error: {
           code: 'call_interrupted',
           message: 'Session call outcome is uncertain. Do not replay this request.',
         },
       },
-      { status: 503, headers: privateHeaders },
+      503,
+      privateHeaders,
     )
+    return upload ? upload.answer(answer) : answer
   }
 }

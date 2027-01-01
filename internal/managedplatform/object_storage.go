@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hakopod/hakopod/internal/externaldatabase"
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 func ValidateObjectStorageOrigin(value string) error {
@@ -21,7 +21,7 @@ func ValidateObjectStorageOrigin(value string) error {
 	u, _ := url.Parse(value)
 	host := u.Hostname()
 	if ip, err := netip.ParseAddr(host); err == nil {
-		if !externaldatabase.PublicAddress(ip) {
+		if !outbound.Public(ip) {
 			return fmt.Errorf("object storage addresses require public egress")
 		}
 	} else if !strings.Contains(host, ".") || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".cluster.local") {
@@ -64,7 +64,7 @@ func (c *ObjectStorageClient) dialContext(ctx context.Context, network, address 
 		return nil, fmt.Errorf("object storage DNS is unavailable")
 	}
 	for _, ip := range addresses {
-		if !externaldatabase.PublicAddress(ip) {
+		if !outbound.Public(ip) {
 			return nil, fmt.Errorf("object storage DNS includes a denied address")
 		}
 	}

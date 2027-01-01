@@ -353,7 +353,9 @@ func (s *Server) decideAgentApproval(w http.ResponseWriter, r *http.Request, app
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, agentAccessBodyLimit))
 	if err != nil {
-		problem(w, 400, "invalid_request", "request body is too large or unreadable")
+		if !slowBody(w, err) {
+			problem(w, 400, "invalid_request", "request body is too large or unreadable")
+		}
 		return
 	}
 	if len(bytes.TrimSpace(body)) > 0 { // the body is optional

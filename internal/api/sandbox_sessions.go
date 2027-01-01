@@ -45,9 +45,10 @@ func (s *Server) createSandboxSession(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	var extra any
-	if decoder.Decode(&in) != nil || decoder.Decode(&extra) != io.EOF {
-		problem(w, 400, "invalid_request", "Request must contain one valid session object")
+	if err := decodeOne(decoder, &in); err != nil {
+		if !slowBody(w, err) {
+			problem(w, 400, "invalid_request", "Request must contain one valid session object")
+		}
 		return
 	}
 	result, err := s.Store.CreateSession(r.Context(), who(r), r.PathValue("id"), r.PathValue("service"), owner, r.Header.Get("Idempotency-Key"), in)
@@ -158,13 +159,13 @@ func (s *Server) callSandboxSession(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	bodyCtx, stopBody := context.WithTimeout(r.Context(), 15*time.Second)
-	stopRead := context.AfterFunc(bodyCtx, func() { r.Body.Close() })
+	arrivingBody(r).limitedElsewhere()
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Second))
 	input, err := io.ReadAll(http.MaxBytesReader(w, r.Body, sandbox.MaxInputBytes))
-	stopRead()
-	stopBody()
 	if err != nil {
-		problem(w, 413, "invalid_input", "Session call input exceeds its byte limit or read deadline")
+		if !slowBody(w, err) {
+			problem(w, 413, "invalid_input", "Session call input exceeds its byte limit or could not be read")
+		}
 		return
 	}
 	sum := sha256.Sum256(input)

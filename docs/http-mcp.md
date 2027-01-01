@@ -160,7 +160,9 @@ Sessions expire ten minutes after initialization. Reinitialize after a missing
 or expired session response (404). There are at most ten sessions per key and
 32 total, with one active request per session. Concurrent calls receive 409.
 Request bodies are limited to 512 KiB, canonical API responses to 2 MiB, and tools
-to 30 seconds. Existing API rate/concurrency limits also apply.
+to 30 seconds. A request body that does not arrive within 30 seconds, or that is dropped
+because too many slow uploads are open, receives 408. Existing API rate/concurrency limits
+also apply.
 
 A supplied browser Origin must match the installation's configured public URL.
 There is no arbitrary-origin CORS access.

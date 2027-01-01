@@ -90,6 +90,7 @@ func (s *Server) uploadDatabaseImport(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
+	arrivingBody(r).limitedElsewhere()
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Minute))
 	body := http.MaxBytesReader(w, r.Body, backup.ImportMaxBytes+1)
 	reader := &importReader{ctx: ctx, source: body, check: func(ctx context.Context) error { return s.Store.CheckBackupImport(ctx, who(r), i) }}

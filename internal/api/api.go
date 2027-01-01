@@ -117,7 +117,6 @@ type Server struct {
 	dnsClient               func(dnsprovider.Provider, dnsprovider.Credentials) (dnsprovider.Client, error)
 	mu                      sync.Mutex
 	hostnameCreates         map[string]hostnameWindow
-	concurrent              chan struct{}
 	streams                 chan struct{}
 	terminalMu              sync.Mutex
 	terminals               map[string]*terminalSession
@@ -134,7 +133,6 @@ func (s *Server) Handler() http.Handler {
 	if s.Store != nil {
 		s.Store.ManagedCloud = s.Auth.DeploymentMode == cluster.DeploymentManagedCloud
 	}
-	s.concurrent = make(chan struct{}, 64)
 	s.streams = make(chan struct{}, 16)
 	s.neonProxyConcurrent = make(chan struct{}, 32)
 	s.nativeProbes = make(chan struct{}, 1)
@@ -277,21 +275,17 @@ func (s *Server) Handler() http.Handler {
 		w.Write(contract.OpenAPI)
 	})
 	mux.Handle("/api/v1/", s.authenticate(s.proven(routes)))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		select {
-		case s.concurrent <- struct{}{}:
-			defer func() { <-s.concurrent }()
-		default:
-			problem(w, 503, "busy", "request concurrency limit reached; retry with backoff")
-			return
-		}
+	limited := s.limitRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.accessGate(w, r) {
 			return
 		}
 		mux.ServeHTTP(w, r)
+	}))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		limited.ServeHTTP(w, r)
 	})
 }
 func write(w http.ResponseWriter, status int, v any) {
@@ -340,6 +334,9 @@ func decodeLimited(w http.ResponseWriter, r *http.Request, v any, limit int64) b
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
+		if slowBody(w, err) {
+			return false
+		}
 		if errors.Is(err, io.EOF) {
 			problem(w, 400, "invalid_request", "request body is required and must be a JSON object")
 			return false
@@ -348,6 +345,9 @@ func decodeLimited(w http.ResponseWriter, r *http.Request, v any, limit int64) b
 		return false
 	}
 	if err := d.Decode(&struct{}{}); err != io.EOF {
+		if slowBody(w, err) {
+			return false
+		}
 		problem(w, 400, "invalid_request", "request must contain one JSON object")
 		return false
 	}
@@ -378,6 +378,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			failure(w, err)
 			return
 		}
+		arrivingBody(r).from(p.ID, p.KeyID)
 		if p.MFARequired && !mfaRecoveryRoute(r.Method, r.URL.Path) {
 			problem(w, 403, "mfa_enrollment_required", "Your organization requires a verified multi-factor session. Open Account security to continue.")
 			return

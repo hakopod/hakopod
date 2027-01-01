@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
+export { boundedBody, boundedBytes } from './request-body.ts'
+
 const devSecret = randomBytes(48).toString('base64url')
 const ttl = 12 * 60 * 60
 
@@ -149,49 +151,6 @@ export function apiURL(path: string) {
     throw new Error('The management API requires verified HTTPS except on loopback.')
   }
   return `${url.origin}/api/v1/${path}`
-}
-
-export async function boundedBytes(
-  request: Pick<Request, 'headers' | 'body'>,
-  limit: number,
-): Promise<Uint8Array<ArrayBuffer> | null> {
-  const declared = Number(request.headers.get('content-length'))
-  if (declared > limit) return null
-  if (!request.body) return new Uint8Array(0)
-  const reader = request.body.getReader()
-  // Terminal keystrokes and small JSON requests must not reserve the whole limit.
-  const initial = Number.isSafeInteger(declared) && declared > 0 ? Math.min(4096, declared) : 4096
-  let bytes = new Uint8Array(Math.min(limit, initial))
-  let size = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (size + value.byteLength > limit) {
-        await reader.cancel()
-        return null
-      }
-      if (size + value.byteLength > bytes.byteLength) {
-        const capacity = Math.min(limit, Math.max(size + value.byteLength, bytes.byteLength * 2))
-        const expanded = new Uint8Array(capacity)
-        expanded.set(bytes.subarray(0, size))
-        bytes = expanded
-      }
-      bytes.set(value, size)
-      size += value.byteLength
-    }
-    return bytes.subarray(0, size)
-  } finally {
-    reader.releaseLock()
-  }
-}
-
-export async function boundedBody(
-  request: Pick<Request, 'headers' | 'body'>,
-  limit: number,
-): Promise<string | null> {
-  const bytes = await boundedBytes(request, limit)
-  return bytes === null ? null : new TextDecoder().decode(bytes)
 }
 
 export const privateHeaders = {

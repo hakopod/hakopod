@@ -35,7 +35,7 @@ export async function proxyExplorer({ request }: { request: Request }) {
     if (originError) return originError
     const body = ['GET', 'HEAD'].includes(request.method)
       ? ''
-      : await boundedBody(request, 192 * 1024)
+      : await boundedBody(request, 192 * 1024, token)
     if (body === null) return new Response('Request too large.', { status: 413 })
     const response = await fetch(apiURL('database-explorer/http'), {
       method: 'POST',

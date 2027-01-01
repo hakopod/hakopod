@@ -223,7 +223,7 @@ function providerBinding(request: Request, response: Response) {
 // POST. The browser then follows the returned address.
 export async function connectProvider(request: Request, path: string, token: string) {
   try {
-    const input = await boundedBody(request, 4096)
+    const input = await boundedBody(request, 4096, token)
     if (input === null) return failure(413, 'The request is too large.')
     const response = await fetch(apiURL(path), {
       method: 'POST',

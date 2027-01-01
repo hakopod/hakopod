@@ -77,7 +77,7 @@ projects: create separate providers and upstream identities for separate trust s
 HTTPS certificate verification is always enabled. An optional `ca_cert` PEM bundle
 supports operator certificate authorities. Private endpoints require an explicit
 `private_cidrs` allowlist, such as `10.20.0.0/24`. Loopback, link-local, multicast,
-cloud metadata and shared carrier addresses are denied. DNS results are checked and
+cloud metadata and shared carrier addresses are always denied. DNS results are checked and
 the checked IP is dialed directly. Redirects and environment HTTP proxies are disabled.
 Endpoint, root, upstream project, namespace, CA and network trust are immutable;
 create a separate provider to change them. Scope and credential updates require the

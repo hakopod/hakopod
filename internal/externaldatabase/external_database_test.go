@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 func fixtureSpec() Spec {
@@ -104,7 +106,7 @@ func TestExternalConnectionURLEscapesCredentialsAndRequiresIdentity(t *testing.T
 
 func TestExternalProbeRejectsPrivateMixedReservedAndReboundDNS(t *testing.T) {
 	for _, raw := range []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.100.200", "192.0.2.1", "198.18.0.1", "203.0.113.1", "0.0.0.0", "240.1.1.1", "::1", "fc00::1", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2001:db8::1"} {
-		if PublicAddress(netip.MustParseAddr(raw)) {
+		if outbound.Public(netip.MustParseAddr(raw)) {
 			t.Errorf("address %s is not public", raw)
 		}
 	}

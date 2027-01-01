@@ -24,6 +24,7 @@ import (
 
 	"github.com/hakopod/hakopod/internal/cluster"
 	"github.com/hakopod/hakopod/internal/license"
+	"github.com/hakopod/hakopod/internal/outbound"
 	"github.com/hakopod/hakopod/internal/spec"
 	"github.com/hakopod/hakopod/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -86,12 +87,12 @@ func grantNotificationSlackPro(t *testing.T, db *store.Store) {
 
 func TestNotificationDestinationValidationAndPrivateAddresses(t *testing.T) {
 	for _, address := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "::ffff:127.0.0.1", "fc00::1", "2001:db8::1", "198.18.1.1", "64:ff9b::a9fe:a9fe", "2002:7f00:1::"} {
-		if notificationPublicIP(netip.MustParseAddr(address)) {
+		if outbound.Public(netip.MustParseAddr(address)) {
 			t.Fatal("private/reserved address allowed", address)
 		}
 	}
 	for _, address := range []string{"1.1.1.1", "2606:4700:4700::1111"} {
-		if !notificationPublicIP(netip.MustParseAddr(address)) {
+		if !outbound.Public(netip.MustParseAddr(address)) {
 			t.Fatal("public address rejected")
 		}
 	}

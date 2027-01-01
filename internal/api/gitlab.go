@@ -236,7 +236,9 @@ func (s *Server) gitlabWebhook(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		problem(w, 413, "body_limit", "Webhook body exceeds 512 KiB")
+		if !slowBody(w, err) {
+			problem(w, 413, "body_limit", "Webhook body exceeds 512 KiB")
+		}
 		return
 	}
 	if r.Header.Get("X-Gitlab-Event") == "Pipeline Hook" {

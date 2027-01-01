@@ -80,7 +80,7 @@ delivery failures do not change the deployment's result.
 
 Webhook requests only use public HTTPS addresses on port 443. Every connection
 resolves and validates addresses before dialing them directly. Private, local,
-link-local and reserved addresses are rejected, environment proxies are not used,
+link-local, cloud metadata and reserved addresses are rejected, environment proxies are not used,
 and redirects are not followed. Internal-only webhook receivers are not supported.
 
 Delivery history contains status, attempts and a sanitized failure explanation.

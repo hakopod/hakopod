@@ -8,10 +8,11 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hakopod/hakopod/internal/outbound"
 )
 
 // Every bound below is copied from the existing outbound clients,
@@ -37,11 +38,6 @@ const (
 // with a private or metadata address (rebinding). Add the secretprovider
 // machinery only when the endpoint becomes configurable, for instance for a
 // self-hosted or air-gapped DNS API.
-func publicAddress(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast()
-}
-
 func newBoundedClient() *http.Client {
 	dialer := &net.Dialer{Timeout: dialTimeout}
 	return &http.Client{
@@ -68,7 +64,7 @@ func newBoundedClient() *http.Client {
 					return nil, ErrUnavailable
 				}
 				for _, ip := range addresses {
-					if !publicAddress(ip) {
+					if !outbound.Public(ip) {
 						return nil, ErrUnavailable
 					}
 				}

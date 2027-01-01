@@ -88,7 +88,7 @@ func TestExternalDatabaseEgressRemainsExactUnderCloudPolicy(t *testing.T) {
 	if grants != 1 {
 		t.Fatalf("expected one exact provider grant, got %d", grants)
 	}
-	for _, ip := range []string{"10.0.0.1", "169.254.169.254", "100.100.100.200", "1.1.1.1", "9.9.9.9", "::ffff:8.8.8.8", "fd00::1", "64:ff9b::a00:1"} {
+	for _, ip := range []string{"10.0.0.1", "169.254.169.254", "100.100.100.200", "1.1.1.1", "9.9.9.9", "::ffff:8.8.8.8", "fd00::1", "64:ff9b::a00:1", "64:ff9b::101:101", "64:ff9b::909:909"} {
 		changed := connection
 		changed.ExternalIPs = []string{ip}
 		if validateExternalDatabaseSnapshot(target, b, changed) == nil {
