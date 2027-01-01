@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import { HeadingHelp } from './shared'
 
 // Every settings section opens the same way: what it controls, its current state in
@@ -11,6 +11,7 @@ export function SettingsSection({
   children,
   level = 2,
   className = '',
+  headingRef,
 }: {
   title: string
   state?: ReactNode
@@ -19,6 +20,8 @@ export function SettingsSection({
   children?: ReactNode
   level?: 2 | 3
   className?: string
+  // For a section that moves the focus to its heading.
+  headingRef?: Ref<HTMLHeadingElement>
 }) {
   const id = useId()
   const Heading = level === 2 ? 'h2' : 'h3'
@@ -30,7 +33,9 @@ export function SettingsSection({
       <header className="section-toolbar settings-section-head">
         <div className="settings-section-title">
           <div className="hako-section-heading-title">
-            <Heading id={id}>{title}</Heading>
+            <Heading id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+              {title}
+            </Heading>
             {help && <HeadingHelp title={title}>{help}</HeadingHelp>}
           </div>
           {state && <p className="settings-section-state">{state}</p>}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
@@ -135,25 +135,28 @@ function AllowedRepositories({ items }: { items: AllowedRepository[] }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [removing, setRemoving] = useState<AllowedRepository | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const selected = connection || (options.length === 1 ? options[0].value : '')
   const run = async (change: () => Promise<unknown>, done?: () => void) => {
     if (busy) return
     setBusy(true)
     setError(null)
+    let failed = false
     try {
       await change()
-      done?.()
     } catch (cause) {
+      failed = true
       setError(cause)
-    } finally {
-      // Also after an error: someone else may have changed the list.
-      await cache.invalidateQueries({ queryKey })
-      setBusy(false)
     }
+    // Also after an error: someone else may have changed the list.
+    await cache.invalidateQueries({ queryKey })
+    setBusy(false)
+    if (!failed) done?.()
   }
   return (
     <SettingsSection
       title="Allowed repositories"
+      headingRef={heading}
       help="A project can use an allowed repository in its sources and builds. Repositories that an administrator connected to an application do not need an entry."
       state={items.length ? plural(items.length, 'repository', 'repositories') : undefined}
     >
@@ -267,21 +270,25 @@ function AllowedRepositories({ items }: { items: AllowedRepository[] }) {
             variant="danger"
             disabled={busy}
             onClick={() =>
-              void run(async () => {
-                try {
-                  await unwrap(
-                    client.DELETE('/settings/git-access/repositories/{id}', {
-                      params: { path: { id: removing!.id } },
-                    }),
-                  )
-                } catch (cause) {
-                  // Another administrator removed it first.
-                  if (!(cause instanceof APIError && cause.status === 404)) throw cause
-                } finally {
-                  // An error shows below the list, which the dialog would cover.
-                  setRemoving(null)
-                }
-              })
+              void run(
+                async () => {
+                  try {
+                    await unwrap(
+                      client.DELETE('/settings/git-access/repositories/{id}', {
+                        params: { path: { id: removing!.id } },
+                      }),
+                    )
+                  } catch (cause) {
+                    // Another administrator removed it first.
+                    if (!(cause instanceof APIError && cause.status === 404)) throw cause
+                  } finally {
+                    // The dialog would cover the message.
+                    setRemoving(null)
+                  }
+                  // The button that opened the dialog is gone with its row.
+                },
+                () => heading.current?.focus(),
+              )
             }
           >
             <Trash2 size={16} aria-hidden="true" />

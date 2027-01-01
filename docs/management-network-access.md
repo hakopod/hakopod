@@ -33,6 +33,10 @@ count as one list, in the order they arrived. From a list over 2,048 characters 
 the end is read. A longer `X-Real-IP` or `CF-Connecting-IP`, or one that is sent
 twice, is refused. Hakopod does not read the `Forwarded` header.
 
+If your proxy speaks HTTP/2 to the dashboard, let it replace `X-Forwarded-For` instead of
+adding to the line the client sent. The dashboard's HTTP/2 server drops a header line with
+blanks around it, and with it the address your proxy added.
+
 List only the proxies themselves, not the network they share with other machines.
 A client whose own address is on the list counts as a proxy and could name another
 address.

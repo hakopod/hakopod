@@ -236,11 +236,12 @@ html[data-edition='cloud'] .dialog-content:is(.focused-dialog, .review-dialog) .
       'meta meta'
       'actions actions';
   }
-  .settings-row-meta {
-    @apply pl-7;
-  }
   .settings-row-actions {
-    @apply justify-start pl-7;
+    @apply justify-start;
+  }
+  /* Aligns with the name, which starts after the mark of a row that has one. */
+  .settings-row-identity:has(> :nth-child(2)) ~ :is(.settings-row-meta, .settings-row-actions) {
+    @apply pl-7;
   }
 }
 .created-key > .copy-value {

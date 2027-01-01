@@ -776,8 +776,12 @@ func (s *Server) openBuildPullRequest(ctx context.Context, c buildConfig) (strin
 	if err != nil || !strings.HasPrefix(pull.URL, "https://") {
 		return "", errors.New("GitHub did not return the pull request")
 	}
-	if _, err = s.recordInstall(ctx, &c, written.Commit.SHA, approver.ID); err != nil {
+	recorded, err := s.recordInstall(ctx, &c, written.Commit.SHA, approver.ID)
+	if err != nil {
 		return "", err
+	}
+	if !recorded {
+		return "", errors.New("the build settings changed while the pull request was created; do not merge it, and install the workflow again from the build page")
 	}
 	return pull.URL, nil
 }

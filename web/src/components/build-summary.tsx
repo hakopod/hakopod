@@ -148,9 +148,9 @@ export function WorkflowAttention({ build }: { build: Detail }) {
 export function StoppedBuilds({
   application,
 }: {
-  application: { id: string; project: string; environment: string }
+  application: { id: string; name: string; project: string; environment: string }
 }) {
-  const { id, project, environment } = application
+  const { id, name, project, environment } = application
   const builds = useQuery({
     queryKey: ['builds', project, environment],
     queryFn: ({ signal }) =>
@@ -158,7 +158,10 @@ export function StoppedBuilds({
     staleTime: 60_000,
   })
   const stopped = (builds.data?.items || []).filter(
-    (build) => build.application_id === id && build.approval_ended_at,
+    // A build is linked to its application by its first deployment, until then by name.
+    (build) =>
+      (build.application_id ? build.application_id === id : build.name === name) &&
+      build.approval_ended_at,
   )
   return stopped.map((build) => (
     <section

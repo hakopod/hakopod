@@ -120,8 +120,10 @@ Device codes, sign-in challenges and MCP client registrations are created before
 signs in, and at most 1,000 of each wait at a time. When the table is full, Hakopod counts
 the entries of each large network (an IPv6 `/32` or an IPv4 `/16`). The largest one loses
 an entry: inside it the largest `/48` or `/24`, then the largest `/64` or address, then the
-oldest entry. Someone with a whole `/48`, a whole `/32` or a few hundred rented addresses
-pushes out their own entries and not those of others. Hakopod stores keyed hashes of the
+oldest entry. Someone with a whole `/48`, a whole `/32` or many rented addresses in a few
+networks pushes out their own entries and not those of others. From about 50 unrelated
+`/16` networks on, people who share one address, such as an office, start to lose theirs.
+Hakopod stores keyed hashes of the
 networks for this, and the key never leaves memory. A registered MCP client that nobody
 approves goes after an hour. An approved one stays until it is unused for 30 days, and
 never while its session is valid.
