@@ -1,10 +1,10 @@
 # Models
 
 Models runs open models on your own servers. You pick one from a catalog or
-[from Hugging Face](#models-from-hugging-face), review a plan that says whether it fits, and deploy it. You get an OpenAI-compatible
-endpoint that asks for a key on every request. You can also connect an
-application, which then receives the endpoint and its own key as environment
-variables.
+[from Hugging Face](#models-from-hugging-face), review a plan that says whether it fits,
+and deploy it. You get an OpenAI-compatible endpoint that asks for a key on every
+request. You can also connect an application, which then receives the endpoint and its
+own key as environment variables.
 
 Each model is an ordinary Hakopod application running
 [Ollama](https://ollama.com), with its own memory limit, disk, logs and revisions.
@@ -106,15 +106,16 @@ If you try it, [tell us how it went](https://github.com/hakopod/hakopod/issues/n
 The server needs:
 
 1. NVIDIA drivers.
-2. The [NVIDIA container toolkit](https://docs.k3s.io/advanced#nvidia-container-runtime-support),
-   installed before K3s starts, so that K3s finds the `nvidia` runtime. Hakopod
-   uses that runtime for models only. Your other services with a GPU keep the
-   runtime they have.
+2. The
+   [NVIDIA container toolkit](https://docs.k3s.io/advanced#nvidia-container-runtime-support),
+   installed before K3s starts, so that K3s finds the `nvidia` runtime. Hakopod uses
+   that runtime for models only. Your other services with a GPU keep the runtime they
+   have.
 3. The [NVIDIA device plugin](https://github.com/NVIDIA/k8s-device-plugin), so
    that Kubernetes can hand out the GPU.
 4. [GPU feature discovery](https://github.com/NVIDIA/k8s-device-plugin/blob/main/docs/gpu-feature-discovery/README.md),
-   which reports how much memory the GPU has. The device plugin's chart leaves it
-   off by default.
+   which reports how much memory the GPU has. The device plugin's chart leaves it off by
+   default.
 
 The whole model has to fit in the GPU's memory, using the "memory needed" column.
 The server also needs about 2 GiB of ordinary memory plus an eighth of the
@@ -185,8 +186,9 @@ hakopod model show helper        # status, address and how to call it
 The commands from here on use the project and environment that `hakopod login`
 saved. If you did not set them there, add `--project` and `--environment`.
 
-`show`, `retry`, `delete`, `connect` and `key` accept a model's name or ID. To
-change the context or requests at once of a model, or to start a stopped one, plan and deploy its ID:
+`show`, `retry`, `delete`, `connect` and `key` accept a model's name or ID. To change
+the context or requests at once of a model, or to start a stopped one, plan and deploy
+its ID:
 
 ```sh
 hakopod model plan MODEL_ID --context 16384 --parallel-requests 2
@@ -198,14 +200,14 @@ Every command takes `--json`. A plan that does not fit exits with code 4, and
 ### With an agent over MCP
 
 `list_models`, `inspect_hugging_face_model`, `model_status`, `plan_model` and
-`plan_model_connection` only read and plan. `deploy_model` and `connect_model` appear when the server is started
-with `--allow-deploy`, and accept only the `plan_id` of a plan from the last ten
-minutes. A model that does not fit gets no `plan_id`. An unknown fit needs
-`acknowledge_unknown_fit`, which the agent should set only after asking you.
+`plan_model_connection` only read and plan. `deploy_model` and `connect_model` appear
+when the server is started with `--allow-deploy`, and accept only the `plan_id` of a
+plan from the last ten minutes. A model that does not fit gets no `plan_id`. An unknown
+fit needs `acknowledge_unknown_fit`, which the agent should set only after asking you.
 
-These tools never return a key, and none of them takes a Hugging Face token. Creating a key, changing a deployed model and
-deleting one are not among them. See [agent control](agent-control.md) for the
-separate permissions those operations need.
+These tools never return a key, and none of them takes a Hugging Face token. Creating a
+key, changing a deployed model and deleting one are not among them. See
+[agent control](agent-control.md) for the separate permissions those operations need.
 
 ## Models from Hugging Face
 
@@ -226,9 +228,9 @@ Public models need no account and no token.
 
 **Dashboard.** Open **Models**, **Deploy model**, then **Deploy from Hugging Face**.
 Enter `owner/name` or paste the model's address and choose **Look up model**. You see
-the publisher, license, access and every version with its size and fit. **Deploy** next
-to a version opens the usual form, and the review adds the exact commit, file and
-SHA-256.
+the publisher, license, access and every version with its size and fit. The suggested
+version comes first. **Deploy** next to a version opens the usual form, and the review
+adds the exact commit, file and SHA-256.
 
 **CLI.**
 
@@ -237,9 +239,10 @@ hakopod model inspect hf.co/OWNER/NAME
 hakopod model plan hf.co/OWNER/NAME --quant Q4_K_M --name helper
 ```
 
-Without `--quant`, Hakopod suggests Q4_K_M, or the closest version there is. The plan
-ends with the command that deploys exactly what you reviewed; it names the commit.
-`--model-revision` reads another branch or tag than `main`.
+Without `--quant`, Hakopod suggests a version that fits: Q4_K_M or the closest one that
+fits, otherwise the largest one that does. If none is known to fit, it says so and
+suggests nothing. The plan ends with the command that deploys exactly what you reviewed;
+it names the commit. `--model-revision` reads another branch or tag than `main`.
 
 **MCP.** `inspect_hugging_face_model` reads a repository, and `plan_model` accepts
 `hf.co/OWNER/NAME` as `catalog_id`.
@@ -264,11 +267,12 @@ repositories are private. For those Hakopod needs a Hugging Face access token:
    Scripts can use `--stdin` or `--from-file FILE`. A token is never accepted as an
    argument, because arguments end up in shell history and process lists.
 
-There is one token per project environment. Everyone who can deploy there can use it
-and can read the names, sizes and licenses of the repositories it opens. Nobody can
-read the token back. Other projects and environments cannot use it.
-`hakopod model token show` says whether one is saved, and `token delete` removes it.
-Saving another one replaces it. To end a token's access everywhere, revoke it on
+There is one token per project environment. Everyone who can deploy there can use it and
+can read the names, sizes and licenses of the repositories it opens. Nobody can read the
+token back. Other projects and environments cannot use it. `hakopod model token show`
+says whether one is saved, and `token delete` removes it. Saving another one replaces
+it. When Hugging Face cannot be asked at that moment, the token is saved and Hakopod
+says that it could not be confirmed. To end a token's access everywhere, revoke it on
 huggingface.co too.
 
 Hakopod uses the token only after Hugging Face refused the request without it. It sends
@@ -292,6 +296,8 @@ open-source license.
 
 ### What does not work
 
+- A server that reaches the internet only through an HTTP proxy. Hakopod connects to
+  `huggingface.co` directly and does not use proxy settings such as `HTTPS_PROXY`.
 - Models without GGUF files, such as safetensors-only repositories. There is no second
   engine and no conversion on your server.
 - Architectures that the installed Ollama version cannot run. Hakopod reads the
@@ -300,7 +306,12 @@ open-source license.
   separate `mmproj` file is not loaded.
 - LoRA adapters, draft models and speech, image or reranking models.
 - Embedding models work when the file says that it is one. Otherwise they are refused.
-- A split model works when all its parts are there. An incomplete one is not listed.
+- A split model works when all its parts are there, up to 32. An incomplete one is not
+  listed.
+- A file whose header describes far more than any known model does. Hakopod refuses it
+  to protect its own memory.
+- Many lookups at once. Three run at the same time, and others wait for up to 15
+  seconds before they are asked to try again.
 - The estimates come from the file itself rather than from a test, so leave some room.
 
 ## What happens after you deploy
@@ -495,8 +506,9 @@ last model and uses about 14 MiB of memory.
 ## When something goes wrong
 
 `hakopod model show` and the model's page give the cause and the next step. Hakopod
-tries a failed download up to five times, and a failed load up to three times,
-before it stops in `error`. Then it waits for you. After fixing the cause, choose **Retry** or run `hakopod model retry MODEL --wait`.
+tries a failed download up to five times, and a failed load up to three times, before it
+stops in `error`. Then it waits for you. After fixing the cause, choose **Retry** or run
+`hakopod model retry MODEL --wait`.
 
 | Code | Cause | What to do |
 | --- | --- | --- |
