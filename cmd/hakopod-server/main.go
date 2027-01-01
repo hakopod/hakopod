@@ -254,6 +254,7 @@ func run() error {
 	var gatewayListener net.Listener
 	var gatewayDone chan struct{}
 	var leaseDone chan struct{}
+	var leaseLost error
 	if address := os.Getenv("HAKOPOD_SERVERLESS_ADDRESS"); address != "" {
 		gatewayListener, err = net.Listen("tcp", env("HAKOPOD_SERVERLESS_LISTEN", address))
 		if err != nil {
@@ -277,22 +278,9 @@ func run() error {
 		leaseDone = make(chan struct{})
 		go func() {
 			defer close(leaseDone)
-			tick := time.NewTicker(5 * time.Second)
-			defer tick.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-tick.C:
-					bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
-					e := lease.Conn().Ping(bounded)
-					cancel()
-					if e != nil {
-						slog.Error("Serverless gateway lease lost; stopping management process")
-						stop()
-						return
-					}
-				}
+			if leaseLost = watchLease(ctx, 5*time.Second, lease.Conn().Ping); leaseLost != nil {
+				slog.Error("Serverless gateway lease lost; stopping management process")
+				stop()
 			}
 		}()
 	}
@@ -327,11 +315,39 @@ func run() error {
 		<-gatewayDone
 		<-leaseDone
 	}
+	if leaseLost != nil {
+		return leaseLost
+	}
 	if err != nil && !strings.Contains(err.Error(), "Server closed") {
 		return err
 	}
 	return nil
 }
+
+// watchLease returns an error when the connection that holds the serverless
+// gateway lease stops answering, and nil at a normal shutdown. The process must
+// then end with a failure, because systemd restarts it only on failure.
+func watchLease(ctx context.Context, interval time.Duration, ping func(context.Context) error) error {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+			bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
+			err := ping(bounded)
+			cancel()
+			if ctx.Err() != nil {
+				return nil
+			}
+			if err != nil {
+				return fmt.Errorf("serverless gateway lease lost: %w", err)
+			}
+		}
+	}
+}
+
 func env(k, fallback string) string {
 	if value := os.Getenv(k); value != "" {
 		return value
