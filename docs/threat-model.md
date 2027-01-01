@@ -255,11 +255,14 @@ Secret, ConfigMap and projected volumes, Secret-backed environment, Hakopod
 labels (which carry network membership), node-originated probe hosts, external
 Service exposure and ingress routing or TLS. The ingress controller watches all
 namespaces and reads its annotations from Services and Ingresses, so both are held
-to one list of allowed HAProxy annotations, and to values that cannot end their own
-directive in the configuration all applications share. Hakopod does not check
-HAProxy expressions inside an allowed value: a wrong one can block configuration
-updates for the whole installation, though not read or change another
-application's traffic. What a patch can do is plain too:
+to one list of allowed HAProxy annotations. Each has a type, and a value must be
+one HAProxy accepts for it, because one refused value would block configuration
+updates for the whole installation. Expressions come from a short list that only
+reads the request, response or connection at hand, so a patch cannot read or
+change another application's traffic. Two things remain shared: applications with
+the same `rate-limit-period` count a client's requests together, and a costly
+`cors-allow-origin` expression takes time from the one proxy. What a patch can do
+is plain too:
 tolerations, node selectors and affinity steer pods onto any node whose taints
 the patch tolerates, other than Hakopod's own pools, and HAProxy
 annotations change how HAProxy treats that one service's traffic. An

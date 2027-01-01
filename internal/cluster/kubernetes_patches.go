@@ -8,12 +8,9 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/hakopod/hakopod/internal/spec"
 	appsv1 "k8s.io/api/apps/v1"
@@ -434,113 +431,6 @@ func guardService(generated, patched *corev1.Service) error {
 
 var serviceSpecPatchable = []string{"ports", "sessionAffinity", "sessionAffinityConfig", "publishNotReadyAddresses", "internalTrafficPolicy", "trafficDistribution"}
 
-// HAProxy annotations a patch may set, on the Ingress or on the Service: every
-// one the pinned controller documents that does not inject configuration, read
-// a Secret or custom resource, or change what Hakopod Edge sees before its
-// policy runs. Names it knows only from its own ConfigMap have no effect here;
-// they are listed so that patches carrying them keep working. A name the
-// controller adds in an upgrade is refused until it is reviewed.
-var allowedHAProxyAnnotations = []string{
-	"abortonclose", "allow-list", "blacklist", "check", "check-http", "check-interval", "cookie-persistence", "cookie-persistence-no-dynamic",
-	"cors-allow-credentials", "cors-allow-headers", "cors-allow-methods", "cors-allow-origin", "cors-enable", "cors-max-age", "cors-respond-to-options",
-	"deny-list", "forwarded-for", "load-balance", "pod-maxconn",
-	"rate-limit-period", "rate-limit-requests", "rate-limit-size", "rate-limit-status-code", "rate-limit-whitelist",
-	"request-capture", "request-capture-len", "request-redirect", "request-redirect-code", "request-set-header", "response-set-header",
-	"scale-server-slots", "send-proxy-protocol", "server-proto", "server-ssl", "ssl-redirect", "ssl-redirect-code", "ssl-redirect-port",
-	"timeout-check", "timeout-server", "whitelist",
-	// ConfigMap only.
-	"clean-certs", "client-strict-sni", "dontlognull", "hard-stop-after", "http-connection-mode", "http-keep-alive", "http-server-close",
-	"log-format", "log-format-tcp", "logasap", "maxconn", "nbthread", "proxy-protocol", "quic-alt-svc-max-age", "syslog-server",
-	"timeout-client", "timeout-client-fin", "timeout-connect", "timeout-http-keep-alive", "timeout-http-request", "timeout-queue", "timeout-server-fin", "timeout-tunnel", "tls-alpn",
-}
-
-// The other names the controller reads. The allow list already refuses them;
-// they are named here to recognise them on a Service without a prefix.
-var refusedHAProxyAnnotations = []string{"auth-type", "auth-secret", "auth-realm", "server-ca", "server-crt", "client-ca", "client-crt-optional", "ssl-certificate", "ssl-passthrough", "src-ip-header", "route-acl", "path-rewrite", "set-host", "standalone-backend", "generate-certificates-signer", "prometheus-endpoint-auth-secret", "default-backend-service", "servers-increment", "server-slots", "ingress.class"}
-
-func injectsHAProxyConfig(name string) bool {
-	return strings.Contains(name, "snippet") || strings.HasPrefix(name, "cr-") || slices.Contains(refusedHAProxyAnnotations, name)
-}
-
-// haproxyAnnotation says why a patch may not set one HAProxy annotation, named
-// without its prefix, or returns "".
-func haproxyAnnotation(name, value string) string {
-	switch {
-	case injectsHAProxyConfig(name):
-		return "is not available to patches; it injects HAProxy configuration, reads a Secret or bypasses Hakopod Edge"
-	case !slices.Contains(allowedHAProxyAnnotations, name):
-		return "is not an HAProxy annotation available to patches"
-	}
-	return haproxyValue(name, value)
-}
-
-var (
-	haproxyListEntry  = regexp.MustCompile(`^[0-9A-Za-z:._/-]+$`)
-	haproxyHeaderName = regexp.MustCompile(`^[0-9A-Za-z_-]+$`)
-	haproxyMethods    = []string{"HEAD", "PUT", "POST", "GET", "TRACE", "PATCH", "DELETE", "CONNECT", "OPTIONS"}
-)
-
-// haproxyValue refuses a value that would not stay inside its own directive.
-// The controller copies several values unescaped into frontends that every
-// application shares, where a line break starts a new directive, a comment
-// drops the condition that limits a rule to one service, and an unbalanced
-// quote or a value HAProxy rejects blocks later updates for everyone.
-func haproxyValue(name, value string) string {
-	const escapes = "has a value that could change other HAProxy configuration: "
-	lines := []string{value}
-	switch name {
-	case "request-set-header", "response-set-header", "request-capture":
-		lines = strings.Split(value, "\n") // One header or sample per line.
-	}
-	for _, line := range lines {
-		if strings.ContainsFunc(line, unicode.IsControl) {
-			return escapes + "line breaks and control characters are not allowed"
-		}
-		if strings.HasSuffix(line, `\`) {
-			return escapes + "a line cannot end with a backslash"
-		}
-		if name == "request-set-header" || name == "response-set-header" {
-			if line == "" {
-				continue
-			}
-			header, text, found := strings.Cut(line, " ")
-			// The controller quotes the text unless it already is.
-			if inner, ok := strings.CutPrefix(text, `"`); ok && strings.HasSuffix(inner, `"`) {
-				text = strings.TrimSuffix(inner, `"`)
-			}
-			if !found || !haproxyHeaderName.MatchString(header) || strings.ContainsAny(text, `"\`) {
-				return escapes + `write each line as a header name, a space and the text, without " or \ inside the text`
-			}
-			continue
-		}
-		if strings.ContainsAny(line, `#"'`) {
-			return escapes + `#, " and ' are not allowed`
-		}
-		switch name {
-		case "request-capture", "cors-allow-origin", "request-redirect":
-			if strings.Contains(line, " ") {
-				return escapes + "spaces are not allowed"
-			}
-		case "allow-list", "whitelist", "deny-list", "blacklist", "rate-limit-whitelist":
-			for _, entry := range strings.Split(line, ",") {
-				if entry = strings.TrimSpace(entry); entry != "" && (!haproxyListEntry.MatchString(entry) || strings.Contains(entry, "..")) {
-					return escapes + "list IP addresses, CIDR ranges or patterns/ files, separated by commas"
-				}
-			}
-		case "check-http":
-			if fields := strings.Fields(line); len(fields) > 1 && !slices.Contains(haproxyMethods, fields[0]) {
-				return escapes + "use a path, or an HTTP method and a path"
-			}
-		case "scale-server-slots":
-			// Every slot takes memory in the shared proxy.
-			if n, err := strconv.Atoi(line); err != nil || n < 1 || n > 1000 {
-				return "must be between 1 and 1000"
-			}
-		}
-	}
-	return ""
-}
-
 func ingressAnnotation(key, value string) string {
 	name, ok := strings.CutPrefix(key, "haproxy.org/")
 	if !ok {
@@ -559,11 +449,13 @@ func serviceAnnotation(key, value string) string {
 	}
 	prefix, name, found := strings.Cut(key, "/")
 	switch {
-	case !found && (injectsHAProxyConfig(key) || slices.Contains(allowedHAProxyAnnotations, key)):
-		return haproxyAnnotation(key, value)
-	case found && (prefix == "haproxy.org" || prefix == "haproxy.com"):
+	case !found:
+		if _, known := haproxyAnnotations[key]; known || injectsHAProxyConfig(key) {
+			return haproxyAnnotation(key, value)
+		}
+	case prefix == "haproxy.org" || prefix == "haproxy.com":
 		return haproxyAnnotation(name, value)
-	case found && strings.Contains(prefix, "haproxy"):
+	case strings.Contains(prefix, "haproxy"):
 		return "is reserved for the ingress controller"
 	}
 	return ""
@@ -575,9 +467,13 @@ func guardIngress(generated, patched *networkingv1.Ingress) error {
 	}
 	override := func(key string) bool {
 		name, ok := strings.CutPrefix(key, "haproxy.org/")
-		return ok && slices.Contains(allowedHAProxyAnnotations, name)
+		_, known := haproxyAnnotations[name]
+		return ok && known
 	}
 	if err := guardMetadata("metadata", generated.ObjectMeta, patched.ObjectMeta, ingressAnnotation, override); err != nil {
+		return err
+	}
+	if err := haproxyIngressRules(patched.Annotations); err != nil {
 		return err
 	}
 	// ingressClassName, hosts, backends and TLS stay as generated.
