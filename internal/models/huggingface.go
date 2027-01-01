@@ -383,7 +383,7 @@ func (h *Hub) send(ctx context.Context, method string, u *url.URL, token string,
 func hubUnreachable(cause error) error {
 	// failure removes addresses and credentials and limits the length.
 	text := strings.TrimPrefix(failure(ErrDownload, cause.Error()).Error(), ErrDownload.Error()+": ")
-	return hubError(HubUnreachable, "Hugging Face could not be reached: %s", text)
+	return hubError(HubUnreachable, "Hugging Face could not be reached: %s. Check that this server can open https://huggingface.co, then try again.", strings.TrimRight(text, ". "))
 }
 
 // problem turns an answer other than success into something to act on.
@@ -395,9 +395,9 @@ func (h *Hub) problem(ctx context.Context, response *http.Response, repository, 
 	case status == http.StatusTooManyRequests:
 		return hubError(HubRateLimited, "Hugging Face is limiting requests from this server. Try again in a few minutes.")
 	case status == http.StatusNotFound && code == "RevisionNotFound":
-		return hubError(HubNotFound, "%s has no such branch, tag or commit.", repository)
+		return hubError(HubNotFound, "%s has no such branch, tag or commit. Check the name, or leave it out to use main.", repository)
 	case status == http.StatusNotFound && code == "EntryNotFound":
-		return hubError(HubNotFound, "%s no longer has this file.", repository)
+		return hubError(HubNotFound, "%s no longer has this file. Look the model up again and choose another version.", repository)
 	case status == http.StatusUnauthorized && token == "" && code != "GatedRepo", status == http.StatusNotFound && token == "":
 		return hubError(HubNotFound, "Hugging Face shows no public model named %s. Check the name. If the model is private, a token that can read it is needed.", repository)
 	case (status == http.StatusUnauthorized || status == http.StatusForbidden) && token == "":
@@ -993,7 +993,7 @@ func parameterCount(n int64) string {
 	switch {
 	case n >= 10_000_000_000:
 		return strconv.FormatInt((n+500_000_000)/1_000_000_000, 10) + "B"
-	case n >= 1_000_000_000:
+	case n >= 999_500_000: // which would round to 1000M
 		return strings.TrimSuffix(strconv.FormatFloat(float64(n)/1e9, 'f', 1, 64), ".0") + "B"
 	case n >= 1_000_000:
 		return strconv.FormatInt((n+500_000)/1_000_000, 10) + "M"
