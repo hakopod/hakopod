@@ -5,7 +5,7 @@ on:
       version:
         description: Candidate package version
         required: false
-        default: 0.1.0-alpha.106
+        default: 0.1.0-alpha.107
         type: string
   pull_request:
     paths:
@@ -27,7 +27,7 @@ jobs:
       GOMAXPROCS: '2'
       GOMEMLIMIT: 512MiB
       NODE_OPTIONS: --max-old-space-size=1536
-      RELEASE_VERSION: ${{ inputs.version || '0.1.0-alpha.106' }}
+      RELEASE_VERSION: ${{ inputs.version || '0.1.0-alpha.107' }}
     steps:
       # The MyDuck review reads its qualified go.mod and go.sum from history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,11 +72,11 @@ jobs:
     needs: build
     uses: ./.github/workflows/installer-hosts.yml
     with:
-      version: ${{ inputs.version || '0.1.0-alpha.106' }}
+      version: ${{ inputs.version || '0.1.0-alpha.107' }}
       artifact_name: installer-candidate
   smoke:
     needs: build
     uses: ./.github/workflows/installer-smoke.yml
     with:
-      version: ${{ inputs.version || '0.1.0-alpha.106' }}
+      version: ${{ inputs.version || '0.1.0-alpha.107' }}
       artifact_name: installer-candidate
