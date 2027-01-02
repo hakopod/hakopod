@@ -197,7 +197,15 @@ def main():
     check(shell(app, "printf %s \"$OPENAI_MODEL\"") == MODEL, "the optional model name variable is set")
     step("answer: " + answer[-160:].replace("\n", " "))
     check("401" in shell(app, "OPENAI_API_KEY=wrong; " + chat(MODEL)), "a wrong key is refused")
-    check("403" in shell(app, chat("another-model")), "a model outside the key is refused")
+
+    def refused():
+        answer = shell(app, chat("another-model"))
+        if "HTTP/1.1 200" in answer or '"choices"' in answer:
+            raise SystemExit("FAILED: a model outside the key answered: " + answer[-300:])
+        return "HTTP/1.1 403" in answer, answer[-300:]
+
+    # While the gateway rolls out, its old pod still answers too. It does not know the key yet: 401.
+    wait("a model outside the key is refused", refused, 60)
     # A refused or dropped connection is the proof; any HTTP answer is a leak.
     check(blocked(shell(app, f"wget -S -T 5 -qO- http://engine.{engine}.svc.cluster.local:11434/api/version 2>&1")), "the application cannot reach the engine directly")
     check(blocked(shell(other, f"wget -S -T 5 -qO- {m['internal_url']}/models 2>&1")), "an unconnected application cannot reach the gateway")
