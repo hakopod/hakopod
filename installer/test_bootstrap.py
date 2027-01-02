@@ -427,7 +427,9 @@ exec '{sys.executable}' "$@"
 
 class IsolationTest(unittest.TestCase):
     """Root scripts must not load or run anything from the current directory or PYTHON* variables."""
-    SCRIPTS = ('scripts/installer.sh', 'scripts/install.sh', 'scripts/install-database-controllers.sh')
+    SCRIPTS = ('scripts/installer.sh', 'scripts/install.sh')
+    # A release publishes this one beside the installer kit, so only a source checkout has it.
+    if (ROOT / 'release/build-installer.py').is_file(): SCRIPTS += ('scripts/install-database-controllers.sh',)
 
     def run_planted(self, *command, path_prefix='', python=True):
         with tempfile.TemporaryDirectory() as temporary:
@@ -460,7 +462,7 @@ class IsolationTest(unittest.TestCase):
         config = ROOT / 'installer/example.json'
         for command in (('sh', str(ROOT / self.SCRIPTS[0]), '--yes'),
                         ('bash', str(ROOT / self.SCRIPTS[1]), '--artifact-dir', '.', '--config', str(config), '--dry-run', '--version', 'other'),
-                        ('bash', str(ROOT / self.SCRIPTS[2]), '--engines', 'redis')):
+                        *(('bash', str(ROOT / name), '--engines', 'redis') for name in self.SCRIPTS[2:])):
             with self.subTest(command=command[1]), tempfile.TemporaryDirectory() as temporary:
                 directory = Path(temporary); ran, reached = directory / 'ran', directory / 'reached'
                 # Trusted programs that are themselves bash scripts, so that every root script starts a child shell.
