@@ -15,6 +15,7 @@ import contextlib
 import ctypes
 import errno
 import http.client
+import itertools
 import json
 import os
 from pathlib import Path
@@ -436,7 +437,9 @@ def k3s(config):
     size = sum(path.stat().st_size for path in datastore.rglob('*') if path.is_file())
     for path in maintenance.STATE.glob('backup-k3s-*.partial'): discard(path)
     free_space((1 << 30) + size, '/opt/hakopod', '/var/lib/hakopod')
-    backup = maintenance.STATE / ('backup-k3s-' + time.strftime('%Y%m%d%H%M%S'))
+    name = 'backup-k3s-' + time.strftime('%Y%m%d%H%M%S')
+    # An update that was stopped in the same second may have left its copy.
+    backup = next(path for path in (maintenance.STATE / (name + (f'-{number}' if number else '')) for number in itertools.count()) if not path.exists())
     partial = backup.with_name(backup.name + '.partial')
     with Steps(new, partial) as steps:
         print('Downloading K3s ' + version, flush=True)
