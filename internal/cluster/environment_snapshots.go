@@ -137,7 +137,7 @@ func (c *Client) pinWorkloadEnvironmentValues(ctx context.Context, t Target, ser
 	}
 	old, err := api.Get(ctx, wanted.Name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		if err = c.cleanupEnvironmentSnapshots(ctx, t, wanted.Name); err != nil {
+		if err = c.cleanupEnvironmentSnapshots(ctx, t, service, wanted.Name); err != nil {
 			return false, err
 		}
 		if err = beforeStep(ctx, t); err != nil {
@@ -168,7 +168,10 @@ func (c *Client) pinWorkloadEnvironmentValues(ctx context.Context, t Target, ser
 
 // Read every bounded inventory before deleting anything. Running pods,
 // retained ReplicaSets and jobs protect their environment through a rollout.
-func (c *Client) cleanupEnvironmentSnapshots(ctx context.Context, t Target, keep string) error {
+// Services deploy at the same time, so a snapshot of another current service
+// can be seconds old, with its workload still to come. That service cleans up
+// its own snapshots.
+func (c *Client) cleanupEnvironmentSnapshots(ctx context.Context, t Target, service, keep string) error {
 	ns := Namespace(t.ApplicationID)
 	namespace, err := c.kube.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
 	if err != nil {
@@ -189,6 +192,14 @@ func (c *Client) cleanupEnvironmentSnapshots(ctx context.Context, t Target, keep
 		return nil
 	}
 	used := map[string]bool{keep: true}
+	for _, secret := range secrets.Items {
+		name := secret.Labels[serviceKey]
+		other, current := t.Spec.Services[name]
+		other = spec.EffectiveService(t.Spec, other)
+		if current && name != service && (len(other.Secrets) > 0 || len(other.Bindings) > 0) {
+			used[secret.Name] = true
+		}
+	}
 	mark := func(p corev1.PodSpec) {
 		for _, secret := range secrets.Items {
 			if podReferencesRetiredSecret(p, secret.Name) {

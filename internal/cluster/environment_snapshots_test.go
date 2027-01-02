@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -173,13 +174,50 @@ func TestEnvironmentSnapshotCleanupKeepsAllWorkloadReferences(t *testing.T) {
 			if err := c.kube.(*fake.Clientset).Tracker().Add(object); err != nil {
 				t.Fatal(err)
 			}
-			if err := c.cleanupEnvironmentSnapshots(ctx, target, "future-snapshot"); err != nil {
+			if err := c.cleanupEnvironmentSnapshots(ctx, target, "api", "future-snapshot"); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := c.kube.CoreV1().Secrets(dep.Namespace).Get(ctx, name, metav1.GetOptions{}); err != nil {
 				t.Fatal("a retained workload lost its credentials", err)
 			}
 		})
+	}
+}
+
+func TestEnvironmentSnapshotOfAServiceThatDeploysAtTheSameTimeStays(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		t.Run(fmt.Sprintf("application secrets %v", shared), func(t *testing.T) { testSnapshotOfAnotherService(t, shared) })
+	}
+}
+
+func testSnapshotOfAnotherService(t *testing.T, shared bool) {
+	c, target, canonical, dep := environmentSnapshotFixture(t)
+	if shared {
+		target.Spec.Secrets = map[string]spec.SecretRef{"TOKEN": {Ref: "token"}}
+	}
+	ctx := context.Background()
+	target.Spec.Services["worker"] = target.Spec.Services["api"]
+	plain := target.Spec.Services["api"]
+	plain.Secrets, plain.Bindings = nil, nil
+	target.Spec.Services["plain"] = plain
+	names := map[string]string{}
+	// Worker has made its snapshot and not yet its Deployment. Plain no longer uses secrets, and gone is no longer a service.
+	for _, service := range []string{"worker", "plain", "gone"} {
+		snapshot := environmentSnapshot(target, service, canonical.Data)
+		snapshot.UID, snapshot.ResourceVersion, names[service] = types.UID(service), "8", snapshot.Name
+		if _, err := c.kube.CoreV1().Secrets(canonical.Namespace).Create(ctx, snapshot, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.pinWorkloadEnvironment(ctx, target, "api", &dep.Spec.Template); err != nil {
+		t.Fatal(err)
+	}
+	for service, name := range names {
+		_, err := c.kube.CoreV1().Secrets(canonical.Namespace).Get(ctx, name, metav1.GetOptions{})
+		kept := service == "worker" || service == "plain" && shared
+		if kept && err != nil || !kept && !apierrors.IsNotFound(err) {
+			t.Fatal(service, err)
+		}
 	}
 }
 
@@ -217,7 +255,7 @@ func TestEnvironmentSnapshotCleanupRequiresCompleteInventoryAndIdentity(t *testi
 				deleted = true
 				return false, nil, nil
 			})
-			err := c.cleanupEnvironmentSnapshots(ctx, target, "future-snapshot")
+			err := c.cleanupEnvironmentSnapshots(ctx, target, "api", "future-snapshot")
 			if kind == "delete" {
 				if err != nil || !deleted {
 					t.Fatal("orphan snapshot was not removed", err)
