@@ -1,0 +1,52 @@
+{
+  "bootstrap": {
+    "commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+    "reviewed_release": "v0.1.0-alpha.105",
+    "tag": "v0.1.0-alpha.104",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+  "delta": {
+    "baseline_sha256": "d7f47841b65aab29aa44c54a9a5d460473bc528347c40d280a829e4625b827c6",
+    "changes": [
+      {
+        "after": "6dea656b96451d492fc32bb1864a64417b538cc2d7c618d2b2b288a60b8bcbef",
+        "before": "ab2197b59047bab78c525faee6556c3f383e2c12706773f0ac69cb54a030c4fa",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.105 review on the published alpha.104 reviews (source-compatibility-alpha104.json)."
+      }
+    ],
+    "current_sha256": "7b2f1a948b1b7d1428d0d323c463fc9ccf05570bd0d3efbb09ea64ff55fa4ca4"
+  },
+  "predecessor": {
+    "commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+    "review_sha256": "1bdc321896db1894d4df6e3d6821467b6c3a93e81430c91328b23b70966ee8c3",
+    "tag": "v0.1.0-alpha.104"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "eb0b3414879f3b49b175b96eed80b3caf406231b0747576d20394f0d61455736",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestActionsIsolationGate",
+      "TestActionsPodsWaitForIsolation",
+      "TestWorkloadsWaitForIsolation",
+      "TestInvocationsWaitForIsolation",
+      "TestDeployAppliesIsolationAndSurvivesTheRefresh",
+      "TestExternalEgressLeavesOutClusterPortsOfNodes",
+      "TestRefreshNodeEgressUpdatesRunningServices",
+      "TestNodeAddressesIncludeTheServersOwnInterfaces",
+      "TestKubernetesDeploymentPatchProtectedFields",
+      "TestWorkerKeepsNodeEgressUpToDate"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/53005388352"
+  },
+  "reviewed_release": "v0.1.0-alpha.105",
+  "runtime": "myduck",
+  "schema_version": 2
+}
