@@ -29,7 +29,10 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=1536
       RELEASE_VERSION: ${{ inputs.version || '0.1.0-alpha.105' }}
     steps:
+      # The MyDuck review reads its qualified go.mod and go.sum from history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Validate candidate release policy
         run: |
           python3 release/publication.py version "v$RELEASE_VERSION"
