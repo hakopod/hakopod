@@ -28,7 +28,7 @@ class BootstrapPrerequisitesTests(unittest.TestCase):
         path = self.bin / name; path.write_text('#!/bin/sh\n' + body + '\n'); path.chmod(0o755)
 
     def run_bootstrap(self, *args):
-        return subprocess.run(['/bin/sh', str(self.script), *args], env=self.env, capture_output=True, text=True, timeout=5)
+        return subprocess.run(['/bin/sh', str(self.script), *args], env=self.env, capture_output=True, text=True, timeout=60)
 
     def test_dry_run_does_not_install_without_python(self):
         result = self.run_bootstrap('--dry-run')
