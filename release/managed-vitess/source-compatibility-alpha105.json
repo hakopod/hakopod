@@ -1,0 +1,68 @@
+{
+  "bootstrap": {
+    "commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+    "reviewed_release": "v0.1.0-alpha.105",
+    "tag": "v0.1.0-alpha.104",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py",
+      "release/verify-vitess-runtime.py"
+    ]
+  },
+  "control_plane_commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+  "predecessor": {
+    "commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+    "review_sha256": "0d2e5b656d59271c06e35cf87404aa891ecaccbe1c26fdcfc4a27a88e1748c8c",
+    "tag": "v0.1.0-alpha.104"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "http_evidence_sha256": "7970da3efa8ce9b714438ba06e1d849fd4d837676032176edbe208556747f545",
+    "http_report_sha256": "7c2a438ac4cb1aa772ccda6459c459e7984f9c08b0f37ced7d4de2dd863fb274",
+    "native_manifest_sha256": "64a9a969ff473e14fc25f345a380fdb27defed9d0ef1cee6df59048007805b1f",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestActionsIsolationGate",
+      "TestActionsPodsWaitForIsolation",
+      "TestWorkloadsWaitForIsolation",
+      "TestInvocationsWaitForIsolation",
+      "TestDeployAppliesIsolationAndSurvivesTheRefresh",
+      "TestExternalEgressLeavesOutClusterPortsOfNodes",
+      "TestRefreshNodeEgressUpdatesRunningServices",
+      "TestNodeAddressesIncludeTheServersOwnInterfaces",
+      "TestKubernetesDeploymentPatchProtectedFields",
+      "TestWorkerKeepsNodeEgressUpToDate"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/53005388352"
+  },
+  "reviewed_release": "v0.1.0-alpha.105",
+  "runtime": "vitess",
+  "schema_version": 3,
+  "scopes": {
+    "http_harness": {
+      "baseline_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8",
+      "changes": [],
+      "current_sha256": "5b806a905cb6cd0ef6313ab85f6172626a9803f5cd9014c4b816b8fed75f7ff8"
+    },
+    "runtime": {
+      "baseline_sha256": "71eaa074f239fdd0e973ab0b6a14b4e374376d1c75ddab3ab69fbe8ac277bcbc",
+      "changes": [
+        {
+          "after": "6dea656b96451d492fc32bb1864a64417b538cc2d7c618d2b2b288a60b8bcbef",
+          "before": "ab2197b59047bab78c525faee6556c3f383e2c12706773f0ac69cb54a030c4fa",
+          "path": "release/runtime-source-compatibility.py",
+          "reason": "Chain trust root: anchor the alpha.105 review on the published alpha.104 reviews (source-compatibility-alpha104.json)."
+        },
+        {
+          "after": "19b6f754cc095f0d092d1a14375cfd1f5f2e72eddcf5d09884b4894173ba636a",
+          "before": "55b4af7bc595a67ecdee98079a58534bc3e9da60a9c92acf8c6a64f29db60461",
+          "path": "release/verify-vitess-runtime.py",
+          "reason": "Chain trust root: comment wording only, required so the alpha.105 Vitess review changes both trust roots."
+        }
+      ],
+      "current_sha256": "1b1b09a7b7d7d7ef0c41c1edf83c2b851efde598e9877613f581c8530d152ba8"
+    }
+  }
+}

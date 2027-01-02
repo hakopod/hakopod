@@ -1,0 +1,52 @@
+{
+  "bootstrap": {
+    "commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+    "reviewed_release": "v0.1.0-alpha.105",
+    "tag": "v0.1.0-alpha.104",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+  "delta": {
+    "baseline_sha256": "c10856370902993b6e45cf29c8a458b49690459f78776f54943d5dc8535f049a",
+    "changes": [
+      {
+        "after": "6dea656b96451d492fc32bb1864a64417b538cc2d7c618d2b2b288a60b8bcbef",
+        "before": "ab2197b59047bab78c525faee6556c3f383e2c12706773f0ac69cb54a030c4fa",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.105 review on the published alpha.104 reviews (source-compatibility-alpha104.json)."
+      }
+    ],
+    "current_sha256": "7573a031b8a20bbaf7dafa628a87ebdd2a9154422a9e327e63d5375e4ad2fa5d"
+  },
+  "predecessor": {
+    "commit": "5a4aaf0bcabd4277979efe27d2f05995c4cbc461",
+    "review_sha256": "cf8edda02d30fffd4768b1801486e62cbf05b8c50c2fe398a9559ecf30696a14",
+    "tag": "v0.1.0-alpha.104"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "409e415aa330e455066980e3ed4761ed2791d05cfa84b737684372046e4f63c9",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestActionsIsolationGate",
+      "TestActionsPodsWaitForIsolation",
+      "TestWorkloadsWaitForIsolation",
+      "TestInvocationsWaitForIsolation",
+      "TestDeployAppliesIsolationAndSurvivesTheRefresh",
+      "TestExternalEgressLeavesOutClusterPortsOfNodes",
+      "TestRefreshNodeEgressUpdatesRunningServices",
+      "TestNodeAddressesIncludeTheServersOwnInterfaces",
+      "TestKubernetesDeploymentPatchProtectedFields",
+      "TestWorkerKeepsNodeEgressUpToDate"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/53005388352"
+  },
+  "reviewed_release": "v0.1.0-alpha.105",
+  "runtime": "oracle-free",
+  "schema_version": 2
+}
