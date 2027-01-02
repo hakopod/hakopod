@@ -1,0 +1,1369 @@
+{
+  "bootstrap": {
+    "commit": "88f7682ddac24d514ab6729fc03cea5f511bfe4b",
+    "reviewed_release": "v0.1.0-alpha.106",
+    "tag": "v0.1.0-alpha.105",
+    "trust_anchor": "authenticated-git-review",
+    "trust_paths": [
+      "release/runtime-source-compatibility.py"
+    ]
+  },
+  "control_plane_commit": "88f7682ddac24d514ab6729fc03cea5f511bfe4b",
+  "delta": {
+    "baseline_sha256": "7573a031b8a20bbaf7dafa628a87ebdd2a9154422a9e327e63d5375e4ad2fa5d",
+    "changes": [
+      {
+        "after": "1dcfe021234f2db6c36bb8cdcf415683811eaa3b22ef1311db73154c6398f666",
+        "before": "66e29d3b737eabbd655ebe80c985e0f4a044c927ac665de7f2c8cdaee0fc5309",
+        "path": "api/contracts/agent_policy.py",
+        "reason": "API contract: Require the credentials permission for changes that decide who can sign in. Ask for the Git permission before a repository is used or changed. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "ef5ff779e6ada96a6cb9f334690eac21d4b83850e563de0a19983561bd1a99d3",
+        "before": "1152c140b5fc26ea9cd7fe04223a2bb954a611516c91da1535fb5ca9e3fb6ec7",
+        "path": "api/contracts/auth.py",
+        "reason": "API contract: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "706fe61b1459b16b095717e5fb07ba45d2424d65db1992fda5dbcc4a0985a2b8",
+        "before": "8bed74695f4f8be479a99ed4069fe29bd9b29ada559818460ce3751507d8657e",
+        "path": "api/contracts/builds.py",
+        "reason": "API contract: Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Not used by this runtime."
+      },
+      {
+        "after": "181b1196cd5d94e406bb5fcd87bc6d76b9ad5ff2f97ac603c07efb1dfeda01a7",
+        "before": "0e21cd44b1f6f9bba84b584bb320e2c02e252ada4e1d41a44f68543bac7ccf21",
+        "path": "api/contracts/custom_hostnames.py",
+        "reason": "API contract: Accept a CNAME as proof only when it ends at a name of the service. Not used by this runtime."
+      },
+      {
+        "after": "88a02769ea446ad14189a5eec6491c6ba83b8ae82a01d9694beb66febdb6a8e1",
+        "before": "e228ac9d6a026e2480d30ca17200c73d71c5f2a4a2b218a870b4ae1ee04af58b",
+        "path": "api/contracts/dns_providers.py",
+        "reason": "API contract: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "c52556caed4e06b135a85133e519787526227973e7df83fd22ce6a4c75da2401",
+        "before": null,
+        "path": "api/contracts/git_access.py",
+        "reason": "API contract: Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Not used by this runtime."
+      },
+      {
+        "after": "6ba0b335ce1e1e37e0f0a79f1f25be170371204350531729de536f63bff27f7d",
+        "before": "dadbb61504381571846fcaf4bcdfd7435b165cfadb9f27c19225539398c294e0",
+        "path": "api/contracts/installation.py",
+        "reason": "API contract: Update the server runtime separately, with a return to the old version. Not used by this runtime."
+      },
+      {
+        "after": "9352064e9ea3db4b5d45a53808b607cf9f483281339ad4c8d3d03cb215295d5d",
+        "before": "35469c75cc2eb762f804f35a11e71858c05ffaec5860ca7ba4e404ba89803ab4",
+        "path": "api/contracts/kubernetes_patches.py",
+        "reason": "API contract: Hold Service patches to the same HAProxy rules as Ingress patches. Not used by this runtime."
+      },
+      {
+        "after": "af54ff595179fa3e6795549361546e75c7f01ab14e09d9536b1b816d5ba52251",
+        "before": "e599254c2a80d6edf7b64c5e8661ff6dc0857ebc7187863135ccced5a658a221",
+        "path": "api/contracts/models.py",
+        "reason": "API contract: Show free server capacity in model plans to administrators only. Not used by this runtime."
+      },
+      {
+        "after": "bd3e8cbc4acc7d6a3417289d2bbecb3e6958fc1a9b0e4e7a8e39891bdb4283b7",
+        "before": "f54383be9b9647f9fce75e16dc65e4b55d78e20791e2460510fa66a5ad0e7121",
+        "path": "api/openapi.json",
+        "reason": "API contract: Show free server capacity in model plans to administrators only. Require the credentials permission for changes that decide who can sign in. Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Ask for a proven second factor before lasting control is given away. And 3 later corrections. Not used by this runtime."
+      },
+      {
+        "after": "bc3821465fa97cc22ec7c22bf170639e994d5e1cd1cf70fcdd52b295348011a5",
+        "before": "ffc0e4e1ee86520132ed870f7d282b6f28763609927a7e67eb1f3eb193020038",
+        "path": "api/operation-summaries.json",
+        "reason": "API contract: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "db231fe480743a4ad78f3426fbce8ec7f59b748180913a8b074169b1067007da",
+        "before": "6cbe7356624fec6e99c1086b4ed762b26e098ea3e5fce4a096736c5f8984dad4",
+        "path": "cmd/hakopod-server/access.go",
+        "reason": "Ask for the credentials permission before an agent makes a project administrator. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "9278d50d8cdd44284805061ed8552e28bdcbb3343b03c4f42a71f5b6d35b90e8",
+        "before": null,
+        "path": "cmd/hakopod-server/lease_test.go",
+        "reason": "Test code: Restart the server after it loses the serverless gateway lease. Not used by this runtime."
+      },
+      {
+        "after": "c9f8d55bf8257fdfec75654fda63de841b4424807b604f55abe9a33e04b69e5b",
+        "before": "ea809c5fe0c45628e959c40e7bf697eea75d2b8d47026bb91bd8bef8ffe024d5",
+        "path": "cmd/hakopod-server/main.go",
+        "reason": "Restart the server after it loses the serverless gateway lease. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "b845afbc3f21af88fa0e03777f9224af6ec1db23211066280bc25c5523373f4f",
+        "before": "a5ad64b13b23e366dccc9d560cbecb97cb6ab32ab8f7e3385171a8f89e96c010",
+        "path": "go.mod",
+        "reason": "Dependencies: Update dependencies, images and charts to current patch releases. Keep the inputs of the qualified database runtimes and pin the Go toolchain separately. Not used by this runtime."
+      },
+      {
+        "after": "91da0a82afebbc8d956a157acdf75538633fbd58b9b5295bd19e7854b497268b",
+        "before": "cb1cc1a070d0bd54e420a62364bc90ebdd5e260db55aa629eaf979d7257c37d9",
+        "path": "go.sum",
+        "reason": "Dependencies: Update dependencies, images and charts to current patch releases. Not used by this runtime."
+      },
+      {
+        "after": "6668c249af394c326537df587193cfd5894a32714ec07c3b109db7e1346e8389",
+        "before": "e209f8019559ef5a62b787f6145f616d27d54b67313499ff63ddeff2494e6924",
+        "path": "internal/access/access.go",
+        "reason": "Read the end of a long forwarded header, and all of its lines. Not used by this runtime."
+      },
+      {
+        "after": "e3291646eb0bf5149efaf8b397c50c5b36a711a56582863b74c09b1de26858ae",
+        "before": "0629181a3c9f3fd286eef602869d93d58c220ecd7017414066a0e241d175cd0f",
+        "path": "internal/actions/gitlab_transport.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "85f2c8a13dde292577e139578267ae21ecd3dc304837caa636c6bf18640eafcc",
+        "before": "fade9ee35ccb2dcd3b8cc6f7e7b1e35aaec4569097650b7eed32a99bc8af2efc",
+        "path": "internal/actions/gitlab_transport_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "a7a43dd5975c45c315c7050cb071b9dfae6f66ab691d1d8e8bfc474357d5c3f0",
+        "before": null,
+        "path": "internal/actions/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "137ed17cfa2085b009e8c9900b05e591f2186747aed9c408b521148a22f0eca7",
+        "before": "0f553747e3aea89b0023dab59f5cb994eabf560d25560bf83de84ba77dc70cab",
+        "path": "internal/api/actions_demand.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "99a3ffe37b2f84b60d30805a19bfe8e7dfd42d9de69c6a9e67b134ddda27ea11",
+        "before": "11c62cf50600c9ceb8f97de569b814baf775c1a7a9e73506687150ff71dd0c13",
+        "path": "internal/api/agent_access.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "37a83f284e687bfc4916bfd410082baf6d852de513e6b6be4c801a4b1baa24ff",
+        "before": "5f2e787e9741d74f2ff1aebad000be0c15c1a59baba7536ccc470dece514a9e3",
+        "path": "internal/api/agent_access_gate.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "5a2c32e05dd5bc346d45404dc547e1bf02f31b9385646d7bea41118e9579c0be",
+        "before": "58c09b2f0b101e951e41bc7860acbceb2b220d136c12508c3361c477505ea6a3",
+        "path": "internal/api/agent_installation.go",
+        "reason": "Require the credentials permission for changes that decide who can sign in. Not used by this runtime."
+      },
+      {
+        "after": "a1e9917b6f58014f2a1ebfd2861fc81de0595aa1623aa796f246d07b7f00a886",
+        "before": "7f7f63e562dafc6b167101603feae9bc43b76750af3a966f0909b0034c375802",
+        "path": "internal/api/alarm_email.go",
+        "reason": "Give every project its turn and its share of notification delivery. Not used by this runtime."
+      },
+      {
+        "after": "b24e662eb0129549bc5cbc89712995bbf351a027cb52aab9cb0da510ab800948",
+        "before": null,
+        "path": "internal/api/anonymous_creators_test.go",
+        "reason": "Test code: Count request limits per client and leave room for every sender. Share the waiting sign-ins by network, from providers down to one address. Not used by this runtime."
+      },
+      {
+        "after": "7f350efea5202f9bf640fe89f4f6ece88e7989c3a2ee5fac6b117682ebbdc109",
+        "before": "3861949a4c84ba120a212dbdddb4d6ad7bc3d7c52680d2bf7f7cb2edddcdbe7b",
+        "path": "internal/api/api.go",
+        "reason": "Count request limits per client and leave room for every sender. Ask for the Git permission before a repository is used or changed. Ask for a proven second factor before lasting control is given away. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "d8966157cd38495f36a7fffb78b778e6b99652fa46eab22aeb7a0cdc309c3679",
+        "before": "e17bb097e97d68e95d7d835cf86762171b623b02aa2fbb2b9c285303fb1b6619",
+        "path": "internal/api/app_log_history_test.go",
+        "reason": "Test code: Bound the time of a log search and end it with its request. Not used by this runtime."
+      },
+      {
+        "after": "91b52a73d54b57d7e2eca94cc53eecbfac1328d7d8992377eb966deb58eede9a",
+        "before": "177940ebb3cf148cfe74008ebc5877e08198f3f34e4cf510abe05afd6ae335b6",
+        "path": "internal/api/auth.go",
+        "reason": "Require the credentials permission for changes that decide who can sign in. Count request limits per client and leave room for every sender. Share the waiting sign-ins by network, from providers down to one address. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "f94a35f669ff7f7a2a97ae1b06a0ce65df99458a0f2ba6022af94683624cc7d1",
+        "before": null,
+        "path": "internal/api/auth_address_proof_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "cc33b3e8836e7deaf8959d0657d071d79b7dbb645843810909fb9b10889953c1",
+        "before": "588e69ecea7c0a0b10ff2fb743db5b59701fae12c8e5d85a4663bed6b270c3e3",
+        "path": "internal/api/auth_mfa.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "c25ab3376203811003ac90758449e6e82b71cb8e821f055f1a9d8eab3ea1b496",
+        "before": "096baa40dfa88b6fc0445d2805963dbfd21a217419d8b3e34bf9469fe63b2891",
+        "path": "internal/api/auth_oauth.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "c4401b613cc96a0a43669405652ae888b4c88309692d6a633806eee7869af261",
+        "before": "38cc1166c2e8bb9049b1aab20c022e16a66e24bb489352cb2af69fba6b9cb245",
+        "path": "internal/api/auth_passkeys.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "b6a92aea39210c5a3e44b08347f789aeaf4e2ccf7a4c5bea8d62497b8f97e4e2",
+        "before": "7f5936502acd0034aafe34c46dfa68ecd1b8ad90a1bf307524ae4af3995d2df7",
+        "path": "internal/api/auth_providers_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "ba3d1d31df43f8afd3d60e15c02ab3b42da426a273e343ae58916fe6e998edf2",
+        "before": "5f85622ee793c284d16e9393d539fa4855826a7419b05880d71b6ce29e0d4278",
+        "path": "internal/api/auth_registration.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "e4bf29c5726e58aca1891ea90cb205f89bd947b9748a8ebc33920c46c5497733",
+        "before": "1a86d991a17b27ab29e27f6d19f9033332eb03248dc37ced132f6493a2b8bb0a",
+        "path": "internal/api/auth_registration_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "4b21920a4d3d26293d20382fcfeea598d70aa4d3d3875b4c2a326c4229f316de",
+        "before": null,
+        "path": "internal/api/auth_second_factor_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "30b1df3caabc57491f747abcaecd368993fb64c0c76116f90c2078380026dbc4",
+        "before": "cab559e07993dfd1750dba87ca538537ade79e6349c10244804a1d1b3d5fedec",
+        "path": "internal/api/backup_live_test.go",
+        "reason": "Test code: Update dependencies, images and charts to current patch releases. Not used by this runtime."
+      },
+      {
+        "after": "b8fd8e183c479722698b3cccd6299e50ccad94b12effae180f79ad3c2f24be86",
+        "before": "a3221a5ef618b3fa08b05bcf7e2ae5484af8cbe77b0c1a8a9186e7d90a296662",
+        "path": "internal/api/backups.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "cffc5dda5eed56ca2709cda44a9206893389aca2420d9a9c8319e535022020bf",
+        "before": "2c9cb635e93ecfa1fc537ffa7a00011e7ae527056b0457fd339f79f0b2785df2",
+        "path": "internal/api/build_automatic.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Not used by this runtime."
+      },
+      {
+        "after": "ef38681647c882cc74a83d54d747eed9a74fb7bc355887f6a5e8be58b1e556cc",
+        "before": "558d7ee1746ae15b07c3e774507e13681df70b10bb71d3089d03eed9bed42d6a",
+        "path": "internal/api/build_framework.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "83bc9df554aeed5b429527673833133f9cea1f112b4b6b99d8741bf8c6226293",
+        "before": "75b57f2706b30b28b1c9eb3e760d8165a415e8c19944c17f1031ba3dd9a0cc62",
+        "path": "internal/api/build_registry.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "639dcb8c9e0605d8b341b89a63802b17e35fbe2a61ac477ac35c12508f415a92",
+        "before": "94c51ecbe9929806d4244b0a7d904dc915df8bf954790e4c91bd4112485971a0",
+        "path": "internal/api/build_results.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "9c49c69c5215d618a0260cf488a8817676011dc89359b3449ccaea8b1e50fcb4",
+        "before": "1606ff5cf9b09e2b5490bf54ebc4f228889fcd28760f20969fe09219e7451b8b",
+        "path": "internal/api/builds.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "adb4dbea208afc1444df227feee066d749256ad4e57ec1ee48330e41715a0302",
+        "before": "340dae84cefcae34e48bc736794ccf49fc6d4d9fd94f20d42d4e5ec195d8b946",
+        "path": "internal/api/cloud_policy.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "39885fed3cab8d968d2f5568a7bae2b32590bdcd0c2b608f7c3a4c1f15c61d84",
+        "before": null,
+        "path": "internal/api/dashboard_peer_test.go",
+        "reason": "Test code: Read the end of a long forwarded header, and all of its lines. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "3bb1ac3ae6bf091b933518fb935c58f673cd531e45f5029cce2b938b3e31660e",
+        "before": "2d44302b677c38c6e6b67abed8fe6febdc4dccee33f310b6938a3598c14f1cab",
+        "path": "internal/api/database_imports.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "3c0ebb809c81cd9c617d044b8349c848da5f31265978c44907aee6634ba12f27",
+        "before": "8df2a09d0cbc542a5b9ad45b71f78c0e8e3ce3ffcbf8ec323c9f42d0724a9eba",
+        "path": "internal/api/database_query.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "503551d9e067fa04d4ce44297d8e2277a9e6c2a645df9e56380372143de3e86f",
+        "before": "924cc6c6a52ed06eb5af1966518759aa3cda92bf6d39aefab971f7289a1b9ab3",
+        "path": "internal/api/deployment_notifications.go",
+        "reason": "Ask for a saved secret again when its destination changes. Give every project its turn and its share of notification delivery. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "450d8285ea1eeb4c5c4b06e763a4ad40124ffbc02200cbc0acfe0b90ba89afec",
+        "before": "fad86539317f9a3f0016a59443fc78c5381201a4fec6460027e7ee068f47ebc4",
+        "path": "internal/api/deployment_notifications_test.go",
+        "reason": "Test code: Give every project its turn and its share of notification delivery. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "07ba8305b87d8ad244c5ea63cb77b9ae580da814193744067fec7472f87dcd54",
+        "before": "dcbfe795c7ead60e2fa8b4c4dc5b59a5d5f4621e95955f335937c822486fe0cd",
+        "path": "internal/api/dns_providers_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "874747849a013386579e40a0fa55e28c647811d3e3a5af5fa6aef57813e7bc24",
+        "before": null,
+        "path": "internal/api/dns_record_authority_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "93d7d0088169d43cf329772a5b13085beff46e7d3670120e077c821ce36c2a49",
+        "before": "2a428ada64434e6779b658cfe73fd5788d8d570d9412bf4061032e7fd53650f8",
+        "path": "internal/api/dns_records.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "24db77e87e430ad310fca5d44f7acf2a9a36a028b4510e4954a4857d7e320687",
+        "before": "fdcb44479cd03bc93c075c0ae121105918da8683876f96b7097b879de49fffdb",
+        "path": "internal/api/env_files.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "14577c83b118aa28e25f385b69fa71c09dd2699599381b8c745c36d7d5a1b097",
+        "before": "edcfa3ec18cce3a85e69c77c61bc54af04858e833d98db4e5abfcc1af6300bae",
+        "path": "internal/api/env_files_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "e661d184b9b7236c69122bb8fa6f9cf1b690296890f4d1b2af71933259547e12",
+        "before": null,
+        "path": "internal/api/git_access.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "4525cff93e4e9776e88503464b4ef32514f1d321f97cc858280bd874f47e2a86",
+        "before": null,
+        "path": "internal/api/git_access_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "4a59a04e7cdca164167b7f9a72aa923f71695a34abd043f4131dfedc37525165",
+        "before": null,
+        "path": "internal/api/git_approval_proof_test.go",
+        "reason": "Test code: Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "22211910169ceda72e2d72924f13a26976714d4168188c2d60333d5b0f33a4f5",
+        "before": "86618b2efb4ee59c16625e37250ca9e387b50852615c79ada60914e5ef7a3c7e",
+        "path": "internal/api/git_connections.go",
+        "reason": "Count request limits per client and leave room for every sender. Ask for the Git permission before a repository is used or changed. Read the rights of a migration again before each Git request. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "740dfe7aac8c5ec21c2dd0d116e3f237d322c1de43f125b1169867db64c55408",
+        "before": "4982b5400f5ea63d7b1dee201a754658df04b6484c7d651e47257245cb1f0a3d",
+        "path": "internal/api/git_connections_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "efc2c921a70237806e0cdaac25c6852f12c0889de37fc1ccc5b2cdf0b4b8503e",
+        "before": "6b11935cb3d5d505dd4f87a26cc4141ff6a7b0c5fc718817473ea7382d429039",
+        "path": "internal/api/git_manifest_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "fc61bc149afb2904fc1d8eef4a5f5634e15ec878cf1175ce20abffef1faf4779",
+        "before": "2fbbe601e73e8fe1ef045dc413f30ff68aa628b6f7d80718d7a39b429b3d0c95",
+        "path": "internal/api/git_oauth_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "244328ab960def8b2093cba90f3953f2bb597793aa2bd93cbf9338610d7542ec",
+        "before": "a22e22318dcca8e499f1ace0f75edd416a641a5e14d4b81788efea0f3f7b48b7",
+        "path": "internal/api/git_scope.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Read the rights of a migration again before each Git request. Not used by this runtime."
+      },
+      {
+        "after": "5a2f3d9c5a791f0493b8f65825a98832a63067240b98265f79d9cceb14cc049b",
+        "before": null,
+        "path": "internal/api/git_use_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "ac1faaf5ff10fdad42a0573d5a165422530c29f3abb97cdb0905cfc496036723",
+        "before": "a55dce0d7c95ebc1289031d6b1621b6612b85cb540c3cf66b2e3be91a404612a",
+        "path": "internal/api/github.go",
+        "reason": "Count request limits per client and leave room for every sender. Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Limit request bodies, protect dashboard pages and check outgoing addresses. Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "dd7f0ab228d4d7c17541fed2a1777d406cdd336c701dbf8107f00c642c86327d",
+        "before": "041e635d87dda4d8751bdffad468a1b24b73b00c839e57dd87d65a626cee778a",
+        "path": "internal/api/gitlab.go",
+        "reason": "Count request limits per client and leave room for every sender. Ask for the Git permission before a repository is used or changed. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "287ce8b7fb9786d067fc2f19f70cbd8181e4e4cae8e4cd587ec39f92508d87be",
+        "before": "7045e4d5457fbe840e21f40f88f8e703a494d7bd8272a39e1c70c34df97b184b",
+        "path": "internal/api/gitlab_build_automatic.go",
+        "reason": "Show why a build is stopped, and end uses of a removed repository. Not used by this runtime."
+      },
+      {
+        "after": "5b6e85f3a1dd0c6895935eaacf702542ffec7d13b69f83e1e79eb0ba18c45e77",
+        "before": "7d90e6ace543f658092775f5c2e3eb7c8493ed2360691e4826cac1d3ba33e764",
+        "path": "internal/api/gitlab_build_results.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "eef3d0a2cab1167b27ceddfb4e8aa8bda5eb5c6a9a10077742c5e9829d57c423",
+        "before": "e882707b5e5a30b85afe5e6a2a628b5cb254a357c8aa672f950af511ac615bff",
+        "path": "internal/api/gitlab_builds.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "6f75662c68c311dd859977d594eba56dfd66aa0d7f6b9ca1c053944290d1af9c",
+        "before": "af7a7280d26566549d34ccef7fbe88f7befb6ca34347cab2ef3ff23bfdf30786",
+        "path": "internal/api/gitlab_builds_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "c6efc540b4aac1b0344c00ca3aa144fda8d58e7e77265d1cd58592667ce64d30",
+        "before": "561abf2c0fb8f11576321676b9b3bd7587c6bb6b0be45e223a83a7c465dbed68",
+        "path": "internal/api/host_access.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "bbbbd449c18dc69ad80fd216a11fc9ec65120fd6c3e1b2860cc4675990dc44e6",
+        "before": "ba89aebd681f9c9e7abce87c9a0b0edac170548a677651579b2f08aa2d211ff8",
+        "path": "internal/api/installation.go",
+        "reason": "Update the server runtime separately, with a return to the old version. Not used by this runtime."
+      },
+      {
+        "after": "cbf0ca4bdc95f487555b53f6ad8abee9fd84d7fe7cf1786b017f8edd194b298a",
+        "before": "e8536374aba85c7d2ee663245db08264c2e84cd6b7b8620685c8826fb7873cfc",
+        "path": "internal/api/installation_access.go",
+        "reason": "Ask for a saved secret again when its destination changes. Count request limits per client and leave room for every sender. Read the end of a long forwarded header, and all of its lines. Not used by this runtime."
+      },
+      {
+        "after": "eaf2f2069f40acd4fc53dd5d3ce10fa0ecc663f5c2158643b5807417abb939c3",
+        "before": "6e90588cf0274f99a651cce76cf010d68382695d972b888aae67fec63aff2a2f",
+        "path": "internal/api/installation_smtp.go",
+        "reason": "Ask for a saved secret again when its destination changes. Require the credentials permission for changes that decide who can sign in. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "4532589fa0585ad80762214273a832eed988a72d168e2fd06807a68be539aa46",
+        "before": "00eb350bf1fea9659838f24c6ae25535aceec4467a77747f51d7c6cfc874d05c",
+        "path": "internal/api/installation_smtp_test.go",
+        "reason": "Test code: Ask for a saved secret again when its destination changes. Not used by this runtime."
+      },
+      {
+        "after": "c22897abd996159f0debf7a35c8ef80573e63807b8984a49eadee57f8ff5089a",
+        "before": "fdc4021a89566cef418cd9488cae9a6b52c3a7d7c31bd2b8e8b326693d7138c3",
+        "path": "internal/api/installation_test.go",
+        "reason": "Test code: Update the server runtime separately, with a return to the old version. Not used by this runtime."
+      },
+      {
+        "after": "6d401eb2794d99e9a4b4182bb362f3066672635db8fbd32764505194d273564c",
+        "before": "17357beb8a14cf44fd18370c172e91af18e8df6d27b166d2d2c4a6ffba59baa1",
+        "path": "internal/api/invocations.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "3197dc1465ee3503104da50208db4c593605b08c9889a5537f6e9a89043e0fb6",
+        "before": "481477758ece053ae47b6cfa4961d673ac28514fb3dd9a0fe1c6683cb7184fda",
+        "path": "internal/api/login_providers.go",
+        "reason": "Ask for a saved secret again when its destination changes. Require the credentials permission for changes that decide who can sign in. Ask for a proven second factor before lasting control is given away. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "27d70f8c37090565f73184ffbe332953562c3638e878a2d7e9ed67263e589267",
+        "before": "89237adf354e8d89e5acbe9a161ba1bf3f46ff0ba5f9a7af136ebca60175e30d",
+        "path": "internal/api/logquery.go",
+        "reason": "Bound the time of a log search and end it with its request. Not used by this runtime."
+      },
+      {
+        "after": "4986e42f95de1f91412c1e7d9bcd66bfe830595764936ea93b7f9223b40a732b",
+        "before": null,
+        "path": "internal/api/management_backup_proof_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "d5836e2990390371438f9cf4ae7252275d1b70e6c4dd374fa3def0eeb6f5e09c",
+        "before": "4a3dad15792f9dbe40b23ab92f535d6ad254ebd9d7b57cc848c43647dfe388a7",
+        "path": "internal/api/mcp.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "0de3a0f245b14d314dab2dbf7fec0bd55afcdaf70a43aae2a165c12b792f6138",
+        "before": "21a53f951cf46517421ffa6a04d405ca6876da5c431e7ea4d3747592eefd7653",
+        "path": "internal/api/models.go",
+        "reason": "Show free server capacity in model plans to administrators only. Not used by this runtime."
+      },
+      {
+        "after": "b11565bd5a59a3cbeec51409e578fddeb0e2705679c94bb7f72fa5845885a55b",
+        "before": "cdd007527ddb6362b037f8fd2dd3308f84dd1b504efde8fcd6f950c7e7991237",
+        "path": "internal/api/models_fixture_test.go",
+        "reason": "Test code: Count request limits per client and leave room for every sender. Not used by this runtime."
+      },
+      {
+        "after": "2496595363b25b477ae75ea81077252e12731e154c2a1c3edad319b1d380961f",
+        "before": "a409d85b30e8116d2ff227a2699dd9cac3edebac98b282cee16218343630f416",
+        "path": "internal/api/models_test.go",
+        "reason": "Test code: Show free server capacity in model plans to administrators only. Not used by this runtime."
+      },
+      {
+        "after": "041f51b44c90bf32b960f36455572c21dedb367e0e3899fb90e204d4548dfcb8",
+        "before": null,
+        "path": "internal/api/notification_delivery.go",
+        "reason": "Give every project its turn and its share of notification delivery. Not used by this runtime."
+      },
+      {
+        "after": "9a6870e68ddbfa986be21e8f57f7c6e3a2a7d98cad548604de970ae453bd1547",
+        "before": null,
+        "path": "internal/api/notification_fairness_test.go",
+        "reason": "Test code: Give every project its turn and its share of notification delivery. Keep room in the notification queue for security notifications. Not used by this runtime."
+      },
+      {
+        "after": "ef30f9d12170433de65a0b1b26e26972cfbb4da805d1cfefb6858042775e954b",
+        "before": "02f01cb5cdd637de762fde788497233d6c16b0c19886c0a665741cfbd2eabc7e",
+        "path": "internal/api/oauth.go",
+        "reason": "Count request limits per client and leave room for every sender. Share the waiting sign-ins by network, from providers down to one address. Not used by this runtime."
+      },
+      {
+        "after": "3dab7379e5899b44f187508215500abfaa8d2f6cc96d4246906a0c10226d255c",
+        "before": null,
+        "path": "internal/api/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "4e3b29f348d01d8433e85d351a20010ba4a674e2184eb9968133df83847fbed9",
+        "before": null,
+        "path": "internal/api/platform_migration_access_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Read the rights of a migration again before each Git request. Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "e52967b21a23a810d445e6669f1051a5a25d529ec5914e49755c129c74769996",
+        "before": "8fd13884a1db20bef314666a332021638a9270d867db7abbfd6e31e6c1fab5fd",
+        "path": "internal/api/platform_migration_worker.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Apply the last review notes on Git access. Not used by this runtime."
+      },
+      {
+        "after": "4a910a791efaf46ce29035d26f77b516ef7432fa2668124518440e33cf8ff751",
+        "before": "f4528938563e09f4718d5fc7750a5d0cd289738ff14ed0a05adf40a3f79d41cd",
+        "path": "internal/api/platform_migrations.go",
+        "reason": "Count request limits per client and leave room for every sender. Ask for the Git permission before a repository is used or changed. Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "a2be198ff94ac4f86dbfb5d2ee8b79f4aa1dc7b3acdbe5178e4fbfbe1b10cb73",
+        "before": "91caf29b84085bf04307d682691c1bcb2e7c5d78022b8097c37035b436e6e415",
+        "path": "internal/api/platform_migrations_test.go",
+        "reason": "Test code: Read the rights of a migration again before each Git request. Not used by this runtime."
+      },
+      {
+        "after": "bd602820f49a51a4e199fb10ab42a70d76d0ef2dee2d07a321af52869539198c",
+        "before": "074b2e8c73cdb1c25b28516be8da68d40baeb6614096164abe35ebf41fa96b32",
+        "path": "internal/api/private_egress_bindings.go",
+        "reason": "Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "a9107507333b8b053f9ebe3c152c6ed3388bbdbeef4d21b2beb6dfe1d50d36ee",
+        "before": "29d9062df91d80bc1dd1086ccede13131d94fd64b162f239ae8013ea73441d50",
+        "path": "internal/api/pro_access.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "3350b54b8cba1d4657cf7408069adc88d9db7f7c929b91dabe1abe7ddaf544d1",
+        "before": null,
+        "path": "internal/api/project_administrator_proof_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "e3187610cf3d48722fd7f024536f40f42e0ab1a2689f2c78859dae427c326700",
+        "before": null,
+        "path": "internal/api/proven_routes.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "4f436e7f12c25b861437c94e793dd20179b189be6b53854994c7711b388378b7",
+        "before": null,
+        "path": "internal/api/proven_routes_export_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "5b2c9b6567453d88959179be3ab1dd45a734a7e3d0eecc7691274bf96a8e2b91",
+        "before": null,
+        "path": "internal/api/proven_routes_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "870c0a9d3f2daaa6ccaf82a138da1be00633f74b93192a9711a166c1f6dbdf76",
+        "before": "d7013379a9e100a12a2f4fd8a84eb4dc117780e8d803cace12078513b09f7836",
+        "path": "internal/api/public_pages.go",
+        "reason": "Count request limits per client and leave room for every sender. Share the waiting sign-ins by network, from providers down to one address. Not used by this runtime."
+      },
+      {
+        "after": "8f5d1569662b377b7402f10cc147b008f7a7917975ff34f3b5423c03dd9d5c5b",
+        "before": "a02d237fc29175ce3e2d042021ab699cec6eb42ab9604d93e7379417038cdef5",
+        "path": "internal/api/public_pages_test.go",
+        "reason": "Test code: Count request limits per client and leave room for every sender. Not used by this runtime."
+      },
+      {
+        "after": "df4605608e6c20b207f40f2039ab12ae692f9afda3973ef0a84eb8c1529ac29e",
+        "before": null,
+        "path": "internal/api/request_bodies.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "78d103b7e351b80225f7de674034f477f6e1bae56933174a912cfc5f583c2f13",
+        "before": null,
+        "path": "internal/api/request_bodies_internal_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "4c0e6a5d2997798ddae597ab5de8c1d6709e8921fd79bda42cf574849dbb88bd",
+        "before": null,
+        "path": "internal/api/request_bodies_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "3bebb8190da885a0c2f8b8d440563747c01837bcfa9e432ca14eed9f106b0e44",
+        "before": null,
+        "path": "internal/api/request_limits_test.go",
+        "reason": "Test code: Count request limits per client and leave room for every sender. Not used by this runtime."
+      },
+      {
+        "after": "317776e9b5089d207690baec8032d1634cd11e076c3267cbdd518478b760289a",
+        "before": "9b944ed7fe67db2b426d7ba72abbe202e0d9c927237d4f09a90f7201a9891fa8",
+        "path": "internal/api/requests.go",
+        "reason": "Keep collecting request logs past records that cannot be stored. Continue a burst of requests where the last collection stopped. Not used by this runtime."
+      },
+      {
+        "after": "e939b4d352552c0a283113520a531e20dec7b8ea89498ce2fe2536f9026b95c6",
+        "before": null,
+        "path": "internal/api/requests_collect_test.go",
+        "reason": "Test code: Continue a burst of requests where the last collection stopped. Not used by this runtime."
+      },
+      {
+        "after": "ed1b668cebfe740d3b3accc84c7e6ebf126757cb6e318263f755396c07ab96d6",
+        "before": "913676afb207936f103dd839dbe7473fc012cd2afe8a8ab98a2c3d40ee34da97",
+        "path": "internal/api/sandbox_sessions.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "2d137dce794a65359b1350964a9a45ac382ce861601ed4dff256facd39a9d6b8",
+        "before": "aad325f62dd14f34a947f8394966fe0613bad49aac6a846fabf8688337d71d77",
+        "path": "internal/api/site_checks.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "fd89e07deeb2a8920754eadd80a97cfa84c4e9e66fa0534a2bd932f6f31bc410",
+        "before": "079580361a254721962bf301726dc707f84851f22a2ff8dc79c6d9b96f53ae69",
+        "path": "internal/api/smtp_delivery.go",
+        "reason": "Give every project its turn and its share of notification delivery. Not used by this runtime."
+      },
+      {
+        "after": "9747b84b30f8b087c42c438b41909fe23db66494a54e5a9d220b3afbfb9db635",
+        "before": "fbed66bfc57945795b23fa001a1b7e7d5abdba8db81c6a4e0761c27d953364b3",
+        "path": "internal/api/source_import.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "468d2a7a899a5792bc82cf2f44544a601e3683dbdad8983111bac380b60f3348",
+        "before": "b195dca9955b24314abaad5681aed67d407a73484ee6dda59a1d1a9ee687eb1e",
+        "path": "internal/api/source_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "fab97b8d87c3069399dd23ceedf60195c2ad1a54dd7464d096b0c3dfaa49cdea",
+        "before": null,
+        "path": "internal/api/stored_secret_destination_test.go",
+        "reason": "Test code: Ask for a saved secret again when its destination changes. Require the credentials permission for changes that decide who can sign in. Restore the previous secrets with a reverted access policy. Ask for the credentials permission before an agent makes a project administrator. Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "3e6391a36568717103282a85fac513c60ad98cee8185bee9ebf244f35f3043e1",
+        "before": null,
+        "path": "internal/api/webhook_limits.go",
+        "reason": "Count request limits per client and leave room for every sender. Not used by this runtime."
+      },
+      {
+        "after": "44200179da6457c9d08878568fe0a96ac494d7689a869a6f2f98400eabc60022",
+        "before": null,
+        "path": "internal/backup/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "b4293355fcdaa046ba23f0950f2391169ad2fa566ba6bedee68ddbe3fbd96191",
+        "before": "5ba1ee7b6dac0825fedfad112bd202689961c6766bdcec56b9a6dabd4a32f85c",
+        "path": "internal/backup/public_endpoint.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "86b0d449d6a5999e9f543e90794f4ff28aa71363be6059d214e45ceb45d50fd6",
+        "before": "358743c40a95522048ad1ebe56e357545ee49a8886dcf6a289ce72bca73042ae",
+        "path": "internal/cluster/actions_live_test.go",
+        "reason": "Test code: Update dependencies, images and charts to current patch releases. Not used by this runtime."
+      },
+      {
+        "after": "eab5d8589f311aa22eb8813a0ddcba17628bdb74a55fcf350eb0ce7abe238e78",
+        "before": "198a6a60a8e1e3ea03e25a67aa0229df29b7652dbcf2b4fedca251f567cfb076",
+        "path": "internal/cluster/backup_management.go",
+        "reason": "Update the server runtime separately, with a return to the old version. Not used by this runtime."
+      },
+      {
+        "after": "c931f26a4405425f69d514b24fb45755764e7f7cefaac31fc71ef29aa7521e14",
+        "before": "ea6e076e6e50563f98342a0dc2bed51a2f5bd674903fd414a532a74b285d8443",
+        "path": "internal/cluster/backup_management_test.go",
+        "reason": "Test code: Update the server runtime separately, with a return to the old version. Not used by this runtime."
+      },
+      {
+        "after": "77e0ae011c0b06cffa611ede289526e75f4bbc2156ceab6ed9bbf1ea869d49a3",
+        "before": "43b3e4214baa277e26d1e0b32814a8593155fb8bb8986d8b3537137ae60efac6",
+        "path": "internal/cluster/cluster_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "4fa3e292c567b7b967ae3e71e9dea482fb9e2a1c96371df45a7a410bcd4fd70a",
+        "before": "4721ad79a11136a849428757d1ea9dfc75726d3b3de16b621de9e334a9b7d0bd",
+        "path": "internal/cluster/container_daemon.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "cdc908dbe86571807b7035fa99b9377959e2ab12bdb63968343f4fdaa2fc738f",
+        "before": "e3cfd3251b9f572ce47ec886c451dcb99d11168418c3b403d932c93fd5714095",
+        "path": "internal/cluster/container_daemon_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "87a002bfa3145f38a7afcfb6b1fe7a1e61f009bedfc320bbbbf41c4d0e52c772",
+        "before": "4e327d137a3411b540a68bec4e0bdffb95c4d8de234189bcd4a17aac32ab8a60",
+        "path": "internal/cluster/custom_hostnames.go",
+        "reason": "Remove custom hostnames even while a refused patch holds back new ones. Not used by this runtime."
+      },
+      {
+        "after": "2584129f77cdb9c71ac08e94be14c2ce54ad65ff9a629577074739972861f436",
+        "before": "b65973487758113c73d397e21e672f29b195de0df6cf325b684a40f76fe3e8f8",
+        "path": "internal/cluster/custom_hostnames_test.go",
+        "reason": "Test code: Remove custom hostnames even while a refused patch holds back new ones. Not used by this runtime."
+      },
+      {
+        "after": "9882c63fc4919908d8af17ad8070f4ea24fa240a890638f89bf6f3da9d24a16e",
+        "before": "277957ffa306001f1f0bc6e6f8ffd4c46864c5ada4feaee6ec1b97cbc5c6ee6a",
+        "path": "internal/cluster/database_application_provisioning.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "08b9c551a36c8ca75ff8ad360d1ec49958531244787a8fe307f1ca07a4f30b3c",
+        "before": "c3d46113ca8fb94b5b62a049b4b8e5ec8a72f08958c22c6472086b08f646e7da",
+        "path": "internal/cluster/database_backup.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "11386f1b1e484df73d8a8a29ee16bd39e152eb27bf8f9d5661f48fda234451f8",
+        "before": "d75126374d4a66ecedaedad474fc118b9b1782187fce4249a14165e8ed0da8ca",
+        "path": "internal/cluster/database_engine_metrics.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "05b3719ba3e6e77bca365f5093e15e419765da0e57eed6d51685fb9f4bb8c2bf",
+        "before": "66a8ccd4fa30db40ba47736b84812ed477448ad2730bdc3b0598e1c46cf14062",
+        "path": "internal/cluster/database_health.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "b3f2e88f89e7d0b1975061e04579d310777aab7a3b2f1211d44be3319aa2a460",
+        "before": "e014ae446b0177756bf9fd7d1d3f68b51a548b6459e05765dc8aa282e174731d",
+        "path": "internal/cluster/database_migration_lock_recovery.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Stop migration lock recovery when the public schema was replaced. Not used by this runtime."
+      },
+      {
+        "after": "269353acc2623b1700c26090498d231f4a8aa00791823d8eed10f06c3792a38b",
+        "before": null,
+        "path": "internal/cluster/database_postgres_admin.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "b98dccd6708e4b9b2ba31891d95d94afafa8179e8b02505414f8e0ccf0a12a1a",
+        "before": "5069fcdfdd3c863e0f4d5b145186156332e05e02111fc289cc1c9e096f527e08",
+        "path": "internal/cluster/environment_snapshots.go",
+        "reason": "Keep the saved environment of a service that deploys at the same moment. Not used by this runtime."
+      },
+      {
+        "after": "80693a863545ae0bbba31f6a05cbd632769c7e87623db875b44d14239699a5a0",
+        "before": "6bbb6525399a1d534b75018ed6da4af0312683dbadef77ef3882122d6ba23047",
+        "path": "internal/cluster/environment_snapshots_test.go",
+        "reason": "Test code: Keep the saved environment of a service that deploys at the same moment. Not used by this runtime."
+      },
+      {
+        "after": "1192d642a4127729b9ba59703a2b0ef6551b4dde8565d1e865abd3fce6fda044",
+        "before": "611aa6d6c3e6695ab7c8728eef2f0edfaeb665936888f840acab4179d0c76acc",
+        "path": "internal/cluster/external_database_policy.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "266f6772aa9250703101aa67c45aa0107d6de3b2f042b3562eb7dfae3de4d5b5",
+        "before": "39fe12403ca723ba1e30dee86c265be4f86046be232fe557ca4934890cb77b20",
+        "path": "internal/cluster/external_database_policy_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "ec23c853c3342145b9f97583b511f7f323e2a11f7fa01f209131a47a395e6af3",
+        "before": null,
+        "path": "internal/cluster/haproxy_annotations.go",
+        "reason": "Give every HAProxy annotation a type HAProxy accepts. Check the text of a redirect with the same parser as its expressions. Refuse annotation values that the newer ingress controller drops. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "80207693d72d5bb309f1fb53bffd4292da358f695fa7a6b69e352ab9a9af410a",
+        "before": null,
+        "path": "internal/cluster/haproxy_annotations_test.go",
+        "reason": "Test code: Give every HAProxy annotation a type HAProxy accepts. Check the text of a redirect with the same parser as its expressions. Refuse annotation values that the newer ingress controller drops. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "2f04147d5b1ff12c5b66450e370f71ab687daef271c099addbada6462c508e2d",
+        "before": "6d579e5cb3ed3533af9a677ed9ad714663a9f3cd213bf835c571692eef750280",
+        "path": "internal/cluster/kubernetes_patches.go",
+        "reason": "Hold Service patches to the same HAProxy rules as Ingress patches. Give every HAProxy annotation a type HAProxy accepts. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "332307313e0306bfb00e4adfbd19e3d6d9891bc6f5db678e8af3b4bed0115819",
+        "before": "6c206d26c9cbd1b232c66131eb7d7b9f6c88967b518301ece3a1b9a0989d017e",
+        "path": "internal/cluster/kubernetes_patches_test.go",
+        "reason": "Test code: Hold Service patches to the same HAProxy rules as Ingress patches. Give every HAProxy annotation a type HAProxy accepts. Not used by this runtime."
+      },
+      {
+        "after": "5cdb02abc71f27654743b4f2f5e6510b4e2c610640f7f3b927934bde4b15144e",
+        "before": "75d15ba8050a56cf6565f0e61745cea415bb33a1928bc37ab265b66f808c3261",
+        "path": "internal/cluster/live_binding_probe_test.go",
+        "reason": "Test code: Update dependencies, images and charts to current patch releases. Not used by this runtime."
+      },
+      {
+        "after": "83fc9182aac91c389952f90ef9a32efcb769d5aa31508bccf8340ffe586811cf",
+        "before": null,
+        "path": "internal/cluster/live_haproxy_annotations_test.go",
+        "reason": "Test code: Give every HAProxy annotation a type HAProxy accepts. Not used by this runtime."
+      },
+      {
+        "after": "51faff251c737aa5600ba61d0994a6ab6e7bfcfe771d83c0bb07b4cc869e52b4",
+        "before": "4242a6e68bee22c3567ce217f0eb4210cc6a2e2f6f140c99e9bf2f263dcd53d9",
+        "path": "internal/cluster/managed_platform_supabase.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "83c2d551b8562dc19db32487cdf009319dc5c075ae25c2f8ba5dbcab548c11e4",
+        "before": null,
+        "path": "internal/cluster/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "ab9462f15c0ec164e8ff505c1892d41c87530f5455b0e4028f6f3a0a569d01f4",
+        "before": "83dbf7e28268f4dac89102990b9fc4e63c7461595f2dcc2f60a2e19c60b54f5c",
+        "path": "internal/cluster/platform_recovery.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "a86111ce981afa653bccc2e56ecebeff5fcacbf4f1007b2d260e9974499e2c4f",
+        "before": "fd56fa51d8f1399aa4c72226358e71b8dc98ec3964342cbc1c6ae5e9ec7c29e4",
+        "path": "internal/cluster/platform_recovery_neon.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "91541ab86cfc6bf02417a2c5961a0746ac132e4e9eb7a587ebb945510d4b0bb3",
+        "before": null,
+        "path": "internal/cluster/postgres_admin_sql_live_test.go",
+        "reason": "Test code: Use a fixed search path for PostgreSQL maintenance. Stop migration lock recovery when the public schema was replaced. Not used by this runtime."
+      },
+      {
+        "after": "7cbb88a43cb9b4593f94e4a80b77eca78f63340766b08335c6bb194c3f0380b4",
+        "before": null,
+        "path": "internal/cluster/postgres_admin_sql_test.go",
+        "reason": "Test code: Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "e7a7ab29a8e312472d46f0e488238a8d140c7a2288b57fd4499910d8f79ef90f",
+        "before": "8e311b0b972925a407ab1fddc814a975588560db2124acea0e0993c4b6f01dea",
+        "path": "internal/cluster/registry.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "56cd88f39fca7a7fe895e70615fa7f0677a50cb7ffcab01dc068b27d4638b99e",
+        "before": "d18916da0164e57c966c562665686e72e298ca16ad0a5d309804abc85858d722",
+        "path": "internal/cluster/requests.go",
+        "reason": "Keep collecting request logs past records that cannot be stored. Continue a burst of requests where the last collection stopped. Ask for the credentials permission before an agent makes a project administrator. Not used by this runtime."
+      },
+      {
+        "after": "1d92339b3da4a4c02fb99e3de168065951d74dff49519600c83fba7ec25a162e",
+        "before": null,
+        "path": "internal/cluster/requests_collect_test.go",
+        "reason": "Test code: Keep collecting request logs past records that cannot be stored. Continue a burst of requests where the last collection stopped. Ask for the credentials permission before an agent makes a project administrator. Not used by this runtime."
+      },
+      {
+        "after": "7c15b702799a30aeb3a25f36230a4ffbb80d6d5720f8892a2bc388f3d357345b",
+        "before": "569db13ac7bd7bc10411a0551e263280aa9404b0beee19855484c3e78de01116",
+        "path": "internal/dnsprovider/cloudflare.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "cf66d03ab9d955b16de26f67f0a74af733f7d355480bd4004d6ed6812b4ddd3a",
+        "before": "660cf6eb493774335dcff7607fcc435b6a5928a928a8a2d70a6cb82a54e5f6a8",
+        "path": "internal/dnsprovider/dnsprovider_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "74e185bea7a4792ac9908984872b6580ae7080a0958f5cbd4653e568665a8411",
+        "before": "b930335efbef18a31742277dac51e7b1943984042cb140284d1c8df82e24bc3c",
+        "path": "internal/dnsprovider/http.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "afd490e1dbd539027f21ffbe4c8691004c30af843700f53fd9d87c16772f4999",
+        "before": null,
+        "path": "internal/dnsprovider/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "c9f54e2cb8d91bb9e894e5d8c695e71bd282f6480bfaaa568e25b91639e46871",
+        "before": "8c838899bb954ac1414806633ea0d677bf06ad55300a415a14d8b1ce56d8662a",
+        "path": "internal/externaldatabase/external_database_probe.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "b5b710224a11369b97b4fb5b190eabc0ffa343cf30574dbc25b46d7996801dc5",
+        "before": "b419622ecc57e6e0e997958daa4b7c7b7eaeeafd52059b41c25bfb20bfb638d0",
+        "path": "internal/externaldatabase/external_database_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "dfb25aa8e997570703b61d1361d49cc2f8acf5c18465680be0f6b3211adf437e",
+        "before": null,
+        "path": "internal/externaldatabase/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "b87b8c0832c2bc5ae426e966c06abd66bc7e42ea6a1ef6f61a8a3e593beb645e",
+        "before": "e2e83d67aefe83331c9d9d39cf68bfdabbdbfee887783c98e9e6aea4e7a2acaf",
+        "path": "internal/idlehttp/runtime.go",
+        "reason": "Share the serverless gateway fairly between projects. Not used by this runtime."
+      },
+      {
+        "after": "5f7f73a0a80a7a4c5c214f2adbf74a426e8b002e0a746a925c037bb2415140e2",
+        "before": "68c591778cf2bbd621bb85749c315a155218ff7a72e76ad7e2565d45623ab424",
+        "path": "internal/logmask/mask.go",
+        "reason": "Remove C1 control characters from logs. Not used by this runtime."
+      },
+      {
+        "after": "91a74271799c5092e0d9443b086281c5dfac54683c8984c1c60bea565729401e",
+        "before": "9f700f7d3017341270885f45a3efe6153e6dc3bdea5fd74dca641d0e0970d204",
+        "path": "internal/logmask/mask_test.go",
+        "reason": "Test code: Remove C1 control characters from logs. Not used by this runtime."
+      },
+      {
+        "after": "fe77e7c90249e1e6cf81bcf780c3de9b1b9290cdb47fe133cef56de1751cbba7",
+        "before": null,
+        "path": "internal/logquery/like.go",
+        "reason": "Bound the time of a log search and end it with its request. Not used by this runtime."
+      },
+      {
+        "after": "091add43aca0c3cedd361f1883d9ad5acd82ceb19faf9d92ede8ea7dcce39347",
+        "before": null,
+        "path": "internal/logquery/like_test.go",
+        "reason": "Test code: Bound the time of a log search and end it with its request. Not used by this runtime."
+      },
+      {
+        "after": "5396d2afebf699a9b79823019c01e9f9fbeddb7c8a96a98d47032f062e1215ea",
+        "before": "11eec09283f2789d00dd0699f95434b05818892a32c7396ba2afa3accc5d449a",
+        "path": "internal/logquery/query.go",
+        "reason": "Bound the time of a log search and end it with its request. Not used by this runtime."
+      },
+      {
+        "after": "57bf72fc68910dcd3816b483c28155d409bc9776924c158339d681e02c16c228",
+        "before": "84a8ceebe9e1e059978d55bd1323f4494f762feb30f0fc4accbb385ac8f69043",
+        "path": "internal/managedplatform/object_storage.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "bb9a47631b3a2b25eefcccb88e941e18a27b17e635662c4ba5fa77cd9a38f2ab",
+        "before": null,
+        "path": "internal/managedplatform/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "da5e9172fc167d96a70511f2a103ac38480a8b25679d16c35df841c4c818896b",
+        "before": "7e13fca74409653cde25287e040e8cd140a80f44831ef40497093907780e3a8c",
+        "path": "internal/managedplatform/supabase_qualification.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "5cbec48635511f8f53dd663e58a799f2041afc0fe91babe025dc10ce88c70ec8",
+        "before": "2624c7f924739b7bdf61439bfe0ae397dd64c28cfa1c6066c24b033ff67b6e57",
+        "path": "internal/managedplatform/supabase_renderer.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "b160bc12f194b12f566569493e953b6418766ca2b97cf08be5d7df2157cecbd7",
+        "before": "2b54f0c935be663c9d1d71a1f6dca4d56e8f482dc54aedbbe5c58b1378389c2e",
+        "path": "internal/models/fit.go",
+        "reason": "Show free server capacity in model plans to administrators only. Not used by this runtime."
+      },
+      {
+        "after": "554cedd43b3e9da2418172d71ff7c00932aa50ec7309bc71c44fa5b80d256cfb",
+        "before": "1563d405d5e4936b68572383a690bfa05068643abac7ce0db0092658274e3ded",
+        "path": "internal/models/gateway.go",
+        "reason": "Keep part of the model gateway for projects below their share. Let a project restart its models and use an unshared model gateway fully. Not used by this runtime."
+      },
+      {
+        "after": "c98c2f2a417da53a35f7916c401becf0389a67d0a32d87219cfd0c84f575c48f",
+        "before": null,
+        "path": "internal/outbound/address.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "6e7ed3792da0b319771f49347764c790884187fa405f41b0e6b45d612f54bd70",
+        "before": null,
+        "path": "internal/outbound/address_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "fbf614a58dda59cd02e390b73e9a892b1ac27759b9e2749cd1b455c64afa0363",
+        "before": null,
+        "path": "internal/outbound/outboundtest/addresses.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "96132036685000fe96e3e51e5fc243426c2ef604cbd88bc436705c333db92670",
+        "before": null,
+        "path": "internal/requestlog/hostile_test.go",
+        "reason": "Test code: Keep collecting request logs past records that cannot be stored. Find the path of every cut request record. Not used by this runtime."
+      },
+      {
+        "after": "88e8b7ff1c3ef7fb6781b29c1c6e2cbe8305391efa6ba1707d9b6cc55120e822",
+        "before": "346485dc084b0ae59bd1895cac392ddc2a5858b2f97aef83b6e6d0716f1d8c71",
+        "path": "internal/requestlog/request.go",
+        "reason": "Keep collecting request logs past records that cannot be stored. Find the path of every cut request record. Not used by this runtime."
+      },
+      {
+        "after": "be1789048110c266e460edf5323ea261b1ac316ce442cf5c17048752eada7018",
+        "before": "bd8dc10205bf2244afe69063a81273804491214bc32a980620a13dc063523b9a",
+        "path": "internal/requestlog/request_test.go",
+        "reason": "Test code: Keep collecting request logs past records that cannot be stored. Not used by this runtime."
+      },
+      {
+        "after": "69f79888947e49618c08e584966ed0049bde6d668885540761a67886c8cc71b0",
+        "before": "04ddb11dd150a7c8eecc522151d3bdbb9d6dda49fb145a78896122742819c157",
+        "path": "internal/secretprovider/http.go",
+        "reason": "Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "268feebe5b11ceac0f46ffa469db01ec5ef5aa29f4da0e8bc258d2c0e98ad113",
+        "before": null,
+        "path": "internal/secretprovider/outbound_test.go",
+        "reason": "Test code: Limit request bodies, protect dashboard pages and check outgoing addresses. Not used by this runtime."
+      },
+      {
+        "after": "e5d1d9561fd9e95b33c14e88824f552556e0b636b8b50b48ea3925d3151195d0",
+        "before": null,
+        "path": "internal/serverless/fairness_test.go",
+        "reason": "Test code: Share the serverless gateway fairly between projects. Not used by this runtime."
+      },
+      {
+        "after": "b38fe390192c6b3973cdecc52866f4e09d5d9e6737458de47811bf504824afdf",
+        "before": "65ba5d2bc68349f87b4f20c7f84e1c085db8a6d937da3a5cad2bb25a16e344a9",
+        "path": "internal/serverless/gateway.go",
+        "reason": "Share the serverless gateway fairly between projects. Not used by this runtime."
+      },
+      {
+        "after": "63ceb0e6c1f548e36f2371c0a90ee56bb89c71af7219242dd09de9959a13c667",
+        "before": "427669d7ce640edb9036f2bb24093f82ccf073f8a91f08da30c48152af2c6cdd",
+        "path": "internal/serverless/gateway_test.go",
+        "reason": "Test code: Share the serverless gateway fairly between projects. Not used by this runtime."
+      },
+      {
+        "after": "01d59ba6b4b87f17dc7a969c67bf0e904af29bf2f19231ec26513421600d7e9d",
+        "before": null,
+        "path": "internal/store/120_account_proof_and_dns_writes.sql",
+        "reason": "Database migration: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "91e9d4e9e5a6ec87dc6d5843caa24731ca247be9cc2a103b4e6e02eaba3b7aa9",
+        "before": null,
+        "path": "internal/store/121_sender_shares.sql",
+        "reason": "Database migration: Renumber the sender shares migration. Share the waiting sign-ins by network, from providers down to one address. Not used by this runtime."
+      },
+      {
+        "after": "7dfaf90f031189ac3a273e659c21b4e5b7e4569c446af202b40eaddeee9f855c",
+        "before": null,
+        "path": "internal/store/122_git_access.sql",
+        "reason": "Database migration: Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Not used by this runtime."
+      },
+      {
+        "after": "ada8f18bd26b99473f41bd9d9e03262b29487efd85b817428edfb3173c2a6e4d",
+        "before": null,
+        "path": "internal/store/123_notification_shares.sql",
+        "reason": "Database migration: Number the notification share migration after the other changes. Keep room in the notification queue for security notifications. Not used by this runtime."
+      },
+      {
+        "after": "0e3f88b59c42a1205999f3ea685f634dec7526744ce6e0104b62deca99a72bc9",
+        "before": null,
+        "path": "internal/store/124_access_previous_secrets.sql",
+        "reason": "Database migration: Restore the previous secrets with a reverted access policy. Not used by this runtime."
+      },
+      {
+        "after": "dc17dafa95e219ee6c2bfee1bfeb99c04419a4f4a4d9d05175dfe3f145f9b2a1",
+        "before": "1d69f34581a887a79e7bfb289f85e251535da6c3f58d24f48feb4e888d7aa784",
+        "path": "internal/store/actions_demand.go",
+        "reason": "Give every project a share of the runner queue. Not used by this runtime."
+      },
+      {
+        "after": "b58f8423fe1e07020d7d3df3ea35cd2a3a993a8550d069ac36f28dbe5f6e664a",
+        "before": "99bc908abe374e2cc074163c3eb3747c53dd6c6a55242f7c87939d16b61c9fdc",
+        "path": "internal/store/backup_scope.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "85d67806a34d6dc3eea832078b9e50ca05cd90bd80f3bfc046a2173b74c8d8c3",
+        "before": "c776a2cc29324c3c4b02340910327079a223d8569b93e1653ecac443c4313412",
+        "path": "internal/store/custom_hostnames.go",
+        "reason": "Accept a CNAME as proof only when it ends at a name of the service. Not used by this runtime."
+      },
+      {
+        "after": "a596cc0a2defae13ab2fad440a5ddbb9405a6740ba1cf8716d71e25d20e9dee5",
+        "before": "10143be6f218c269885b08567b777d586c6142e1a789260d7a9b37d770103e32",
+        "path": "internal/store/custom_hostnames_test.go",
+        "reason": "Test code: Accept a CNAME as proof only when it ends at a name of the service. Not used by this runtime."
+      },
+      {
+        "after": "1e7151d76db49e78f8bade31b5b29df5d92466e62a6cec16c270c6ac75e739d0",
+        "before": "a7342769157f7e4c52fe3944ecada52f8e41391a912ce697c80a9bd0caf5c2cf",
+        "path": "internal/store/database_migration_lock_recovery.go",
+        "reason": "Use a fixed search path for PostgreSQL maintenance. Not used by this runtime."
+      },
+      {
+        "after": "906c241b6cd9036f3e429aa2f3ab03052f40ab19aa559c2f160df2819c33c11d",
+        "before": "079edef5f37d04a75042f7e2460c2b087a180b6e04bcedc2a7775b9e04b1516a",
+        "path": "internal/store/deployment_notifications.go",
+        "reason": "Give every project its turn and its share of notification delivery. Keep room in the notification queue for security notifications. Not used by this runtime."
+      },
+      {
+        "after": "f4caf535b54008d3f8964b802cf2364e156380a5d5d689d2f307997137418a1e",
+        "before": "2dfe96051277990c62516f4ca4e4e30c244de32c2e0adc4a9d5d3a071a38fb8a",
+        "path": "internal/store/device.go",
+        "reason": "Count request limits per client and leave room for every sender. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "94057e3216f0a1e43b92e5c3eb0fe4510008cf621ac546f1018dbb6c27f94911",
+        "before": "3207a93c8da33f3aced8616d56d3226a1b3e820837d444deb7e23e9b20d41fbd",
+        "path": "internal/store/dns_providers.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "3cf30a5a2019d05cba758a156a64e7b7c57e1a6e276ef24cc32e0a229db899a5",
+        "before": null,
+        "path": "internal/store/git_access.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "8fa0d100a65308aaa04b7c1a6b5c014e41c425a73503e3ca90b81ae303e654d8",
+        "before": "0099ea0e4bee03a4bf010e9283443951ca110d40426f37512f3c5e925cb3f4a0",
+        "path": "internal/store/host_access.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "b355f8117c7530124b98dff9b69232ea735c75ec34b202b91083e33583a80318",
+        "before": "28c2e98b81e7234cc2ad5ec88284a230a19a8c700d74f37597ee908e74ac0fdf",
+        "path": "internal/store/humans.go",
+        "reason": "Require the credentials permission for changes that decide who can sign in. Ask for the credentials permission before an agent makes a project administrator. Ask for a proven second factor before lasting control is given away. Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "3e8f2397a479c4e1625df2f5de86a93224b16e2a9a88456c232683fe7ceabbcc",
+        "before": "5ed0462a4f67fe068bda18e3a44a9157419e58d851c765f97ab618128432a357",
+        "path": "internal/store/installation_access.go",
+        "reason": "Restore the previous secrets with a reverted access policy. Ask for the credentials permission before an agent makes a project administrator. Not used by this runtime."
+      },
+      {
+        "after": "ffefbc5281ed5a071dffa3d0c66e9e5173d8f01dafc8cdd9fa43ff69af2cf828",
+        "before": "29e172c58506b710fee52616b42b1ca00fa0462f76d156b60a75bdd1fc1a8758",
+        "path": "internal/store/installation_smtp.go",
+        "reason": "Ask for a saved secret again when its destination changes. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "edcefb1dff948e37db21fe1fcda667599f0727fe8a971a3a197e3fd57cc119e6",
+        "before": null,
+        "path": "internal/store/migration_120_account_proof_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "0cae794b236f3c879e8664b598cb8a18eac1a5e8de9ba4662b579b2f0b8d23d4",
+        "before": null,
+        "path": "internal/store/migration_122_git_access_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Not used by this runtime."
+      },
+      {
+        "after": "757d0c1feb273f72b8510d00e5817ac5f9d6e528985ee1210327a3ae43a1a7c9",
+        "before": "db25bd0a33b709805856f68c39eabff76504a69e6f1ed46b6b170ddbede2c119",
+        "path": "internal/store/models.go",
+        "reason": "Keep part of the model gateway for projects below their share. Let a project restart its models and use an unshared model gateway fully. Not used by this runtime."
+      },
+      {
+        "after": "f83090f2cd1edc61aa5b26bc02da7c79df943ca2b68a424e14017d5c8c91fafd",
+        "before": "c8e127441509d0009fec6fc5a3b45ffd7aefaf53f9c850a4d38b8ff95df7a588",
+        "path": "internal/store/models_test.go",
+        "reason": "Test code: Keep part of the model gateway for projects below their share. Let a project restart its models and use an unshared model gateway fully. Ask for the credentials permission before an agent makes a project administrator. Not used by this runtime."
+      },
+      {
+        "after": "1ea2f16695ad43f9fb8f345996e5d3bb15db183f8509d8d72ef9a726de9fa2fb",
+        "before": "f543fc51981bb6979610c3797e612e605de7bc9ddd7a5bdefaf4a44b2729cff5",
+        "path": "internal/store/oauth.go",
+        "reason": "Count request limits per client and leave room for every sender. Not used by this runtime."
+      },
+      {
+        "after": "6726de3727de936de530fb2be23fc135e43c0e9c60543b67613f84ffbf4d618a",
+        "before": "2633f444b54cdb3f6dce3a06b0a4acbea89d5a34f61bcf299259736ef59b8977",
+        "path": "internal/store/oauth_test.go",
+        "reason": "Test code: Count request limits per client and leave room for every sender. Not used by this runtime."
+      },
+      {
+        "after": "73b43247116a53349c02297896037df0c2a68174cf3b680af84cdfc9ec3cf60f",
+        "before": "686c751fbc5ed2c62a476fe268dda308c4f9ec5f9797b0fc5e609b8cc488af66",
+        "path": "internal/store/organization_security.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "d4395b18468517758cbea3fd24070bdec20bf73ac8ff0a6bf3981c7636730bc1",
+        "before": "d9d082bdaf163e2c2c5685070d5c0e590044ddbf5ef6cafaba82579068456902",
+        "path": "internal/store/platform_migrations.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "66ae72f663251f78dfaddf6d38ab21634133380ce7f131226f0eee8d4a1ae58b",
+        "before": "1a6ecc2013ae5240ddd110c9be4f23ea78dd339df70b8368f8719b0c5b491aa8",
+        "path": "internal/store/platform_migrations_test.go",
+        "reason": "Test code: Ask for the Git permission before a repository is used or changed. Not used by this runtime."
+      },
+      {
+        "after": "932c4083faacc4d6fef0bec44a398c430f4aa4c03ab0f42b868a8378579b4aa8",
+        "before": null,
+        "path": "internal/store/project_fairness_test.go",
+        "reason": "Test code: Give every project a share of the runner queue. Not used by this runtime."
+      },
+      {
+        "after": "016e9d6d37fe4f8ee6d98b2eb330f74b81d63de28b706b779cd2d921628996a3",
+        "before": null,
+        "path": "internal/store/project_member_test.go",
+        "reason": "Test code: Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "6891f55f5c4960259a9152598dd83c920e3ad0d63ee2f560b29647cfcf03bdd1",
+        "before": "267191af19abcb97fcf2b98a02b6cef864d2dc039d69ba828f1009ddfd4b3e83",
+        "path": "internal/store/registration.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "f2d9ce62a9655614069aed1885d0374d2e783d57ddb06c5b094273529b1f87bc",
+        "before": "5ff955ea2bfbdfcdb2e6132695ec59d0604c2053876c36c4b64bab4299c882d2",
+        "path": "internal/store/requests.go",
+        "reason": "Keep collecting request logs past records that cannot be stored. Not used by this runtime."
+      },
+      {
+        "after": "89ec9819f1975adfbd0ab3754c8942d1f6851723d15c4b7381a4f86601019253",
+        "before": null,
+        "path": "internal/store/requests_hostile_test.go",
+        "reason": "Test code: Keep collecting request logs past records that cannot be stored. Not used by this runtime."
+      },
+      {
+        "after": "3247773cb161c4978dc93c0fe7783ac8c6e971c5ebd5d8a6162e8323e87e71bb",
+        "before": "456ea4c90e44963f0e33362535d0e9d024bff9cca93852f25e043730841b1621",
+        "path": "internal/store/rotation.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "198b4eaf752e9ca8ab85dfd067b17d68be4a6afa165d12eb45f2805575360f23",
+        "before": "5623962af137d5fb3eeeda9692957c2860b98dd5a7fafbe5f02a2c7ce0befda9",
+        "path": "internal/store/scoped_management.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "ed06f19285accd599d80397a067fc95a180f8a56c9215541b1225d5b59c8c5af",
+        "before": null,
+        "path": "internal/store/second_factor.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "6fd40a3871ca892dafb22e0ce8f6b30ae584cccd6192f7411ba4ede43fdda6ad",
+        "before": "185cfc94067ac28080e0037b46849c03ceffc323d063c23ff45daa3e7c1971b1",
+        "path": "internal/store/security_notifications.go",
+        "reason": "Give every project its turn and its share of notification delivery. Keep room in the notification queue for security notifications. Not used by this runtime."
+      },
+      {
+        "after": "28de8edda55714e7a05cbc34aa90dd2cbc554d18571be06822b19c6b27516709",
+        "before": null,
+        "path": "internal/store/shares.go",
+        "reason": "Count request limits per client and leave room for every sender. Share the waiting sign-ins by network, from providers down to one address. Not used by this runtime."
+      },
+      {
+        "after": "c1f6312f9d25d595747f87a9963cc1e85f400c2011368080b4cd23ea725f5608",
+        "before": "4226ce1c4a242055f3e17016a6ea68445efa2cfafc0cd442dfd4ad57776f177d",
+        "path": "internal/store/source_import.go",
+        "reason": "Ask for the Git permission before a repository is used or changed. Show why a build is stopped, and end uses of a removed repository. Ask for the second factor before a repository or Git key outlives a password reset. Correct what the final review of this release found. Not used by this runtime."
+      },
+      {
+        "after": "61423027bb56cabcdd1478209144daa30277dbddf854bc23b53232cd8f8e5919",
+        "before": "f4bc3f6784edf738909f71d6bc325cb314e6ec2ccdb4529b8acc0608554ce43f",
+        "path": "internal/store/store.go",
+        "reason": "Ask for a proven second factor before lasting control is given away. Ask for the second factor before a repository or Git key outlives a password reset. Not used by this runtime."
+      },
+      {
+        "after": "7232543843f28674abc929faad4a96d42e7335902eba67fd513628163e7d4cb7",
+        "before": "ac42da5fa1def10c07c7439745902f90b87c0a832d9bf00c50633cec07a6f585",
+        "path": "internal/store/teams.go",
+        "reason": "Ask for the credentials permission before an agent makes a project administrator. Count request limits per client and leave room for every sender. Ask for a proven second factor before lasting control is given away. Not used by this runtime."
+      },
+      {
+        "after": "de38ae14f8fb053abef418c6c73948e5c7a6b131de81c3365c2f037246f58ec5",
+        "before": "a9d1a8bc98e9d7871973c1f2ac7940c81a146c03017f0922adb7c81e06f1e3d7",
+        "path": "internal/worker/custom_hostnames.go",
+        "reason": "Accept a CNAME as proof only when it ends at a name of the service. Follow a hostname's CNAME chain whichever name the resolver returns. Remove custom hostnames even while a refused patch holds back new ones. Not used by this runtime."
+      },
+      {
+        "after": "581c471c48b4866e4e563cc1b3cb29f36dcef60274a9019aa0a385fe4c8fbe00",
+        "before": "fdc212d893662000dc6395b6e8e2d5f57478101b4da7f28a83039b713a585037",
+        "path": "internal/worker/custom_hostnames_test.go",
+        "reason": "Test code: Accept a CNAME as proof only when it ends at a name of the service. Follow a hostname's CNAME chain whichever name the resolver returns. Remove custom hostnames even while a refused patch holds back new ones. Not used by this runtime."
+      },
+      {
+        "after": "aa13a39ab267d3267a99df07bfe5b829e011b1a55712dd9001b2501fe63b1df1",
+        "before": "6dea656b96451d492fc32bb1864a64417b538cc2d7c618d2b2b288a60b8bcbef",
+        "path": "release/runtime-source-compatibility.py",
+        "reason": "Chain trust root: anchor the alpha.106 review on the published alpha.105 reviews (source-compatibility-alpha105.json)."
+      }
+    ],
+    "current_sha256": "dc2cdea5c9d929f4a2c1f7ac3450a6c835a5b0d9b20243ba0b155faf638f4b0d"
+  },
+  "predecessor": {
+    "commit": "88f7682ddac24d514ab6729fc03cea5f511bfe4b",
+    "review_sha256": "dafebf2a55fc8889087fc54123c7c479ce728d00672d99bb6f2df1766d49a017",
+    "tag": "v0.1.0-alpha.105"
+  },
+  "qualified_release": {
+    "commit": "2040ac12564eb4d8d769463fb9cd3e5d989b2c48",
+    "manifest_sha256": "409e415aa330e455066980e3ed4761ed2791d05cfa84b737684372046e4f63c9",
+    "tag": "v0.1.0-alpha.58"
+  },
+  "regression_evidence": {
+    "tests": [
+      "TestPasswordAloneLeavesNoLastingControl",
+      "TestPasswordAloneOpensNoRepositoryToAProject",
+      "TestHAProxyAnnotationTypes",
+      "TestHAProxyRedirectHasNoHiddenCharacters",
+      "TestLostLeaseIsAFailureAndShutdownIsNot",
+      "TestEveryChangingRouteIsClassified",
+      "TestSavedLoginClientSecretStaysWithItsIssuer"
+    ],
+    "url": "https://github.com/hakopod/hakopod/actions/runs/53257673315"
+  },
+  "reviewed_release": "v0.1.0-alpha.106",
+  "runtime": "oracle-free",
+  "schema_version": 2
+}
