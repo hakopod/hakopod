@@ -208,6 +208,15 @@ class ComponentTests(Host):
         self.assertEqual(self.calls[-1], 'systemctl start hakopod-api')  # it stops for good when it loses its database
         self.assertIn('installed and running', self.run_quietly(u.k3s))
 
+    def test_k3s_updates_in_the_same_second_keep_both_backups(self):
+        self.installed_runtime(); self.fail = 'k3s'
+        with patch.object(u.time, 'strftime', return_value='20270102000000'):
+            with self.assertRaisesRegex(ValueError, 'The previous version is back in use'): self.run_quietly(u.k3s)
+            self.fail = ''; self.run_quietly(u.k3s)
+        self.assertEqual(self.k3s_running, 'v2+k3s1')
+        self.assertEqual([(path.name, (path / 'state.db').read_text()) for path in sorted((self.root / 'state').glob('backup-k3s-*'))],
+                         [('backup-k3s-20270102000000', 'datastore'), ('backup-k3s-20270102000000-1', 'datastore')])
+
     def test_k3s_is_not_restarted_on_an_overloaded_server(self):
         self.installed_runtime()
         with patch.object(u.os, 'getloadavg', return_value=(2 * u.os.cpu_count() + 1, 0, 0)), self.assertRaisesRegex(ValueError, 'too busy.*Nothing was changed'):
